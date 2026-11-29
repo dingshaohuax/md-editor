@@ -3,23 +3,18 @@ import { useEffect, useRef, useState } from 'react'
 import { LuCircleChevronUp } from 'react-icons/lu'
 
 interface OutlineMenuProps {
+  id: string
   items: EditorOutlineItem[]
   activeId: string | null
+  loading: boolean
   scrollTarget: HTMLElement | Window | null
+  mobileOpen: boolean
   onSelect: (id: string) => void
   onBackToTop: () => void
 }
 
-export default function OutlineMenu({
-  items,
-  activeId,
-  scrollTarget,
-  onSelect,
-  onBackToTop,
-}: OutlineMenuProps) {
-  const listRef = useRef<HTMLUListElement>(null)
+export function OutlineProgress({ scrollTarget }: { scrollTarget: HTMLElement | Window | null }) {
   const [progress, setProgress] = useState(0)
-  const firstLevel = items.reduce((level, item) => Math.min(level, item.level), 6)
 
   useEffect(() => {
     if (!scrollTarget) return
@@ -42,7 +37,29 @@ export default function OutlineMenu({
       scrollTarget.removeEventListener('scroll', updateProgress)
       window.removeEventListener('resize', updateProgress)
     }
-  }, [scrollTarget, items])
+  }, [scrollTarget])
+
+  return (
+    <span
+      className="playground-outline-progress"
+      style={{ backgroundImage: `conic-gradient(#0095ff ${progress}%, #0000001f 0)` }}
+      aria-hidden="true"
+    />
+  )
+}
+
+export default function OutlineMenu({
+  id,
+  items,
+  activeId,
+  loading,
+  scrollTarget,
+  mobileOpen,
+  onSelect,
+  onBackToTop,
+}: OutlineMenuProps) {
+  const listRef = useRef<HTMLUListElement>(null)
+  const firstLevel = items.reduce((level, item) => Math.min(level, item.level), 6)
 
   useEffect(() => {
     const list = listRef.current
@@ -57,17 +74,13 @@ export default function OutlineMenu({
     } else if (itemBounds.bottom > listBounds.bottom) {
       list.scrollTop += itemBounds.bottom - listBounds.bottom
     }
-  }, [activeId, items])
+  }, [activeId, items, mobileOpen])
 
   return (
-    <nav className="playground-outline" aria-label="本文目录">
+    <nav id={id} className="playground-outline" aria-label="本文目录" aria-busy={loading || undefined}>
       <h2 className="playground-outline-title">
         目录
-        <span
-          className="playground-outline-progress"
-          style={{ backgroundImage: `conic-gradient(#0095ff ${progress}%, #0000001f 0)` }}
-          aria-hidden="true"
-        />
+        <OutlineProgress scrollTarget={scrollTarget} />
       </h2>
       {items.length > 0 ? (
         <ul className="playground-outline-list" ref={listRef}>
@@ -77,6 +90,7 @@ export default function OutlineMenu({
                 type="button"
                 className="playground-outline-item"
                 aria-current={id === activeId ? 'location' : undefined}
+                disabled={loading}
                 style={{ paddingInlineStart: `${(level - firstLevel) * 12}px` }}
                 onClick={() => onSelect(id)}
               >
@@ -89,7 +103,7 @@ export default function OutlineMenu({
         <p className="playground-outline-empty">添加标题后，目录会显示在这里。</p>
       )}
       <hr className="playground-outline-divider" />
-      <button type="button" className="playground-outline-top" onClick={onBackToTop}>
+      <button type="button" className="playground-outline-top" disabled={loading} onClick={onBackToTop}>
         <LuCircleChevronUp size={16} strokeWidth={2} aria-hidden="true" />
         回到顶部
       </button>

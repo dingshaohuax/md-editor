@@ -16,6 +16,8 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				--playground-topbar-height: calc(3.75rem + 1px);
 				--playground-padding-block: 2rem;
 				scroll-padding-top: var(--playground-topbar-height);
+				/* 长短文档切换时为主滚动条预留同样的空间。 */
+				scrollbar-gutter: stable;
 			}
 
 			body {
@@ -30,7 +32,7 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 			}
 
 			.page-width {
-				width: min(calc(100% - 2rem), 60rem);
+				width: min(calc(100% - 2rem), 90rem);
 				margin-inline: auto;
 			}
 
@@ -98,14 +100,13 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 			}
 
 			.topbar :global(.playground-save-status) {
+				min-inline-size: 3em;
+				min-block-size: 1.3em;
 				color: #526783;
 				font-size: 0.75rem;
 				line-height: 1.3;
+				text-align: end;
 				white-space: nowrap;
-			}
-
-			.topbar :global(.playground-save-status:empty) {
-				position: absolute;
 			}
 
 			.topbar :global(.playground-save-button) {
@@ -140,10 +141,6 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 			}
 
 			.topbar :global(.playground-save-button:disabled) {
-				border-color: #cadcf4;
-				background: #e9f1fc;
-				color: #456286;
-				box-shadow: none;
 				cursor: default;
 			}
 
@@ -160,16 +157,16 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				}
 
 				.topbar :global(.playground-save-controls) {
-					flex-direction: column-reverse;
-					align-items: flex-end;
-					gap: 0.125rem;
-					padding-block: 0.1875rem;
+					position: relative;
 				}
 
 				.topbar :global(.playground-save-status) {
-					max-width: 8rem;
-					text-align: right;
-					white-space: normal;
+					/* 将状态放在按钮下方，提示出现时不会推移按钮。 */
+					position: absolute;
+					inset-block-start: 100%;
+					inset-inline-end: 0;
+					min-block-size: 1em;
+					line-height: 1;
 				}
 			}
 
@@ -181,12 +178,95 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				padding-block: var(--playground-padding-block);
 			}
 
+			.playground :global(.playground-mobile-nav),
+			.playground :global(.playground-mobile-backdrop) {
+				display: none;
+			}
+
+
 			.playground :global(.playground-workspace) {
 				display: grid;
 				flex: 1;
-				grid-template-columns: minmax(0, 1fr) min(268px, 28%);
+				grid-template-columns: clamp(11.5rem, 19%, 16rem) minmax(0, 1fr) min(268px, 28%);
 				gap: clamp(1.25rem, 3vw, 2rem);
 				min-width: 0;
+			}
+
+			.playground :global(.playground-sidebar) {
+				position: sticky;
+				top: var(--playground-topbar-height);
+				align-self: start;
+				box-sizing: border-box;
+				min-width: 0;
+				height: calc(100vh - var(--playground-topbar-height));
+				height: calc(100dvh - var(--playground-topbar-height));
+				margin-block: calc(-1 * var(--playground-padding-block));
+				padding-block: var(--playground-padding-block);
+				padding-inline-end: 0.875rem;
+				border-inline-end: 1px solid #0000001f;
+				overflow-y: auto;
+				overscroll-behavior: contain;
+				scrollbar-width: thin;
+			}
+
+			.playground :global(.playground-sidebar-list) {
+				margin: 0;
+				padding: 0;
+				list-style: none;
+			}
+
+			.playground :global(.playground-sidebar-list li + li:has(> .playground-sidebar-group)) {
+				margin-block-start: 16px;
+			}
+
+			.playground :global(.playground-sidebar-group) {
+				margin: 0;
+				padding: 4px 12px;
+				color: #242424;
+				font-size: 14px;
+				font-weight: 600;
+				overflow-wrap: anywhere;
+			}
+
+			.playground :global(.playground-sidebar-link) {
+				display: block;
+				box-sizing: border-box;
+				width: 100%;
+				margin-block-start: 2px;
+				padding: 6px 12px;
+				border: 0;
+				border-radius: 8px;
+				background: transparent;
+				color: #000000b3;
+				font: inherit;
+				font-size: 14px;
+				line-height: 24px;
+				text-align: start;
+				overflow-wrap: anywhere;
+				cursor: pointer;
+			}
+
+			.playground :global(.playground-sidebar-link:hover) {
+				background: #f1f1f1;
+				color: #242424;
+			}
+
+			.playground :global(.playground-sidebar-link[aria-current="page"]) {
+				background: rgb(127 163 255 / 16%);
+				color: #07f;
+			}
+
+			.playground :global(.playground-sidebar-link:focus-visible) {
+				outline: 2px solid #1765d8;
+				outline-offset: -2px;
+			}
+
+
+			.playground :global(.playground-sidebar-empty) {
+				margin: 0;
+				padding: 0.375rem 0.625rem;
+				color: #526783;
+				font-size: 0.875rem;
 			}
 
 			.playground :global(.playground-editor) {
@@ -314,17 +394,147 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				line-height: 1.4rem;
 			}
 
-			@media (max-width: 48rem) {
+			@media (max-width: 62rem) {
+				html {
+					--playground-mobile-nav-height: 46px;
+					--playground-mobile-header-height: calc(var(--playground-topbar-height) + var(--playground-mobile-nav-height));
+					scroll-padding-top: var(--playground-mobile-header-height);
+				}
+
+				.topbar {
+					background: #fff;
+				}
+
+				.playground {
+					padding-block-start: 0;
+				}
+
+				.playground :global(.playground-mobile-nav) {
+					position: sticky;
+					top: var(--playground-topbar-height);
+					z-index: 55;
+					box-sizing: border-box;
+					display: flex;
+					flex: none;
+					justify-content: space-between;
+					gap: 0.75rem;
+					height: var(--playground-mobile-nav-height);
+					margin-inline: -1rem;
+					margin-block-end: 1rem;
+					padding-inline: 1.25rem;
+					border-block-end: 1px solid #0000001f;
+					background: #fff;
+				}
+
+				.playground :global(.playground-mobile-nav-button) {
+					display: flex;
+					align-items: center;
+					gap: 8px;
+					min-width: 0;
+					padding: 0;
+					border: 0;
+					background: transparent;
+					color: #242424;
+					font: inherit;
+					font-size: 14px;
+					font-weight: 600;
+					line-height: 1.2;
+					cursor: pointer;
+				}
+
+				.playground :global(.playground-mobile-nav-button:first-child) {
+					flex: none;
+				}
+
+				.playground :global(.playground-mobile-nav-button:focus-visible) {
+					outline: 2px solid #1765d8;
+					outline-offset: 2px;
+				}
+
+				.playground :global(.playground-mobile-nav-button svg),
+				.playground :global(.playground-mobile-nav-button .playground-outline-progress) {
+					flex: none;
+				}
+
+				.playground :global(.playground-mobile-nav-button:last-child[aria-expanded="true"] > svg:last-child) {
+					transform: rotate(180deg);
+				}
+
+				.playground :global(.playground-mobile-outline-label) {
+					display: -webkit-box;
+					-webkit-box-orient: vertical;
+					-webkit-line-clamp: 2;
+					min-width: 0;
+					overflow: hidden;
+					text-align: end;
+					overflow-wrap: anywhere;
+				}
+
 				.playground :global(.playground-workspace) {
 					grid-template-columns: minmax(0, 1fr);
-					gap: 0.875rem;
+				}
+
+				.playground :global(.playground-sidebar),
+				.playground :global(.playground-outline) {
+					position: fixed;
+					inset-block-start: var(--playground-mobile-header-height);
+					z-index: 50;
+					display: none;
+				}
+
+				.playground :global(.playground-sidebar) {
+					inset-inline-start: 0;
+					width: min(320px, calc(100% - 2rem));
+					height: calc(100vh - var(--playground-mobile-header-height));
+					height: calc(100dvh - var(--playground-mobile-header-height));
+					margin: 0;
+					padding: 20px;
+					background: #fff;
+				}
+
+				.playground :global(.playground-workspace[data-mobile-panel="documents"] .playground-sidebar) {
+					display: block;
 				}
 
 				.playground :global(.playground-outline) {
-					position: static;
-					grid-row: 1;
-					align-self: stretch;
-					max-height: min(11rem, 32dvh);
+					inset-inline-end: 0;
+					width: min(268px, 100%);
+					max-height: calc(100vh - var(--playground-mobile-header-height));
+					max-height: calc(100dvh - var(--playground-mobile-header-height));
+					padding-block: 20px;
+					border-radius: 8px;
+					background: rgb(255 255 255 / 60%);
+					box-shadow: 0 3px 12px rgb(0 0 0 / 6%), 0 1px 4px rgb(0 0 0 / 7%);
+					overflow: hidden;
+					backdrop-filter: blur(25px);
+				}
+
+				.playground :global(.playground-workspace[data-mobile-panel="outline"] .playground-outline) {
+					display: flex;
+				}
+
+				.playground :global(.playground-outline-title) {
+					display: none;
+				}
+
+				.playground :global(.playground-outline-list) {
+					max-height: 60vh;
+					max-height: 60dvh;
+				}
+
+				.playground :global(.playground-mobile-backdrop) {
+					position: fixed;
+					inset: var(--playground-mobile-header-height) 0 0;
+					z-index: 40;
+					display: block;
+					padding: 0;
+					border: 0;
+					border-radius: 0;
+					background: rgb(255 255 255 / 60%);
+					overflow: hidden;
+					overscroll-behavior: contain;
+					touch-action: none;
+					backdrop-filter: blur(3px);
 				}
 			}
 
