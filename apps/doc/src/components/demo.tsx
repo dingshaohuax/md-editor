@@ -1,6 +1,7 @@
-import Editor from '@dingshaohuax/md-editor'
+import Editor, { type EditorOutlineItem } from '@dingshaohuax/md-editor'
 import { useCallback, useEffect, useState, type ComponentProps } from 'react'
 import { createPortal } from 'react-dom'
+import { LuSave } from 'react-icons/lu'
 
 type EditorCreate = NonNullable<ComponentProps<typeof Editor>['onCreate']>
 type EditorInstance = Parameters<EditorCreate>[0]['editor']
@@ -41,12 +42,18 @@ export default function Demo() {
     return () => window.removeEventListener('keydown', handleSaveShortcut)
   }, [editor, save])
 
+  // 查看编辑器初始化和目录变化时返回的标题列表。
+  function printOutline(outline: EditorOutlineItem[]) {
+    console.log('[md-editor] 目录', outline)
+  }
+
   return (
     <>
       <Editor
         initialMarkdown="Hello **World**!"
         onCreate={({ editor }) => setEditor(editor)}
         onUpdate={() => setHasOutput(false)}
+        onOutlineChange={printOutline}
       />
       {saveTarget && createPortal(
         <div className="playground-save-controls">
@@ -60,20 +67,7 @@ export default function Demo() {
             disabled={!editor}
             onClick={save}
           >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M5 3h12l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" />
-              <path d="M7 3v6h9V3M7 21v-8h10v8" />
-            </svg>
+            <LuSave size={16} strokeWidth={1.75} aria-hidden="true" />
             保存
           </button>
         </div>,

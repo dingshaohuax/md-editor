@@ -3,5 +3,6 @@ export type {} from '@tiptap/markdown' // Expose Tiptap's Markdown command types
 import "@vizel/core/styles.css"
 import "./style.css"
 
-export { default  } from './components/editor'
+export { default } from './components/editor'
+export type { EditorOutlineItem } from './hooks/use-editor-outline'
 // export { Input } from './input'
