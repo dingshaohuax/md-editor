@@ -1,0 +1,98 @@
+import type { EditorOutlineItem } from '@dingshaohuax/md-editor'
+import { useEffect, useRef, useState } from 'react'
+import { LuCircleChevronUp } from 'react-icons/lu'
+
+interface OutlineMenuProps {
+  items: EditorOutlineItem[]
+  activeId: string | null
+  scrollTarget: HTMLElement | Window | null
+  onSelect: (id: string) => void
+  onBackToTop: () => void
+}
+
+export default function OutlineMenu({
+  items,
+  activeId,
+  scrollTarget,
+  onSelect,
+  onBackToTop,
+}: OutlineMenuProps) {
+  const listRef = useRef<HTMLUListElement>(null)
+  const [progress, setProgress] = useState(0)
+  const firstLevel = items.reduce((level, item) => Math.min(level, item.level), 6)
+
+  useEffect(() => {
+    if (!scrollTarget) return
+    const scrollElement = 'document' in scrollTarget ? scrollTarget.document.scrollingElement : scrollTarget
+    if (!scrollElement) return
+
+    const updateProgress = () => {
+      const range = scrollElement.scrollHeight - scrollElement.clientHeight
+      const percent = range > 0 ? Math.round(scrollElement.scrollTop / range * 100) : 0
+      setProgress(Math.max(0, Math.min(100, percent)))
+    }
+
+    updateProgress()
+    scrollTarget.addEventListener('scroll', updateProgress, { passive: true })
+    const observer = new ResizeObserver(updateProgress)
+    observer.observe('document' in scrollTarget ? scrollTarget.document.body : scrollElement)
+    window.addEventListener('resize', updateProgress)
+    return () => {
+      observer.disconnect()
+      scrollTarget.removeEventListener('scroll', updateProgress)
+      window.removeEventListener('resize', updateProgress)
+    }
+  }, [scrollTarget, items])
+
+  useEffect(() => {
+    const list = listRef.current
+    const current = list?.querySelector('[aria-current="location"]')
+    if (!list || !current) return
+
+    // Keep the current item visible by scrolling the directory alone.
+    const listBounds = list.getBoundingClientRect()
+    const itemBounds = current.getBoundingClientRect()
+    if (itemBounds.top < listBounds.top) {
+      list.scrollTop += itemBounds.top - listBounds.top
+    } else if (itemBounds.bottom > listBounds.bottom) {
+      list.scrollTop += itemBounds.bottom - listBounds.bottom
+    }
+  }, [activeId, items])
+
+  return (
+    <nav className="playground-outline" aria-label="本文目录">
+      <h2 className="playground-outline-title">
+        目录
+        <span
+          className="playground-outline-progress"
+          style={{ backgroundImage: `conic-gradient(#0095ff ${progress}%, #0000001f 0)` }}
+          aria-hidden="true"
+        />
+      </h2>
+      {items.length > 0 ? (
+        <ul className="playground-outline-list" ref={listRef}>
+          {items.map(({ id, title, level }) => (
+            <li key={id}>
+              <button
+                type="button"
+                className="playground-outline-item"
+                aria-current={id === activeId ? 'location' : undefined}
+                style={{ paddingInlineStart: `${(level - firstLevel) * 12}px` }}
+                onClick={() => onSelect(id)}
+              >
+                {title}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="playground-outline-empty">添加标题后，目录会显示在这里。</p>
+      )}
+      <hr className="playground-outline-divider" />
+      <button type="button" className="playground-outline-top" onClick={onBackToTop}>
+        <LuCircleChevronUp size={16} strokeWidth={2} aria-hidden="true" />
+        回到顶部
+      </button>
+    </nav>
+  )
+}

@@ -20,6 +20,18 @@
   outline: none; /* 去掉编辑区原生的焦点外框。 */
 }
 
+.md-editor:has(> .md-editor-content[data-md-editor-scroll-mode='page']) {
+  box-sizing: border-box;
+  flex: none;
+  width: 100%;
+  height: auto;
+}
+
+.md-editor-content[data-md-editor-scroll-mode='page'] {
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+
 /* 开放 Vizel 主菜单的溢出，让「转化为」的子菜单能向侧边展开。 */
 .vizel-block-menu.md-editor-block-menu {
   overflow: visible;
