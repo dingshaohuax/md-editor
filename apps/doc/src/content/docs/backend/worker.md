@@ -19,7 +19,7 @@ Worker 位于 `apps/worker/`。Hono 负责路由和请求校验，数据访问�
 
 ## 本地运行
 
-本地 Worker 通过 `DB` 直接连接 Cloudflare 上的 `md-editor` D1。Wrangler 的远程开发代理需要账号级的 `workers.dev` 子域名。首次使用时，在 Cloudflare 的 **Workers & Pages** 注册一个可用的子域名。 [Cloudflare 子域名设置](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/#configure-workersdev)
+本地 Worker 通过 `DB` 直接连接 Cloudflare 上的 `one-db` D1。Wrangler 的远程开发代理需要账号级的 `workers.dev` 子域名。首次使用时，在 Cloudflare 的 **Workers & Pages** 注册一个可用的子域名。 [Cloudflare 子域名设置](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/#configure-workersdev)
 
 从仓库根目录登录有该数据库访问权限的 Cloudflare 账号，然后启动项目。
 
@@ -44,13 +44,13 @@ WRITE_TOKEN=local-dev-token
 
 ## 部署 Worker
 
-`apps/worker/wrangler.jsonc` 将 `DB` 绑定到 `md-editor`。Worker 使用 Hono 的 CORS 中间件允许任意来源访问 API，写入仍需提供 `WRITE_TOKEN`。
+`apps/worker/wrangler.jsonc` 将 `DB` 绑定到 `one-db`。Worker 使用 Hono 的 CORS 中间件允许任意来源访问 API，写入仍需提供 `WRITE_TOKEN`。
 
 用 Wrangler 设置生产环境的 `WRITE_TOKEN` Secret，再部署 Worker。维护者在 Playground 保存时输入这个令牌。
 
 ```bash
 pnpm -F md-editor-worker exec wrangler secret put WRITE_TOKEN
-pnpm -F md-editor-worker deploy
+pnpm -F md-editor-worker run deploy
 ```
 
 GitHub Pages 的 `.github/workflows/deploy-pages.yml` 将 `PUBLIC_DOCUMENTS_API_ORIGIN` 设置为 `https://md-editor.dingshaohua.workers.dev`。重新构建 Pages 后，Playground 会在浏览器中访问该 Worker 的文档 API。更换 API 地址时修改工作流中的变量值。

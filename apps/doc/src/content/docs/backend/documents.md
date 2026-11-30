@@ -1,16 +1,16 @@
 ---
 title: D1 文档表
-description: 记录 documents 表的建表 SQL 和 Markdown 文档树的存储规则。
+description: 记录 md_editor_documents 表的建表 SQL 和 Markdown 文档树的存储规则。
 ---
 
-`documents` 表用于存储 Playground 的 Markdown 文档树。每一行都是一篇文档，既可以有自己的正文，也可以作为其他文档的上级。
+`one-db` 数据库中的 `md_editor_documents` 表用于存储 Playground 的 Markdown 文档树。每一行都是一篇文档，既可以有自己的正文，也可以作为其他文档的上级。
 
 ## 建表 SQL
 
 ```sql
-CREATE TABLE documents (
+CREATE TABLE md_editor_documents (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  parent_id  INTEGER REFERENCES documents(id) ON DELETE RESTRICT,
+  parent_id  INTEGER REFERENCES md_editor_documents(id) ON DELETE RESTRICT,
   title      TEXT NOT NULL,
   content    TEXT,
   sort_order INTEGER NOT NULL DEFAULT 0,

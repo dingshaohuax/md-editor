@@ -1,13 +1,13 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "md-editor-worker",
+  "name": "md-editor",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-23",
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "md-editor",
-      "database_id": "1699e85e-2195-473e-a5f7-5c683a635fea",
+      "database_name": "one-db",
+      "database_id": "ab5dc8e7-8fd4-4c8d-ae65-786bf78c384e",
       "remote": true
     }
   ]

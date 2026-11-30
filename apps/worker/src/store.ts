@@ -23,28 +23,29 @@ type UpdateCheck = {
   parent_exists: number
 }
 
+const documentsTable = 'md_editor_documents'
 const summaryColumns = 'id, parent_id, title, sort_order, created_at, updated_at'
 const documentColumns = `${summaryColumns}, content`
 
 export async function listDocuments(db: D1Database) {
   const { results } = await db.prepare(`
     SELECT ${summaryColumns}
-    FROM documents
+    FROM ${documentsTable}
     ORDER BY parent_id, sort_order, id
   `).all<DocumentSummary>()
   return results
 }
 
 export function readDocument(db: D1Database, id: number) {
-  return db.prepare(`SELECT ${documentColumns} FROM documents WHERE id = ?`)
+  return db.prepare(`SELECT ${documentColumns} FROM ${documentsTable} WHERE id = ?`)
     .bind(id).first<Document>()
 }
 
 export function createDocument(db: D1Database, input: DocumentInput & { title: string }) {
   return db.prepare(`
-    INSERT INTO documents (parent_id, title, content, sort_order)
+    INSERT INTO ${documentsTable} (parent_id, title, content, sort_order)
     SELECT ?1, ?2, ?3, ?4
-    WHERE ?1 IS NULL OR EXISTS (SELECT 1 FROM documents WHERE id = ?1)
+    WHERE ?1 IS NULL OR EXISTS (SELECT 1 FROM ${documentsTable} WHERE id = ?1)
     RETURNING ${documentColumns}
   `).bind(input.parent_id ?? null, input.title, input.content ?? null, input.sort_order ?? 0)
     .first<Document>()
@@ -59,13 +60,13 @@ export async function updateDocument(
   // Check the proposed parent chain in the same statement that writes the new parent.
   const update = db.prepare(`
     WITH RECURSIVE ancestors(id, parent_id) AS (
-      SELECT id, parent_id FROM documents WHERE id = ?2
+      SELECT id, parent_id FROM ${documentsTable} WHERE id = ?2
       UNION
       SELECT document.id, document.parent_id
-      FROM documents AS document
+      FROM ${documentsTable} AS document
       JOIN ancestors ON document.id = ancestors.parent_id
     )
-    UPDATE documents
+    UPDATE ${documentsTable}
     SET parent_id = CASE WHEN ?3 THEN ?2 ELSE parent_id END,
         title = COALESCE(?4, title),
         content = CASE WHEN ?5 THEN ?6 ELSE content END,
@@ -82,8 +83,8 @@ export async function updateDocument(
     input.content !== undefined, input.content ?? null, input.sort_order ?? null,
   )
   const check = db.prepare(`
-    SELECT EXISTS (SELECT 1 FROM documents WHERE id = ?1) AS document_exists,
-           EXISTS (SELECT 1 FROM documents WHERE id = ?2) AS parent_exists
+    SELECT EXISTS (SELECT 1 FROM ${documentsTable} WHERE id = ?1) AS document_exists,
+           EXISTS (SELECT 1 FROM ${documentsTable} WHERE id = ?2) AS parent_exists
   `).bind(id, parentId)
 
   const [updated, checked] = await db.batch([update, check]) as [
@@ -104,11 +105,11 @@ export async function deleteDocument(
   id: number,
 ): Promise<'deleted' | 'has-children' | 'not-found'> {
   const remove = db.prepare(`
-    DELETE FROM documents
-    WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM documents WHERE parent_id = ?1)
+    DELETE FROM ${documentsTable}
+    WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM ${documentsTable} WHERE parent_id = ?1)
     RETURNING id
   `).bind(id)
-  const check = db.prepare('SELECT id FROM documents WHERE id = ?').bind(id)
+  const check = db.prepare(`SELECT id FROM ${documentsTable} WHERE id = ?`).bind(id)
   const [deleted, checked] = await db.batch<{ id: number }>([remove, check])
 
   if (deleted.results.length) return 'deleted'

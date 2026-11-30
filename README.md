@@ -6,7 +6,7 @@ React 组件库模板，包含组件构建、文档、在线演示和发布配�
 
 ## 本地开发
 
-用 Node.js 24 和根 `package.json` 指定的 pnpm，在仓库根目录运行。首次启动使用有 `md-editor` D1 访问权限的 Cloudflare 账号，先在 Workers & Pages 注册账号的 `workers.dev` 子域名。 [Cloudflare 子域名设置](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/#configure-workersdev)
+用 Node.js 24 和根 `package.json` 指定的 pnpm，在仓库根目录运行。首次启动使用有 `one-db` D1 访问权限的 Cloudflare 账号，先在 Workers & Pages 注册账号的 `workers.dev` 子域名。 [Cloudflare 子域名设置](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/#configure-workersdev)
 
 ```bash
 pnpm install
