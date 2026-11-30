@@ -14,7 +14,7 @@ Astro 把文档和演示打成一个静态站。Starlight 提供侧栏和搜索�
 
 ## 演示怎么接组件
 
-`src/pages/playground.astro` 对应 [`/playground/`](../../playground/)。它渲染 `src/components/demo.tsx`，后者从组件包名导入 Button 和 Input。演示要用 React 状态或事件时，`client:load` 会在浏览器激活它。
+`src/pages/playground.astro` 对应 [`/playground/`](../../playground/)。它渲染 `src/components/demo.tsx`，后者从 `@dingshaohuax/md-editor` 导入默认导出的 `Editor`。`client:load` 让编辑器在浏览器中支持交互。
 
 ```astro
 ---

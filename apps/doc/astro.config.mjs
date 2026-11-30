@@ -34,11 +34,7 @@ export default defineConfig({
 				},
 				{
 					label: '组件使用',
-					items: [
-						'getting-started',
-						'components/button',
-						'components/input',
-					],
+					items: ['getting-started'],
 				},
 			],
 			plugins: [starlightThemeRapide()],

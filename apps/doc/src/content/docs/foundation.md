@@ -12,7 +12,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-`pnpm dev` 先构建组件库，再启动组件监听和文档站。打开终端给的地址，点[在线演示](../playground/)看看按钮和输入框。
+`pnpm dev` 先构建组件库，再启动组件监听和文档站。打开终端给的地址，点[在线演示](../playground/)试用 Markdown 编辑器。
 
 ## 再看三个地方
 
