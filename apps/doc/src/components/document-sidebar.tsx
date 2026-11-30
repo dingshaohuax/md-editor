@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { LuEllipsisVertical, LuFilePlus, LuLink2, LuPencil, LuTrash2 } from 'react-icons/lu'
+import { LuEllipsisVertical, LuFilePlus, LuLink2, LuTrash2 } from 'react-icons/lu'
 import Skeleton from 'react-loading-skeleton'
 import type { PlaygroundDocumentNode } from '../api'
 
@@ -12,7 +12,6 @@ interface DocumentSidebarProps {
   canDelete: boolean
   creatingChild: boolean
   onSelect: (id: number) => void
-  onEdit: (id: number) => void
   onInsertChild: (parentId: number) => void
   onRequestDelete: (node: PlaygroundDocumentNode) => void
   onRequestSlugChange: (node: PlaygroundDocumentNode) => void
@@ -23,7 +22,7 @@ type DocumentBranchProps = Omit<DocumentSidebarProps, 'id' | 'nodes' | 'loading'
 }
 
 function DocumentBranch({ node, ...navigation }: DocumentBranchProps) {
-  const { selectedId, editable, canDelete, creatingChild, onSelect, onEdit, onInsertChild, onRequestDelete, onRequestSlugChange } = navigation
+  const { selectedId, editable, canDelete, creatingChild, onSelect, onInsertChild, onRequestDelete, onRequestSlugChange } = navigation
   const actionsId = useId()
   const hasChildren = node.children.length > 0
   return (
@@ -74,17 +73,6 @@ function DocumentBranch({ node, ...navigation }: DocumentBranchProps) {
                   删除文档
                 </button>
               )}
-              <button
-                type="button"
-                className="playground-sidebar-action"
-                onClick={(event) => {
-                  event.currentTarget.parentElement?.hidePopover()
-                  onEdit(node.id)
-                }}
-              >
-                <LuPencil size={15} aria-hidden="true" />
-                编辑文档
-              </button>
               <button
                 type="button"
                 className="playground-sidebar-action"

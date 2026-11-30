@@ -615,7 +615,6 @@ export default function Demo() {
           canDelete={import.meta.env.DEV}
           creatingChild={creatingChild}
           onSelect={handleDocumentSelect}
-          onEdit={(id) => handleDocumentSelect(id, { focus: true })}
           onInsertChild={(id) => void handleInsertChild(id)}
           onRequestDelete={handleRequestDelete}
           onRequestSlugChange={handleRequestSlugChange}
