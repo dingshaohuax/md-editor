@@ -9,6 +9,15 @@ export default defineConfig({
 	site: process.env.PAGES_ORIGIN || undefined,
 	base: process.env.PAGES_BASE_PATH || '/',
 	vite: {
+		server: {
+			proxy: {
+				// Astro removes its base path before Vite handles the request.
+				'^/api/documents(?:[/?]|$)': {
+					target: 'http://127.0.0.1:8787',
+					changeOrigin: true,
+				},
+			},
+		},
 		optimizeDeps: {
 			// Serve React's CommonJS client entry as ESM during development.
 			include: ['react-dom/client'],
@@ -35,6 +44,10 @@ export default defineConfig({
 				{
 					label: '组件使用',
 					items: ['getting-started'],
+				},
+				{
+					label: '后端',
+				items: ['backend/documents', 'backend/worker'],
 				},
 			],
 			plugins: [starlightThemeRapide()],

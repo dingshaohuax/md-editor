@@ -4,9 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "dev": "pnpm build && pnpm --parallel -F @dingshaohuax/md-editor -F doc dev",
-    "build": "pnpm -F @dingshaohuax/md-editor build"
-    
+    "dev": "pnpm build && pnpm --parallel -F @dingshaohuax/md-editor -F doc -F md-editor-worker dev",
+    "build": "pnpm -F @dingshaohuax/md-editor build",
+    "wrangler:login": "pnpm -F md-editor-worker run wrangler:login"
   },
   "keywords": [],
   "author": "",
@@ -15,7 +15,7 @@
     "packageManager": {
       "name": "pnpm",
       "version": "11.24.0",
-      "onFail": "download"
+      "onFail": "ignore"
     }
   },
   "packageManager": "pnpm@11.24.0",

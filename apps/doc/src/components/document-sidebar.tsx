@@ -1,10 +1,10 @@
-import type { PlaygroundDocumentNode } from '../playground-documents'
+import type { PlaygroundDocumentNode } from '../api'
 
 interface DocumentSidebarProps {
   id: string
-  nodes: PlaygroundDocumentNode[]
-  selectedId: string | null
-  onSelect: (id: string) => void
+  nodes: PlaygroundDocumentNode[] | null
+  selectedId: number | null
+  onSelect: (id: number) => void
 }
 
 function DocumentBranch({
@@ -13,37 +13,32 @@ function DocumentBranch({
   onSelect,
 }: {
   node: PlaygroundDocumentNode
-  selectedId: string | null
-  onSelect: (id: string) => void
+  selectedId: number | null
+  onSelect: (id: number) => void
 }) {
-  if (node.type === 'markdown') {
-    return (
-      <li>
-        <button
-          type="button"
-          className="playground-sidebar-link"
-          aria-current={node.id === selectedId ? 'page' : undefined}
-          onClick={() => onSelect(node.id)}
-        >
-          {node.title}
-        </button>
-      </li>
-    )
-  }
-
+  const hasChildren = node.children.length > 0
   return (
     <li>
-      <p className="playground-sidebar-group">{node.title}</p>
-      <ul className="playground-sidebar-list">
-        {node.children.map((child) => (
-          <DocumentBranch
-            key={child.id}
-            node={child}
-            selectedId={selectedId}
-            onSelect={onSelect}
-          />
-        ))}
-      </ul>
+      <button
+        type="button"
+        className={hasChildren ? 'playground-sidebar-link playground-sidebar-group' : 'playground-sidebar-link'}
+        aria-current={node.id === selectedId ? 'page' : undefined}
+        onClick={() => onSelect(node.id)}
+      >
+        {node.title}
+      </button>
+      {hasChildren && (
+        <ul className="playground-sidebar-list playground-sidebar-children">
+          {node.children.map((child) => (
+            <DocumentBranch
+              key={child.id}
+              node={child}
+              selectedId={selectedId}
+              onSelect={onSelect}
+            />
+          ))}
+        </ul>
+      )}
     </li>
   )
 }
@@ -52,7 +47,7 @@ export default function DocumentSidebar({ id, nodes, selectedId, onSelect }: Doc
   return (
     <nav id={id} className="playground-sidebar" aria-label="文档目录">
       <div className="playground-sidebar-content">
-        {nodes.length > 0 ? (
+        {nodes && nodes.length > 0 ? (
           <ul className="playground-sidebar-list">
             {nodes.map((node) => (
               <DocumentBranch
@@ -63,7 +58,7 @@ export default function DocumentSidebar({ id, nodes, selectedId, onSelect }: Doc
               />
             ))}
           </ul>
-        ) : (
+        ) : nodes && (
           <p className="playground-sidebar-empty">暂无可打开的文档。</p>
         )}
       </div>

@@ -1,0 +1,19 @@
+{
+  "name": "md-editor-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "wrangler:login": "wrangler login",
+    "typecheck": "tsc --noEmit",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261129.1",
+    "typescript": "7.0.2",
+    "wrangler": "4.168.0"
+  },
+  "dependencies": {
+    "hono": "4.13.23"
+  }
+}

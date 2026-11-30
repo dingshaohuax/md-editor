@@ -5,14 +5,14 @@ description: 跑起来，再看组件库、文档和发布是怎么接起来的�
 
 ## 先跑起来
 
-用 Node.js 24 和根 `package.json` 指定的 pnpm，在仓库根目录运行。
+用 Node.js 24 和根 `package.json` 指定的 pnpm，在仓库根目录运行。首次启动前，先[完成 Wrangler 登录](../backend/worker/#本地运行)，让 Worker 能访问远程 D1。
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm dev
+npm run dev
 ```
 
-`pnpm dev` 先构建组件库，再启动组件监听和文档站。打开终端给的地址，点[在线演示](../playground/)试用 Markdown 编辑器。
+`npm run dev` 和 `pnpm dev` 都会先构建组件库，再启动组件监听、文档站和 Worker。打开终端给出的文档站地址，点[在线演示](../playground/)试用 Markdown 编辑器。
 
 ## 再看三个地方
 

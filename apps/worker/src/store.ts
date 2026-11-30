@@ -1,0 +1,117 @@
+export type DocumentInput = {
+  parent_id?: number | null
+  title?: string
+  content?: string | null
+  sort_order?: number
+}
+
+type DocumentSummary = {
+  id: number
+  parent_id: number | null
+  title: string
+  sort_order: number
+  created_at: string
+  updated_at: string
+}
+
+type Document = DocumentSummary & {
+  content: string | null
+}
+
+type UpdateCheck = {
+  document_exists: number
+  parent_exists: number
+}
+
+const summaryColumns = 'id, parent_id, title, sort_order, created_at, updated_at'
+const documentColumns = `${summaryColumns}, content`
+
+export async function listDocuments(db: D1Database) {
+  const { results } = await db.prepare(`
+    SELECT ${summaryColumns}
+    FROM documents
+    ORDER BY parent_id, sort_order, id
+  `).all<DocumentSummary>()
+  return results
+}
+
+export function readDocument(db: D1Database, id: number) {
+  return db.prepare(`SELECT ${documentColumns} FROM documents WHERE id = ?`)
+    .bind(id).first<Document>()
+}
+
+export function createDocument(db: D1Database, input: DocumentInput & { title: string }) {
+  return db.prepare(`
+    INSERT INTO documents (parent_id, title, content, sort_order)
+    SELECT ?1, ?2, ?3, ?4
+    WHERE ?1 IS NULL OR EXISTS (SELECT 1 FROM documents WHERE id = ?1)
+    RETURNING ${documentColumns}
+  `).bind(input.parent_id ?? null, input.title, input.content ?? null, input.sort_order ?? 0)
+    .first<Document>()
+}
+
+export async function updateDocument(
+  db: D1Database,
+  id: number,
+  input: DocumentInput,
+): Promise<Document | 'not-found' | 'parent-not-found' | 'cycle'> {
+  const parentId = input.parent_id ?? null
+  // Check the proposed parent chain in the same statement that writes the new parent.
+  const update = db.prepare(`
+    WITH RECURSIVE ancestors(id, parent_id) AS (
+      SELECT id, parent_id FROM documents WHERE id = ?2
+      UNION
+      SELECT document.id, document.parent_id
+      FROM documents AS document
+      JOIN ancestors ON document.id = ancestors.parent_id
+    )
+    UPDATE documents
+    SET parent_id = CASE WHEN ?3 THEN ?2 ELSE parent_id END,
+        title = COALESCE(?4, title),
+        content = CASE WHEN ?5 THEN ?6 ELSE content END,
+        sort_order = COALESCE(?7, sort_order),
+        updated_at = CURRENT_TIMESTAMP
+    WHERE id = ?1
+      AND (?2 IS NULL OR (
+        EXISTS (SELECT 1 FROM ancestors)
+        AND NOT EXISTS (SELECT 1 FROM ancestors WHERE id = ?1)
+      ))
+    RETURNING ${documentColumns}
+  `).bind(
+    id, parentId, input.parent_id !== undefined, input.title ?? null,
+    input.content !== undefined, input.content ?? null, input.sort_order ?? null,
+  )
+  const check = db.prepare(`
+    SELECT EXISTS (SELECT 1 FROM documents WHERE id = ?1) AS document_exists,
+           EXISTS (SELECT 1 FROM documents WHERE id = ?2) AS parent_exists
+  `).bind(id, parentId)
+
+  const [updated, checked] = await db.batch([update, check]) as [
+    D1Result<Document>,
+    D1Result<UpdateCheck>,
+  ]
+  const document = updated.results[0]
+  if (document) return document
+
+  const { document_exists, parent_exists } = checked.results[0]
+  if (!document_exists) return 'not-found'
+  if (!parent_exists) return 'parent-not-found'
+  return 'cycle'
+}
+
+export async function deleteDocument(
+  db: D1Database,
+  id: number,
+): Promise<'deleted' | 'has-children' | 'not-found'> {
+  const remove = db.prepare(`
+    DELETE FROM documents
+    WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM documents WHERE parent_id = ?1)
+    RETURNING id
+  `).bind(id)
+  const check = db.prepare('SELECT id FROM documents WHERE id = ?').bind(id)
+  const [deleted, checked] = await db.batch<{ id: number }>([remove, check])
+
+  if (deleted.results.length) return 'deleted'
+  if (checked.results.length) return 'has-children'
+  return 'not-found'
+}
