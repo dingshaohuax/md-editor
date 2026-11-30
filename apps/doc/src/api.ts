@@ -50,8 +50,8 @@ export async function readPlaygroundDocument(id: number, signal?: AbortSignal): 
   return data.document.content ?? ''
 }
 
-export async function savePlaygroundDocument(id: number, content: string, token: string): Promise<void> {
+export async function savePlaygroundDocument(id: number, content: string): Promise<void> {
   await api.patch(`${collectionUrl()}/${id}`, { content }, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: 'Bearer md-editor-playground-save' },
   })
 }

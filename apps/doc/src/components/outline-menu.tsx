@@ -1,12 +1,14 @@
 import type { EditorOutlineItem } from '@dingshaohuax/md-editor'
 import { useEffect, useRef, useState } from 'react'
 import { LuCircleChevronUp } from 'react-icons/lu'
+import Skeleton from 'react-loading-skeleton'
 
 interface OutlineMenuProps {
   id: string
   items: EditorOutlineItem[]
   activeId: string | null
   loading: boolean
+  showSkeleton: boolean
   scrollTarget: HTMLElement | Window | null
   mobileOpen: boolean
   onSelect: (id: string) => void
@@ -53,6 +55,7 @@ export default function OutlineMenu({
   items,
   activeId,
   loading,
+  showSkeleton,
   scrollTarget,
   mobileOpen,
   onSelect,
@@ -82,7 +85,13 @@ export default function OutlineMenu({
         目录
         <OutlineProgress scrollTarget={scrollTarget} />
       </h2>
-      {items.length > 0 ? (
+      {showSkeleton ? (
+        <div className="playground-navigation-skeleton" aria-hidden="true">
+          <p><Skeleton width="72%" /></p>
+          <p><Skeleton width="56%" /></p>
+          <p><Skeleton width="64%" /></p>
+        </div>
+      ) : items.length > 0 ? (
         <ul className="playground-outline-list" ref={listRef}>
           {items.map(({ id, title, level }) => (
             <li key={id}>
@@ -99,11 +108,11 @@ export default function OutlineMenu({
             </li>
           ))}
         </ul>
-      ) : (
+      ) : scrollTarget && (
         <p className="playground-outline-empty">添加标题后，目录会显示在这里。</p>
       )}
       <hr className="playground-outline-divider" />
-      <button type="button" className="playground-outline-top" disabled={loading} onClick={onBackToTop}>
+      <button type="button" className="playground-outline-top" disabled={!scrollTarget} onClick={onBackToTop}>
         <LuCircleChevronUp size={16} strokeWidth={2} aria-hidden="true" />
         回到顶部
       </button>

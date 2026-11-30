@@ -45,11 +45,18 @@ const readId = createMiddleware<WorkerEnvironment>(async (c, next) => {
   await next()
 })
 
+const playgroundSaveAuthorization = 'Bearer md-editor-playground-save'
+
 const requireWriteToken = createMiddleware<WorkerEnvironment>(async (c, next) => {
-  const { WRITE_TOKEN } = c.env
-  if (!WRITE_TOKEN) return c.json({ error: 'Write access is not configured' }, 503)
-  if (c.req.header('Authorization') !== `Bearer ${WRITE_TOKEN}`) {
-    return c.json({ error: 'Invalid or missing write token' }, 401, { 'WWW-Authenticate': 'Bearer' })
+  const authorization = c.req.header('Authorization')
+  if (authorization === playgroundSaveAuthorization) {
+    if (c.req.method !== 'PATCH') return c.json({ error: 'Playground can only update document content' }, 403)
+  } else {
+    const { WRITE_TOKEN } = c.env
+    if (!WRITE_TOKEN) return c.json({ error: 'Write access is not configured' }, 503)
+    if (authorization !== `Bearer ${WRITE_TOKEN}`) {
+      return c.json({ error: 'Invalid or missing write token' }, 401, { 'WWW-Authenticate': 'Bearer' })
+    }
   }
   await next()
 })
@@ -109,7 +116,12 @@ router.post('/', requireWriteToken, readInput, async (c) => {
 
 router.patch('/:id', requireWriteToken, readInput, async (c) => {
   const { documentId, documentInput } = c.var
-  if (Object.values(documentInput).every((value) => value === undefined)) {
+  const { content, ...metadata } = documentInput
+  const updatesMetadata = Object.values(metadata).some((value) => value !== undefined)
+  if (updatesMetadata && c.req.header('Authorization') === playgroundSaveAuthorization) {
+    return c.json({ error: 'Playground can only update document content' }, 403)
+  }
+  if (content === undefined && !updatesMetadata) {
     return c.json({ error: 'Provide at least one document field to update' }, 400)
   }
 

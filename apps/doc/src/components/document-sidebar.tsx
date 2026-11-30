@@ -1,8 +1,10 @@
+import Skeleton from 'react-loading-skeleton'
 import type { PlaygroundDocumentNode } from '../api'
 
 interface DocumentSidebarProps {
   id: string
   nodes: PlaygroundDocumentNode[] | null
+  loading: boolean
   selectedId: number | null
   onSelect: (id: number) => void
 }
@@ -43,11 +45,18 @@ function DocumentBranch({
   )
 }
 
-export default function DocumentSidebar({ id, nodes, selectedId, onSelect }: DocumentSidebarProps) {
+export default function DocumentSidebar({ id, nodes, loading, selectedId, onSelect }: DocumentSidebarProps) {
   return (
-    <nav id={id} className="playground-sidebar" aria-label="文档目录">
+    <nav id={id} className="playground-sidebar" aria-label="文档目录" aria-busy={loading || undefined}>
       <div className="playground-sidebar-content">
-        {nodes && nodes.length > 0 ? (
+        {loading ? (
+          <div className="playground-navigation-skeleton" aria-hidden="true">
+            <p><Skeleton width="68%" /></p>
+            <p style={{ paddingInlineStart: '0.75rem' }}><Skeleton width="49%" /></p>
+            <p style={{ paddingInlineStart: '0.75rem' }}><Skeleton width="57%" /></p>
+            <p><Skeleton width="61%" /></p>
+          </div>
+        ) : nodes && nodes.length > 0 ? (
           <ul className="playground-sidebar-list">
             {nodes.map((node) => (
               <DocumentBranch

@@ -15,7 +15,7 @@ Worker 位于 `apps/worker/`。Hono 负责路由和请求校验，数据访问�
 | `PATCH /api/documents/:id` | 更新 JSON 中提供的字段。传 `parent_id: null` 可移到顶层，传 `content: null` 可清空正文。 |
 | `DELETE /api/documents/:id` | 删除文档，成功返回 `204`。有子文档时返回 `409`。 |
 
-写入请求带上 `Authorization: Bearer <WRITE_TOKEN>`。新建时父文档必须存在。移动时，目标上级也必须存在，且不能是文档自身或其后代。
+Playground 保存正文时自动发送固定公开令牌，只允许更新 `content`。新建、删除或更新标题、上级和排序时，写入请求需带上 `Authorization: Bearer <WRITE_TOKEN>`。新建时父文档必须存在。移动时，目标上级必须存在，且不能是文档自身或其后代。
 
 ## 本地运行
 
@@ -34,7 +34,7 @@ npm run dev
 curl -i http://localhost:8787/api/documents
 ```
 
-如果要在 Playground 保存文档，在 `apps/worker/.dev.vars` 中设置开发用的 `WRITE_TOKEN`，然后重启 Worker。点击保存时在界面输入同一个令牌。页面只在内存中保留这次输入，刷新后需要重新输入。
+Playground 可直接点击「保存」。如果还要调试需要管理权限的写入接口，在 `apps/worker/.dev.vars` 中设置开发用的 `WRITE_TOKEN`，然后重启 Worker。
 
 ```dotenv
 WRITE_TOKEN=local-dev-token
@@ -44,9 +44,9 @@ WRITE_TOKEN=local-dev-token
 
 ## 部署 Worker
 
-`apps/worker/wrangler.jsonc` 将 `DB` 绑定到 `one-db`。Worker 使用 Hono 的 CORS 中间件允许任意来源访问 API，写入仍需提供 `WRITE_TOKEN`。
+`apps/worker/wrangler.jsonc` 将 `DB` 绑定到 `one-db`。Worker 使用 Hono 的 CORS 中间件允许任意来源访问 API。部署新的 Playground 前，先部署支持固定保存令牌的 Worker。
 
-用 Wrangler 设置生产环境的 `WRITE_TOKEN` Secret，再部署 Worker。维护者在 Playground 保存时输入这个令牌。
+需要管理文档时，用 Wrangler 设置生产环境的 `WRITE_TOKEN` Secret。
 
 ```bash
 pnpm -F md-editor-worker exec wrangler secret put WRITE_TOKEN

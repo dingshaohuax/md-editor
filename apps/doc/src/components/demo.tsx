@@ -1,6 +1,6 @@
 import Editor, { getEditorScrollTarget, scrollToAnchor, type EditorOutlineItem, type EditorTheme } from '@dingshaohuax/md-editor'
 import { isAxiosError } from 'axios'
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
 import { createPortal } from 'react-dom'
 import { LuChevronDown, LuMenu, LuMoon, LuSave, LuSun } from 'react-icons/lu'
 import Skeleton from 'react-loading-skeleton'
@@ -23,7 +23,7 @@ type DocumentOutline = {
 }
 
 const saveErrorMessages: Partial<Record<number, string>> = {
-  401: '写入密钥无效',
+  401: 'Worker 拒绝保存',
   404: '文档不存在',
   503: 'Worker 未配置写入密钥',
 }
@@ -46,9 +46,6 @@ export default function Demo() {
   const [saveStatus, setSaveStatus] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const saving = useRef(false)
-  const writeToken = useRef<string | null>(null)
-  const tokenDialog = useRef<HTMLDialogElement>(null)
-  const tokenDialogTitle = useId()
   const [outline, setOutline] = useState<DocumentOutline | null>(null)
   const currentAnchor = useRef<string | null>(null)
   const [mobilePanel, setMobilePanel] = useState<MobilePanel | null>(null)
@@ -60,7 +57,8 @@ export default function Demo() {
   const articleError = article?.markdown === null
   const editorLoading = documentList === null || (selection !== null && !articleError && editor === null)
   const showSkeleton = editorLoading && !displayedEditor
-  const outlineLoading = Boolean(selection && article?.markdown !== null && (!editor || outline?.selection !== selection))
+  const outlineLoading = editorLoading || (editor !== null && outline?.selection !== selection)
+  const showOutlineSkeleton = outlineLoading && !outline?.items.length
   const activeTitle = outline?.items.find((item) => item.id === outline.activeId)?.title
   const scrollTarget = editor && !outlineLoading ? getEditorScrollTarget(editor) : null
 
@@ -93,7 +91,7 @@ export default function Demo() {
   }, [])
 
   useLayoutEffect(() => {
-    document.documentElement.dataset.playgroundTheme = theme
+    document.documentElement.dataset.vizelTheme = theme
   }, [theme])
 
   useEffect(() => {
@@ -149,6 +147,7 @@ export default function Demo() {
       if (currentSelection.current !== selection) return
       skeletonShownAt.current = performance.now()
       setDisplayedEditor(null)
+      setOutline(null)
     }, skeletonDelay)
     return () => window.clearTimeout(timeout)
   }, [displayedEditor, editor, preparedEditor, selection])
@@ -177,32 +176,24 @@ export default function Demo() {
     }
   }, [articleError, editor, selection, showSkeleton])
 
-  const save = useCallback(async (token?: string) => {
+  const save = useCallback(async () => {
     if (!selection || currentSelection.current !== selection || !editor || editor.isDestroyed || saving.current) return
-
-    const credential = token ?? writeToken.current
-    if (!credential) {
-      if (tokenDialog.current && !tokenDialog.current.open) tokenDialog.current.showModal()
-      return
-    }
 
     const { id } = selection
     const markdown = editor.getMarkdown()
-    writeToken.current = credential
     drafts.current.set(id, markdown)
     saving.current = true
     setIsSaving(true)
     setSaveStatus('')
 
     try {
-      await savePlaygroundDocument(id, markdown, credential)
+      await savePlaygroundDocument(id, markdown)
       if (drafts.current.get(id) === markdown) drafts.current.delete(id)
       if (currentSelection.current === selection && !editor.isDestroyed && editor.getMarkdown() === markdown) {
         setSaveStatus('已保存')
       }
     } catch (error) {
       const status = isAxiosError(error) ? error.response?.status : undefined
-      if (status === 401) writeToken.current = null
       if (currentSelection.current === selection) {
         setSaveStatus((status && saveErrorMessages[status]) || '保存失败')
       }
@@ -211,15 +202,6 @@ export default function Demo() {
       setIsSaving(false)
     }
   }, [editor, selection])
-
-  function handleTokenSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const token = String(new FormData(event.currentTarget).get('token') ?? '').trim()
-    if (!token) return
-
-    tokenDialog.current?.close()
-    void save(token)
-  }
 
   useEffect(() => {
     if (!editor) return
@@ -328,7 +310,13 @@ export default function Demo() {
         </button>
       </nav>
       <div className="playground-workspace" data-mobile-panel={mobilePanel ?? undefined}>
-        <DocumentSidebar id={documentMenuId} nodes={documents} selectedId={selection?.id ?? null} onSelect={handleDocumentSelect} />
+        <DocumentSidebar
+          id={documentMenuId}
+          nodes={documents}
+          loading={documentList === null}
+          selectedId={selection?.id ?? null}
+          onSelect={handleDocumentSelect}
+        />
         <div className="playground-document-loading-status" role="status">
           {editorLoading && (selection ? '正在加载文档…' : '正在加载文档列表…')}
         </div>
@@ -383,6 +371,7 @@ export default function Demo() {
           items={outline?.items ?? []}
           activeId={outline?.activeId ?? null}
           loading={outlineLoading}
+          showSkeleton={showOutlineSkeleton}
           scrollTarget={scrollTarget}
           mobileOpen={mobilePanel === 'outline'}
           onSelect={handleAnchorSelect}
@@ -398,21 +387,6 @@ export default function Demo() {
           />
         )}
       </div>
-      <dialog
-        ref={tokenDialog}
-        className="playground-token-dialog"
-        aria-labelledby={tokenDialogTitle}
-        onClose={(event) => event.currentTarget.querySelector('form')?.reset()}
-      >
-        <form onSubmit={handleTokenSubmit}>
-          <label id={tokenDialogTitle} htmlFor={`${tokenDialogTitle}-input`}>输入 Worker 写入密钥</label>
-          <input id={`${tokenDialogTitle}-input`} name="token" type="password" autoComplete="off" required />
-          <div className="playground-token-actions">
-            <button type="button" onClick={() => tokenDialog.current?.close()}>取消</button>
-            <button type="submit">保存</button>
-          </div>
-        </form>
-      </dialog>
       {saveTarget && createPortal(
         <div className="playground-save-controls">
           <span className="playground-save-status" role="status">

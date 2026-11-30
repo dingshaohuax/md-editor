@@ -15,7 +15,7 @@
   height: 100%;
   min-width: 0;
   min-height: 0;
-  border: #e7ebf0 solid 1px;
+  /* border: #e7ebf0 solid 1px; */
   background-color: white;
   color: var(--vizel-foreground);
   border-radius: 6px;
