@@ -13,7 +13,6 @@ import {
 export type WorkerEnvironment = {
   Bindings: {
     DB: D1Database
-    ALLOWED_ORIGIN?: string
     WRITE_TOKEN?: string
   }
   Variables: {
@@ -24,7 +23,7 @@ export type WorkerEnvironment = {
 
 export const documentsPath = '/api/documents'
 export const documentCors = cors({
-  origin: (origin, c) => origin === c.env.ALLOWED_ORIGIN ? origin : undefined,
+  origin: '*',
   allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
   allowHeaders: ['Content-Type', 'Authorization'],
 })

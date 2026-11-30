@@ -36,7 +36,7 @@ jobs:
         env:
           PAGES_ORIGIN: ${{ steps.pages.outputs.origin }}
           PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
-          PUBLIC_DOCUMENTS_API_ORIGIN: ${{ vars.PUBLIC_DOCUMENTS_API_ORIGIN }}
+          PUBLIC_DOCUMENTS_API_ORIGIN: https://md-editor.dingshaohua.workers.dev
         run: |
           pnpm build
           pnpm -F doc build

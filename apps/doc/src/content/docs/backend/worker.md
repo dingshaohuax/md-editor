@@ -44,7 +44,7 @@ WRITE_TOKEN=local-dev-token
 
 ## 部署 Worker
 
-`apps/worker/wrangler.jsonc` 已把 `DB` 绑定配置为 `md-editor`。在该文件的 `vars.ALLOWED_ORIGIN` 中填 GitHub Pages 的来源，例如 `https://你的账号.github.io`，只填协议和主机名。
+`apps/worker/wrangler.jsonc` 将 `DB` 绑定到 `md-editor`。Worker 使用 Hono 的 CORS 中间件允许任意来源访问 API，写入仍需提供 `WRITE_TOKEN`。
 
 用 Wrangler 设置生产环境的 `WRITE_TOKEN` Secret，再部署 Worker。维护者在 Playground 保存时输入这个令牌。
 
@@ -53,4 +53,4 @@ pnpm -F md-editor-worker exec wrangler secret put WRITE_TOKEN
 pnpm -F md-editor-worker deploy
 ```
 
-在 GitHub 仓库的 **Settings → Secrets and variables → Actions → Variables** 新建 `PUBLIC_DOCUMENTS_API_ORIGIN`，填写部署后的 Worker 来源，例如 `https://md-editor-worker.你的子域.workers.dev`。重新运行 GitHub Pages 工作流，静态文档站的 Playground 就会在浏览器中访问这个 API。
+GitHub Pages 的 `.github/workflows/deploy-pages.yml` 将 `PUBLIC_DOCUMENTS_API_ORIGIN` 设置为 `https://md-editor.dingshaohua.workers.dev`。重新构建 Pages 后，Playground 会在浏览器中访问该 Worker 的文档 API。更换 API 地址时修改工作流中的变量值。
