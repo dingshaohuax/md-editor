@@ -1,16 +1,20 @@
-import Editor, { getEditorScrollTarget, scrollToAnchor, type EditorOutlineItem } from '@dingshaohuax/md-editor'
+import Editor, { getEditorScrollTarget, scrollToAnchor, type EditorOutlineItem, type EditorTheme } from '@dingshaohuax/md-editor'
 import { isAxiosError } from 'axios'
-import { useCallback, useEffect, useId, useRef, useState, type ComponentProps, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { LuChevronDown, LuMenu, LuSave } from 'react-icons/lu'
+import { LuChevronDown, LuMenu, LuMoon, LuSave, LuSun } from 'react-icons/lu'
+import Skeleton from 'react-loading-skeleton'
+import 'react-loading-skeleton/dist/skeleton.css'
 import { listPlaygroundDocuments, readPlaygroundDocument, savePlaygroundDocument, type PlaygroundDocumentNode } from '../api'
 import DocumentSidebar from './document-sidebar'
 import OutlineMenu, { OutlineProgress } from './outline-menu'
 
 type EditorCreate = NonNullable<ComponentProps<typeof Editor>['onCreate']>
 type EditorInstance = Parameters<EditorCreate>[0]['editor']
-type DocumentSelection = { id: number }
+type DocumentSelection = { id: number; attempt: number }
 type DocumentList = { nodes: PlaygroundDocumentNode[] } | { error: string }
+type LoadedArticle = { selection: DocumentSelection; markdown: string }
+type DocumentEditor = { article: LoadedArticle; instance: EditorInstance }
 type MobilePanel = 'documents' | 'outline'
 type DocumentOutline = {
   selection: DocumentSelection
@@ -24,14 +28,20 @@ const saveErrorMessages: Partial<Record<number, string>> = {
   503: 'Worker 未配置写入密钥',
 }
 
+const skeletonDelay = 180
+const minimumSkeletonTime = 120
+
 export default function Demo() {
+  const [theme, setTheme] = useState<EditorTheme>('light')
   const [documentList, setDocumentList] = useState<DocumentList | null>(null)
   const [listAttempt, setListAttempt] = useState(0)
   const [selection, setSelection] = useState<DocumentSelection | null>(null)
   const currentSelection = useRef<DocumentSelection | null>(null)
-  const [article, setArticle] = useState<{ selection: DocumentSelection; markdown: string | null } | null>(null)
+  const [article, setArticle] = useState<LoadedArticle | { selection: DocumentSelection; markdown: null } | null>(null)
   const drafts = useRef(new Map<number, string>())
-  const [editor, setEditor] = useState<EditorInstance | null>(null)
+  const [displayedEditor, setDisplayedEditor] = useState<DocumentEditor | null>(null)
+  const [preparedEditor, setPreparedEditor] = useState<DocumentEditor | null>(null)
+  const skeletonShownAt = useRef<number | null>(null)
   const [saveTarget, setSaveTarget] = useState<HTMLElement | null>(null)
   const [saveStatus, setSaveStatus] = useState('')
   const [isSaving, setIsSaving] = useState(false)
@@ -46,6 +56,10 @@ export default function Demo() {
   const outlineMenuId = useId()
   const documentToggle = useRef<HTMLButtonElement>(null)
   const outlineToggle = useRef<HTMLButtonElement>(null)
+  const editor = displayedEditor?.article.selection === selection ? displayedEditor.instance : null
+  const articleError = article?.markdown === null
+  const editorLoading = documentList === null || (selection !== null && !articleError && editor === null)
+  const showSkeleton = editorLoading && !displayedEditor
   const outlineLoading = Boolean(selection && article?.markdown !== null && (!editor || outline?.selection !== selection))
   const activeTitle = outline?.items.find((item) => item.id === outline.activeId)?.title
   const scrollTarget = editor && !outlineLoading ? getEditorScrollTarget(editor) : null
@@ -78,6 +92,10 @@ export default function Demo() {
     setSaveTarget(document.getElementById('playground-save-controls'))
   }, [])
 
+  useLayoutEffect(() => {
+    document.documentElement.dataset.playgroundTheme = theme
+  }, [theme])
+
   useEffect(() => {
     const controller = new AbortController()
     void listPlaygroundDocuments(controller.signal).then(
@@ -85,7 +103,7 @@ export default function Demo() {
         if (controller.signal.aborted) return
         setDocumentList({ nodes })
         if (!currentSelection.current && nodes[0]) {
-          const first = { id: nodes[0].id }
+          const first = { id: nodes[0].id, attempt: 0 }
           currentSelection.current = first
           setSelection(first)
         }
@@ -114,6 +132,8 @@ export default function Demo() {
       },
       () => {
         if (!controller.signal.aborted && currentSelection.current === selection) {
+          skeletonShownAt.current = null
+          setDisplayedEditor(null)
           setArticle({ selection, markdown: null })
           setOutline({ selection, items: [], activeId: null })
         }
@@ -121,6 +141,41 @@ export default function Demo() {
     )
     return () => controller.abort()
   }, [selection])
+
+  useEffect(() => {
+    if (!selection || !displayedEditor || editor || preparedEditor?.article.selection === selection) return
+
+    const timeout = window.setTimeout(() => {
+      if (currentSelection.current !== selection) return
+      skeletonShownAt.current = performance.now()
+      setDisplayedEditor(null)
+    }, skeletonDelay)
+    return () => window.clearTimeout(timeout)
+  }, [displayedEditor, editor, preparedEditor, selection])
+
+  useLayoutEffect(() => {
+    if (!preparedEditor || preparedEditor === displayedEditor || preparedEditor.article.selection !== selection) return
+
+    const reveal = () => {
+      if (currentSelection.current !== selection) return
+      skeletonShownAt.current = null
+      setDisplayedEditor(preparedEditor)
+    }
+
+    const remaining = skeletonShownAt.current === null ? 0 : minimumSkeletonTime - (performance.now() - skeletonShownAt.current)
+    if (remaining <= 0) {
+      reveal()
+      return
+    }
+    const timeout = window.setTimeout(reveal, remaining)
+    return () => window.clearTimeout(timeout)
+  }, [displayedEditor, preparedEditor, selection])
+
+  useLayoutEffect(() => {
+    if (selection?.attempt && (editor || showSkeleton || articleError)) {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    }
+  }, [articleError, editor, selection, showSkeleton])
 
   const save = useCallback(async (token?: string) => {
     if (!selection || currentSelection.current !== selection || !editor || editor.isDestroyed || saving.current) return
@@ -223,14 +278,13 @@ export default function Demo() {
     if (article?.selection === currentSelection.current && editor && !editor.isDestroyed) {
       drafts.current.set(article.selection.id, editor.getMarkdown())
     }
-    const nextSelection = { id }
+    const nextSelection = { id, attempt: (currentSelection.current?.attempt ?? 0) + 1 }
     currentSelection.current = nextSelection
     currentAnchor.current = null
     setSelection(nextSelection)
     setArticle(null)
-    setEditor(null)
+    setPreparedEditor(null)
     setSaveStatus('')
-    window.scrollTo({ top: 0, behavior: 'instant' })
   }
 
   function toggleMobilePanel(panel: MobilePanel) {
@@ -240,10 +294,9 @@ export default function Demo() {
 
   const listError = documentList && 'error' in documentList ? documentList.error : null
   const documents = documentList && 'nodes' in documentList ? documentList.nodes : null
-  const articleError = article?.markdown === null
-  const loadMessage = listError ?? (articleError ? '无法加载这篇文档。' : (
-    selection ? '正在加载文档…' : documents ? '暂无文档。' : '正在加载文档列表…'
-  ))
+  const displayedArticle = displayedEditor?.article
+  const incomingArticle = article && article.selection === selection && article.markdown !== null && article !== displayedArticle ? article : null
+  const feedbackMessage = listError ?? (articleError ? '无法加载这篇文档。' : '暂无文档。')
 
   return (
     <>
@@ -276,26 +329,43 @@ export default function Demo() {
       </nav>
       <div className="playground-workspace" data-mobile-panel={mobilePanel ?? undefined}>
         <DocumentSidebar id={documentMenuId} nodes={documents} selectedId={selection?.id ?? null} onSelect={handleDocumentSelect} />
-        <div className="playground-editor">
-          {article && article.selection === selection && article.markdown !== null ? (
-            <Editor
-              key={article.selection.id}
-              initialMarkdown={article.markdown}
-              scrollMode="page"
-              onCreate={({ editor }) => {
-                if (currentSelection.current === article.selection && !editor.isDestroyed && editor.view.dom.isConnected) {
-                  setEditor(editor)
-                }
-              }}
-              onUpdate={() => {
-                if (currentSelection.current === article.selection) setSaveStatus('')
-              }}
-              onOutlineChange={(items) => handleOutlineChange(article.selection, items)}
-              onActiveAnchorChange={(id) => handleActiveAnchorChange(article.selection, id)}
-            />
-          ) : (
+        <div className="playground-document-loading-status" role="status">
+          {editorLoading && (selection ? '正在加载文档…' : '正在加载文档列表…')}
+        </div>
+        <div className="playground-editor" aria-busy={editorLoading || undefined}>
+          {[displayedArticle, incomingArticle].map((entry) => {
+            if (!entry) return null
+            const visible = entry === displayedArticle
+            const active = visible && entry.selection === selection
+            return (
+              <div className="playground-document-editor" key={entry.selection.attempt} data-pending={!visible || undefined} inert={!active}>
+                <Editor
+                  initialMarkdown={entry.markdown}
+                  scrollMode="page"
+                  theme={theme}
+                  onCreate={({ editor }) => {
+                    if (currentSelection.current === entry.selection && !editor.isDestroyed && editor.view.dom.isConnected) {
+                      setPreparedEditor({ article: entry, instance: editor })
+                    }
+                  }}
+                  onUpdate={() => {
+                    if (currentSelection.current === entry.selection) setSaveStatus('')
+                  }}
+                  onOutlineChange={active ? (items) => handleOutlineChange(entry.selection, items) : undefined}
+                  onActiveAnchorChange={active ? (id) => handleActiveAnchorChange(entry.selection, id) : undefined}
+                />
+              </div>
+            )
+          })}
+          {showSkeleton ? (
+            <div className="playground-document-skeleton" aria-hidden="true">
+              <p><Skeleton width="56%" height="1.75rem" /></p>
+              <p><Skeleton count={3.7} /></p>
+              <p><Skeleton count={2.45} /></p>
+            </div>
+          ) : !editorLoading && !editor && (
             <div className="playground-document-feedback">
-              <p role="status">{loadMessage}</p>
+              <p role="status">{feedbackMessage}</p>
               {listError && (
                 <button type="button" onClick={() => {
                   setDocumentList(null)
@@ -348,6 +418,16 @@ export default function Demo() {
           <span className="playground-save-status" role="status">
             {isSaving ? '正在保存…' : saveStatus}
           </span>
+          <button
+            type="button"
+            className="playground-theme-button"
+            aria-label="夜间模式"
+            aria-pressed={theme === 'dark'}
+            title={theme === 'dark' ? '切换到日间模式' : '切换到夜间模式'}
+            onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
+          >
+            {theme === 'dark' ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
+          </button>
           <button
             type="button"
             className="playground-save-button"

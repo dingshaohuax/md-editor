@@ -3,7 +3,7 @@ export type {} from '@tiptap/markdown' // Expose Tiptap's Markdown command types
 import "@vizel/core/styles.css"
 import "./style.css"
 
-export { default } from './components/editor'
+export { default, type EditorTheme } from './components/editor'
 export { scrollToAnchor } from './hooks/use-active-anchor'
 export { getEditorScrollTarget } from './scroll-target'
 export type { EditorOutlineItem } from './hooks/use-editor-outline'

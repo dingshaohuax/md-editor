@@ -42,7 +42,7 @@ export function OutlineProgress({ scrollTarget }: { scrollTarget: HTMLElement | 
   return (
     <span
       className="playground-outline-progress"
-      style={{ backgroundImage: `conic-gradient(#0095ff ${progress}%, #0000001f 0)` }}
+      style={{ backgroundImage: `conic-gradient(var(--playground-progress) ${progress}%, var(--playground-divider) 0)` }}
       aria-hidden="true"
     />
   )

@@ -9,8 +9,12 @@ import BubbleMenu from "./bubble-menu"
 import FloatingMenu from './floating-menu'
 import { resolveEditorScrollTarget, type EditorScrollMode } from '../scroll-target'
 
+export type EditorTheme = 'light' | 'dark'
+
 type EditorProps = Pick<UseEditorOptions, 'onCreate' | 'onUpdate'> & {
     initialMarkdown?: string
+    /** Sets the theme for this editor. Defaults to light. */
+    theme?: EditorTheme
     /** Uses the page or the editor itself as the scrolling surface. Defaults to the editor. */
     scrollMode?: EditorScrollMode
     /** Emits the initial outline and changes to the headings. */
@@ -21,6 +25,7 @@ type EditorProps = Pick<UseEditorOptions, 'onCreate' | 'onUpdate'> & {
 
 function Editor({
     initialMarkdown = 'Hello World!',
+    theme = 'light',
     scrollMode = 'editor',
     onCreate,
     onUpdate,
@@ -51,10 +56,12 @@ function Editor({
 
     return (
         <Tiptap editor={editor}>
-            <Tiptap.Content className="md-editor" />
-            <BlockMenu editor={editor} />
-            <BubbleMenu editor={editor} options={menuOptions} />
-            <FloatingMenu editor={editor} options={menuOptions} />
+            <div className="md-editor-theme" data-vizel-theme={theme}>
+                <Tiptap.Content className="md-editor" />
+                <BlockMenu editor={editor} />
+                <BubbleMenu editor={editor} options={menuOptions} />
+                <FloatingMenu editor={editor} options={menuOptions} />
+            </div>
         </Tiptap>
     )
 }

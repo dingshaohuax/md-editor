@@ -19,5 +19,15 @@ export function MarkdownEditor() {
 }
 ```
 
+用可选的 `theme` 属性设置编辑器主题，支持 `'light'` 和 `'dark'`，默认使用日间模式。应用可以通过自己的主题状态切换编辑器主题。
+
+```tsx
+import Editor from '@dingshaohuax/md-editor'
+
+export function MarkdownEditor({ darkMode = false }: { darkMode?: boolean }) {
+  return <Editor theme={darkMode ? 'dark' : 'light'} initialMarkdown={'# 第一篇文档'} />
+}
+```
+
 - [在线演示](../playground/)
 - [本地运行模板](../foundation/)

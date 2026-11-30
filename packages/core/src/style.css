@@ -1,3 +1,13 @@
+/* 编辑区和菜单共用主题变量，外层不参与布局。 */
+.md-editor-theme {
+  display: contents;
+  color-scheme: light;
+}
+
+.md-editor-theme[data-vizel-theme='dark'] {
+  color-scheme: dark;
+}
+
 /* 占满父容器分配的空间，边框、底色和圆角在这里统一设置。 */
 .md-editor {
   display: flex;
@@ -7,7 +17,29 @@
   min-height: 0;
   border: #e7ebf0 solid 1px;
   background-color: white;
+  color: var(--vizel-foreground);
   border-radius: 6px;
+}
+
+.md-editor-theme[data-vizel-theme='dark'] > .md-editor {
+  border-color: var(--vizel-border);
+  background-color: var(--vizel-background);
+}
+
+.md-editor-theme[data-vizel-theme='dark'] .md-editor-content a {
+  color: var(--vizel-primary);
+}
+
+.md-editor-theme[data-vizel-theme='dark'] .md-editor-content blockquote {
+  color: var(--vizel-foreground-secondary);
+}
+
+.md-editor-theme[data-vizel-theme='dark'] .md-editor-content hr {
+  border-color: var(--vizel-border);
+}
+
+.md-editor-theme[data-vizel-theme='dark'] .md-editor-content :where(pre, code) {
+  background-color: var(--vizel-background-secondary);
 }
 
 /* 内容在编辑区内滚动，左侧内边距给六点拖拽手柄留空间。 */
