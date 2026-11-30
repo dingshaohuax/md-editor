@@ -187,7 +187,7 @@ router.patch('/:id/slug', requirePlaygroundOrWriteToken, async (c) => {
   return c.json({ document })
 })
 
-router.delete('/:id', requireWriteToken, async (c) => {
+router.delete('/:id', requirePlaygroundOrWriteToken, async (c) => {
   const [recursive, duplicate] = c.req.queries('recursive') ?? []
   if (duplicate !== undefined || (recursive !== undefined && recursive !== 'true' && recursive !== 'false')) {
     return c.json({ error: 'recursive must be true or false and appear at most once' }, 400)

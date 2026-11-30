@@ -46,10 +46,10 @@ type DocumentOutline = {
 }
 
 const deleteErrorMessages: Partial<Record<number, string>> = {
-  401: '本地删除权限校验失败。',
+  401: '删除权限校验失败。',
   403: '没有删除权限。',
   404: '文档已不存在，请刷新后重试。',
-  503: '本地删除服务尚未配置。',
+  503: '删除服务暂不可用。',
 }
 
 const skeletonDelay = 180
@@ -612,7 +612,6 @@ export default function Demo() {
           loading={documentList === null}
           selectedId={selection?.id ?? null}
           editable={editable}
-          canDelete={import.meta.env.DEV}
           creatingChild={creatingChild}
           onSelect={handleDocumentSelect}
           onInsertChild={(id) => void handleInsertChild(id)}

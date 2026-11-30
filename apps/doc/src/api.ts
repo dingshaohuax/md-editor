@@ -79,6 +79,7 @@ export async function setPlaygroundDocumentSlug(id: number, slug: string | null)
 
 export async function deletePlaygroundDocument(id: number, includeChildren: boolean): Promise<void> {
   await api.delete(`${collectionUrl()}/${id}`, {
+    headers: writeHeaders,
     params: includeChildren ? { recursive: true } : undefined,
   })
 }

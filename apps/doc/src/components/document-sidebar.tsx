@@ -9,7 +9,6 @@ interface DocumentSidebarProps {
   loading: boolean
   selectedId: number | null
   editable: boolean
-  canDelete: boolean
   creatingChild: boolean
   onSelect: (id: number) => void
   onInsertChild: (parentId: number) => void
@@ -22,7 +21,7 @@ type DocumentBranchProps = Omit<DocumentSidebarProps, 'id' | 'nodes' | 'loading'
 }
 
 function DocumentBranch({ node, ...navigation }: DocumentBranchProps) {
-  const { selectedId, editable, canDelete, creatingChild, onSelect, onInsertChild, onRequestDelete, onRequestSlugChange } = navigation
+  const { selectedId, editable, creatingChild, onSelect, onInsertChild, onRequestDelete, onRequestSlugChange } = navigation
   const actionsId = useId()
   const hasChildren = node.children.length > 0
   return (
@@ -59,20 +58,18 @@ function DocumentBranch({ node, ...navigation }: DocumentBranchProps) {
                 <LuFilePlus size={15} aria-hidden="true" />
                 插入子文档
               </button>
-              {canDelete && (
-                <button
-                  type="button"
-                  className="playground-sidebar-action playground-sidebar-action-danger"
-                  disabled={creatingChild}
-                  onClick={(event) => {
-                    event.currentTarget.parentElement?.hidePopover()
-                    onRequestDelete(node)
-                  }}
-                >
-                  <LuTrash2 size={15} aria-hidden="true" />
-                  删除文档
-                </button>
-              )}
+              <button
+                type="button"
+                className="playground-sidebar-action playground-sidebar-action-danger"
+                disabled={creatingChild}
+                onClick={(event) => {
+                  event.currentTarget.parentElement?.hidePopover()
+                  onRequestDelete(node)
+                }}
+              >
+                <LuTrash2 size={15} aria-hidden="true" />
+                删除文档
+              </button>
               <button
                 type="button"
                 className="playground-sidebar-action"

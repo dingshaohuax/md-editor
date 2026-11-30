@@ -19,7 +19,9 @@ Worker 位于 `apps/worker/`。Hono 负责路由和请求校验，数据访问�
 
 新建文档的 `slug` 默认为 `null`。别名去除首尾空白，转为小写并使用 Unicode NFC 规范化。别名最多 80 个 Unicode 码点，可用连字符分隔字母、数字和其后的组合标记。纯 ASCII 数字保留给文档 ID 链接。Playground 使用 `/playground/<slug>/` 分享有别名的文档，其余文档使用 `/playground/<id>/`。目录链接可跳到文档内的标题，例如 `/playground/guide/#quick-start`。编辑模式下，可以从文档的三点菜单设置或清除别名。
 
-Playground 保存正文、插入子文档和设置别名时自动发送固定公开令牌。该令牌允许 PATCH `content`，以及调用子文档插入和别名更新接口。调用通用新建、删除或更新标题、上级和排序时，写入请求需带上 `Authorization: Bearer <WRITE_TOKEN>`。新建时指定的父文档必须存在。移动时，目标上级必须存在，且不能是文档自身或其后代。
+Playground 保存正文、插入子文档、设置别名和删除文档时自动发送固定公开令牌。调用通用新建接口或更新标题、上级和排序时，写入请求需带上 `Authorization: Bearer <WRITE_TOKEN>`。新建时指定的父文档必须存在。移动时，目标上级必须存在，且不能是文档自身或其后代。
+
+本地和已部署的 Playground 都可以在编辑模式下从文档的三点菜单选择「删除文档」，再在弹窗中确认。删除有子文档的文档会一并删除所有后代。
 
 ## 本地运行
 
@@ -38,12 +40,6 @@ npm run dev
 curl -i http://localhost:8787/api/documents
 ```
 
-Playground 可直接点击「保存」或「插入子文档」。要在本地 Playground 使用「删除文档」，在 `apps/worker/.dev.vars` 中设置开发用的 `WRITE_TOKEN`，然后重启 Worker。Astro 的本地代理会为来自同源的本机删除请求添加令牌，弹窗只负责确认删除。
-
-```dotenv
-WRITE_TOKEN=local-dev-token
-```
-
 开发时的写入会更新远程 D1 中的数据。
 
 ## 部署 Worker
@@ -54,11 +50,11 @@ WRITE_TOKEN=local-dev-token
 pnpm -F md-editor-worker exec wrangler d1 migrations apply DB --remote
 ```
 
-需要管理文档时，用 Wrangler 设置生产环境的 `WRITE_TOKEN` Secret。
+需要调用通用新建接口或更新标题、上级和排序时，用 Wrangler 设置生产环境的 `WRITE_TOKEN` Secret。
 
 ```bash
 pnpm -F md-editor-worker exec wrangler secret put WRITE_TOKEN
 pnpm -F md-editor-worker run deploy
 ```
 
-GitHub Pages 的 `.github/workflows/deploy-pages.yml` 将 `PUBLIC_DOCUMENTS_API_ORIGIN` 设置为 `https://md-editor.dingshaohua.workers.dev`。重新构建 Pages 后，Playground 会在浏览器中访问该 Worker 的文档 API。更换 API 地址时修改工作流中的变量值。「删除文档」入口仅在本地开发模式提供。
+GitHub Pages 的 `.github/workflows/deploy-pages.yml` 将 `PUBLIC_DOCUMENTS_API_ORIGIN` 设置为 `https://md-editor.dingshaohua.workers.dev`。重新构建 Pages 后，Playground 会在浏览器中访问该 Worker 的文档 API。更换 API 地址时修改工作流中的变量值。
