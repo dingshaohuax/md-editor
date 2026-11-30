@@ -1,0 +1,26 @@
+---
+import Head from '@astrojs/starlight/components/Head.astro'
+import { playgroundDocumentPath, playgroundLocationStorageKey } from '../playground-path'
+
+const { id } = Astro.locals.starlightRoute.entry
+const isNotFound = id === '404' || id.endsWith('/404')
+const playgroundRoot = playgroundDocumentPath()
+---
+
+<Head />
+{isNotFound && (
+	<script is:inline define:vars={{ playgroundRoot, playgroundLocationStorageKey }}>
+		const { origin, pathname, hash } = window.location;
+		const match = pathname.startsWith(playgroundRoot) && /^([^/]+)\/?$/.exec(pathname.slice(playgroundRoot.length));
+		if (match) {
+			try {
+				if (!/[/\\]/.test(decodeURIComponent(match[1]))) {
+					window.sessionStorage.setItem(playgroundLocationStorageKey, origin + pathname + hash);
+					window.location.replace(playgroundRoot);
+				}
+			} catch {
+				// Leave the 404 visible if the link or session storage is unavailable.
+			}
+		}
+	</script>
+)}

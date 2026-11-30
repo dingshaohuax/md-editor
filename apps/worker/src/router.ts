@@ -7,6 +7,7 @@ import {
   listDocuments,
   readDocument,
   updateDocument,
+  updateDocumentSlug,
   type DocumentInput,
 } from './store'
 
@@ -26,6 +27,7 @@ export const documentCors = cors({
   origin: '*',
   allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
   allowHeaders: ['Content-Type', 'Authorization'],
+  exposeHeaders: ['Location'],
 })
 
 const allowMethods = (methods: string[]) => createMiddleware<WorkerEnvironment>(async (c, next) => {
@@ -45,24 +47,39 @@ const readId = createMiddleware<WorkerEnvironment>(async (c, next) => {
   await next()
 })
 
-const playgroundSaveAuthorization = 'Bearer md-editor-playground-save'
+const playgroundAuthorization = 'Bearer md-editor-playground-save'
 
-const requireWriteToken = createMiddleware<WorkerEnvironment>(async (c, next) => {
-  const authorization = c.req.header('Authorization')
-  if (authorization === playgroundSaveAuthorization) {
-    if (c.req.method !== 'PATCH') return c.json({ error: 'Playground can only update document content' }, 403)
-  } else {
-    const { WRITE_TOKEN } = c.env
-    if (!WRITE_TOKEN) return c.json({ error: 'Write access is not configured' }, 503)
-    if (authorization !== `Bearer ${WRITE_TOKEN}`) {
-      return c.json({ error: 'Invalid or missing write token' }, 401, { 'WWW-Authenticate': 'Bearer' })
+function authorizeWrite(allowPlayground: boolean) {
+  return createMiddleware<WorkerEnvironment>(async (c, next) => {
+    const authorization = c.req.header('Authorization')
+    if (authorization === playgroundAuthorization) {
+      if (!allowPlayground) return c.json({ error: 'Playground token is not allowed for this operation' }, 403)
+    } else {
+      const { WRITE_TOKEN } = c.env
+      if (!WRITE_TOKEN) return c.json({ error: 'Write access is not configured' }, 503)
+      if (authorization !== `Bearer ${WRITE_TOKEN}`) {
+        return c.json({ error: 'Invalid or missing write token' }, 401, { 'WWW-Authenticate': 'Bearer' })
+      }
     }
-  }
-  await next()
-})
+    await next()
+  })
+}
+
+const requireWriteToken = authorizeWrite(false)
+const requirePlaygroundOrWriteToken = authorizeWrite(true)
 
 function isInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value)
+}
+
+function normalizeDocumentSlug(value: unknown): string | null | undefined {
+  if (value === null) return null
+  if (typeof value !== 'string') return undefined
+
+  const slug = value.trim().normalize('NFC').toLowerCase().normalize('NFC')
+  if (Array.from(slug).length > 80 || /^[0-9]+$/.test(slug)) return undefined
+  if (!/^[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:-[\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*$/u.test(slug)) return undefined
+  return slug
 }
 
 const readInput = createMiddleware<WorkerEnvironment>(async (c, next) => {
@@ -93,8 +110,12 @@ export const router = new Hono<WorkerEnvironment>()
 
 router.use('/', allowMethods(['GET', 'POST', 'OPTIONS']))
 router.use('/:id', readId, allowMethods(['GET', 'PATCH', 'DELETE', 'OPTIONS']))
+router.use('/:id/children', readId, allowMethods(['POST', 'OPTIONS']))
+router.use('/:id/slug', readId, allowMethods(['PATCH', 'OPTIONS']))
 router.options('/', documentCors)
 router.options('/:id', documentCors)
+router.options('/:id/children', documentCors)
+router.options('/:id/slug', documentCors)
 
 router.get('/', async (c) => {
   return c.json({ documents: await listDocuments(c.env.DB) })
@@ -114,11 +135,30 @@ router.post('/', requireWriteToken, readInput, async (c) => {
   return c.json({ document }, 201, { Location: `${documentsPath}/${document.id}` })
 })
 
-router.patch('/:id', requireWriteToken, readInput, async (c) => {
+router.post('/:id/children', requirePlaygroundOrWriteToken, async (c) => {
+  const body = c.req.raw.body?.getReader()
+  if (body) {
+    const chunk = await body.read()
+    if (!chunk.done) {
+      await body.cancel()
+      return c.json({ error: 'Child creation does not accept a request body' }, 400)
+    }
+  }
+
+  const document = await createDocument(c.env.DB, {
+    parent_id: c.var.documentId,
+    title: '未命名文档',
+    content: '',
+  }, { appendToSiblings: true })
+  if (!document) return c.json({ error: 'Parent document not found' }, 404)
+  return c.json({ document }, 201, { Location: `${documentsPath}/${document.id}` })
+})
+
+router.patch('/:id', requirePlaygroundOrWriteToken, readInput, async (c) => {
   const { documentId, documentInput } = c.var
   const { content, ...metadata } = documentInput
   const updatesMetadata = Object.values(metadata).some((value) => value !== undefined)
-  if (updatesMetadata && c.req.header('Authorization') === playgroundSaveAuthorization) {
+  if (updatesMetadata && c.req.header('Authorization') === playgroundAuthorization) {
     return c.json({ error: 'Playground can only update document content' }, 403)
   }
   if (content === undefined && !updatesMetadata) {
@@ -132,8 +172,28 @@ router.patch('/:id', requireWriteToken, readInput, async (c) => {
   return c.json({ document })
 })
 
+router.patch('/:id/slug', requirePlaygroundOrWriteToken, async (c) => {
+  const body = await c.req.json<unknown>().catch(() => null)
+  if (!body || typeof body !== 'object' || Object.keys(body).length !== 1 || !Object.hasOwn(body, 'slug')) {
+    return c.json({ error: 'Expected an object containing only slug' }, 400)
+  }
+
+  const slug = normalizeDocumentSlug((body as Record<string, unknown>).slug)
+  if (slug === undefined) return c.json({ error: 'Invalid document slug' }, 400)
+
+  const document = await updateDocumentSlug(c.env.DB, c.var.documentId, slug)
+  if (document === 'not-found') return c.json({ error: 'Document not found' }, 404)
+  if (document === 'slug-taken') return c.json({ error: 'Document slug already in use' }, 409)
+  return c.json({ document })
+})
+
 router.delete('/:id', requireWriteToken, async (c) => {
-  const result = await deleteDocument(c.env.DB, c.var.documentId)
+  const [recursive, duplicate] = c.req.queries('recursive') ?? []
+  if (duplicate !== undefined || (recursive !== undefined && recursive !== 'true' && recursive !== 'false')) {
+    return c.json({ error: 'recursive must be true or false and appear at most once' }, 400)
+  }
+
+  const result = await deleteDocument(c.env.DB, c.var.documentId, recursive === 'true')
   if (result === 'deleted') return c.body(null, 204)
   if (result === 'has-children') return c.json({ error: 'Document still has children' }, 409)
   return c.json({ error: 'Document not found' }, 404)

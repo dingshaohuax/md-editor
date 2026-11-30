@@ -2,50 +2,184 @@ import Editor, { getEditorScrollTarget, scrollToAnchor, type EditorOutlineItem, 
 import { isAxiosError } from 'axios'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
 import { createPortal } from 'react-dom'
-import { LuChevronDown, LuMenu, LuMoon, LuSave, LuSun } from 'react-icons/lu'
+import { LuChevronDown, LuCloud, LuCloudOff, LuEye, LuMenu, LuMoon, LuPencil, LuSave, LuSun } from 'react-icons/lu'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
-import { listPlaygroundDocuments, readPlaygroundDocument, savePlaygroundDocument, type PlaygroundDocumentNode } from '../api'
+import {
+  createPlaygroundChild,
+  deletePlaygroundDocument,
+  listPlaygroundDocuments,
+  readPlaygroundDocument,
+  setPlaygroundDocumentSlug,
+  type CreatedPlaygroundDocument,
+  type PlaygroundDocumentNode,
+} from '../api'
+import { usePlaygroundAutosave, type PlaygroundSaveStatus } from '../hooks/use-playground-autosave'
+import { playgroundDocumentPath, readPlaygroundDocumentKey, restorePlaygroundPathFromFallback } from '../playground-path'
+import DeleteDocumentDialog from './delete-document-dialog'
 import DocumentSidebar from './document-sidebar'
-import OutlineMenu, { OutlineProgress } from './outline-menu'
+import DocumentSlugDialog from './document-slug-dialog'
+import OutlineMenu, { OutlineProgress, withOutlineFragments, type PlaygroundOutlineItem } from './outline-menu'
 
 type EditorCreate = NonNullable<ComponentProps<typeof Editor>['onCreate']>
 type EditorInstance = Parameters<EditorCreate>[0]['editor']
-type DocumentSelection = { id: number; attempt: number }
+type DocumentSelection = { id: number; attempt: number; initialMarkdown?: string }
+type HistoryMethod = 'pushState' | 'replaceState'
+type DocumentLinkChange = { method: HistoryMethod; preserveHash: boolean }
+type DocumentSelectOptions = { focus?: boolean; initialMarkdown?: string; history?: HistoryMethod; preserveHash?: boolean }
+type AnchorRequest = { documentId: number; hash: string }
 type DocumentList = { nodes: PlaygroundDocumentNode[] } | { error: string }
+type ChildInsertion =
+  | { state: 'pending' }
+  | { state: 'created'; parentId: number; document: CreatedPlaygroundDocument }
+  | { state: 'failed'; message: string }
+type DocumentDeletion = { id: number; title: string; hasChildren: boolean; pending: boolean; error: string }
+type SlugChange = { id: number; title: string; slug: string | null; saving: boolean; error: string }
+type RemovedDocumentBranch = { nodes: PlaygroundDocumentNode[]; removedIds: Set<number>; fallbackId: number | null }
 type LoadedArticle = { selection: DocumentSelection; markdown: string }
 type DocumentEditor = { article: LoadedArticle; instance: EditorInstance }
 type MobilePanel = 'documents' | 'outline'
 type DocumentOutline = {
   selection: DocumentSelection
-  items: EditorOutlineItem[]
+  items: PlaygroundOutlineItem[]
   activeId: string | null
 }
 
-const saveErrorMessages: Partial<Record<number, string>> = {
-  401: 'Worker 拒绝保存',
-  404: '文档不存在',
-  503: 'Worker 未配置写入密钥',
+const deleteErrorMessages: Partial<Record<number, string>> = {
+  401: '本地删除权限校验失败。',
+  403: '没有删除权限。',
+  404: '文档已不存在，请刷新后重试。',
+  503: '本地删除服务尚未配置。',
 }
 
 const skeletonDelay = 180
 const minimumSkeletonTime = 120
+const savedTimeFormat = new Intl.DateTimeFormat('zh-CN', {
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+})
+
+function getSaveLabel(status: PlaygroundSaveStatus | undefined): string {
+  switch (status?.state) {
+    case 'pending': return '待保存'
+    case 'saving': return status.mode === 'auto' ? '自动保存中…' : '正在保存…'
+    case 'saved': return `已保存 ${savedTimeFormat.format(status.savedAt)}`
+    case 'error': return status.mode === 'auto' ? '自动保存失败' : status.message
+    default: return ''
+  }
+}
+
+function findDocument(
+  nodes: PlaygroundDocumentNode[],
+  matches: (node: PlaygroundDocumentNode) => boolean,
+): PlaygroundDocumentNode | undefined {
+  for (const node of nodes) {
+    if (matches(node)) return node
+    const descendant = findDocument(node.children, matches)
+    if (descendant) return descendant
+  }
+}
+
+function readDocumentLink(nodes: PlaygroundDocumentNode[]) {
+  const key = readPlaygroundDocumentKey(window.location.pathname)
+  if (key === null) return { id: nodes[0]?.id ?? null, unresolved: false }
+
+  const normalized = key.trim().normalize('NFC').toLowerCase().normalize('NFC')
+  const node = /^[0-9]+$/.test(normalized)
+    ? findDocument(nodes, (item) => item.id === Number(normalized))
+    : findDocument(nodes, (item) => item.slug === normalized)
+  return { id: node?.id ?? null, unresolved: !node }
+}
+
+function writeDocumentLink(node: PlaygroundDocumentNode | null, { method, preserveHash }: DocumentLinkChange) {
+  const path = playgroundDocumentPath(node ? (node.slug ?? String(node.id)) : null)
+  const { location, history } = window
+  const hash = preserveHash ? location.hash : ''
+  if (location.pathname === path && location.hash === hash && !location.search) return
+  history[method](history.state, '', path + hash)
+}
+
+function pushHeadingHash(fragment: string | null) {
+  const { location, history } = window
+  const hash = fragment === null ? '' : `#${encodeURIComponent(fragment)}`
+  if (location.hash !== hash) history.pushState(history.state, '', location.pathname + location.search + hash)
+}
+
+function decodeHeadingHash(hash: string): string | null {
+  try {
+    return decodeURIComponent(hash.slice(1))
+  } catch {
+    return null
+  }
+}
+
+function insertChild(nodes: PlaygroundDocumentNode[], parentId: number, child: PlaygroundDocumentNode): PlaygroundDocumentNode[] {
+  return nodes.map((node) => {
+    if (node.id === parentId) return { ...node, children: [...node.children, child] }
+    if (!node.children.length) return node
+    return { ...node, children: insertChild(node.children, parentId, child) }
+  })
+}
+
+function updateDocumentSlug(nodes: PlaygroundDocumentNode[], id: number, slug: string | null): PlaygroundDocumentNode[] {
+  return nodes.map((node) => {
+    if (node.id === id) return { ...node, slug }
+    if (!node.children.length) return node
+    return { ...node, children: updateDocumentSlug(node.children, id, slug) }
+  })
+}
+
+function removeDocumentBranch(nodes: PlaygroundDocumentNode[], id: number, parentId: number | null = null): RemovedDocumentBranch | null {
+  for (const [index, node] of nodes.entries()) {
+    if (node.id === id) {
+      const removedIds = new Set<number>()
+      const pending = [node]
+      for (let cursor = 0; cursor < pending.length; cursor++) {
+        const descendant = pending[cursor]
+        removedIds.add(descendant.id)
+        pending.push(...descendant.children)
+      }
+      return {
+        nodes: nodes.filter((entry) => entry.id !== id),
+        removedIds,
+        fallbackId: parentId ?? nodes[index + 1]?.id ?? nodes[index - 1]?.id ?? null,
+      }
+    }
+
+    const removed = removeDocumentBranch(node.children, id, node.id)
+    if (removed) {
+      const remaining = nodes.slice()
+      remaining[index] = { ...node, children: removed.nodes }
+      return { ...removed, nodes: remaining }
+    }
+  }
+
+  return null
+}
 
 export default function Demo() {
   const [theme, setTheme] = useState<EditorTheme>('light')
+  const [editable, setEditable] = useState(true)
   const [documentList, setDocumentList] = useState<DocumentList | null>(null)
   const [listAttempt, setListAttempt] = useState(0)
   const [selection, setSelection] = useState<DocumentSelection | null>(null)
   const currentSelection = useRef<DocumentSelection | null>(null)
+  const nextLinkChange = useRef<DocumentLinkChange>({ method: 'replaceState', preserveHash: true })
+  const [anchorRequest, setAnchorRequest] = useState<AnchorRequest | null>(null)
+  const [unresolvedLink, setUnresolvedLink] = useState(false)
+  const focusSelection = useRef<DocumentSelection | null>(null)
   const [article, setArticle] = useState<LoadedArticle | { selection: DocumentSelection; markdown: null } | null>(null)
-  const drafts = useRef(new Map<number, string>())
+  const { status: saveStatus, getDraft, initialize, updateDraft, saveNow, flush, forget } = usePlaygroundAutosave(selection?.id ?? null)
   const [displayedEditor, setDisplayedEditor] = useState<DocumentEditor | null>(null)
   const [preparedEditor, setPreparedEditor] = useState<DocumentEditor | null>(null)
   const skeletonShownAt = useRef<number | null>(null)
-  const [saveTarget, setSaveTarget] = useState<HTMLElement | null>(null)
-  const [saveStatus, setSaveStatus] = useState('')
-  const [isSaving, setIsSaving] = useState(false)
-  const saving = useRef(false)
+  const [toolbarTarget, setToolbarTarget] = useState<HTMLElement | null>(null)
+  const [operationStatus, setOperationStatus] = useState('')
+  const [childInsertion, setChildInsertion] = useState<ChildInsertion | null>(null)
+  const insertingChild = useRef(false)
+  const [deletion, setDeletion] = useState<DocumentDeletion | null>(null)
+  const deletingDocument = useRef(false)
+  const [slugChange, setSlugChange] = useState<SlugChange | null>(null)
+  const savingSlug = useRef(false)
   const [outline, setOutline] = useState<DocumentOutline | null>(null)
   const currentAnchor = useRef<string | null>(null)
   const [mobilePanel, setMobilePanel] = useState<MobilePanel | null>(null)
@@ -54,6 +188,7 @@ export default function Demo() {
   const documentToggle = useRef<HTMLButtonElement>(null)
   const outlineToggle = useRef<HTMLButtonElement>(null)
   const editor = displayedEditor?.article.selection === selection ? displayedEditor.instance : null
+  const documents = documentList && 'nodes' in documentList ? documentList.nodes : null
   const articleError = article?.markdown === null
   const editorLoading = documentList === null || (selection !== null && !articleError && editor === null)
   const showSkeleton = editorLoading && !displayedEditor
@@ -74,12 +209,14 @@ export default function Demo() {
     if (!mobilePanel) return
 
     const panel = document.getElementById(mobilePanel === 'documents' ? documentMenuId : outlineMenuId)
-    const entry = panel?.querySelector<HTMLButtonElement>('button[aria-current]:not(:disabled)')
-      ?? panel?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+    const entry = panel?.querySelector<HTMLElement>('button[aria-current]:not(:disabled), a[aria-current][href]')
+      ?? panel?.querySelector<HTMLElement>('button:not(:disabled), a[href]')
     entry?.focus({ preventScroll: true })
 
     function handleEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') closeMobilePanel()
+      if (event.key === 'Escape' && !panel?.querySelector(':popover-open') && !document.querySelector('.playground dialog[open]')) {
+        closeMobilePanel()
+      }
     }
 
     window.addEventListener('keydown', handleEscape)
@@ -87,7 +224,7 @@ export default function Demo() {
   }, [mobilePanel, documentMenuId, outlineMenuId, closeMobilePanel])
 
   useEffect(() => {
-    setSaveTarget(document.getElementById('playground-save-controls'))
+    setToolbarTarget(document.getElementById('playground-toolbar-controls'))
   }, [])
 
   useLayoutEffect(() => {
@@ -95,15 +232,21 @@ export default function Demo() {
   }, [theme])
 
   useEffect(() => {
+    restorePlaygroundPathFromFallback()
     const controller = new AbortController()
     void listPlaygroundDocuments(controller.signal).then(
       (nodes) => {
         if (controller.signal.aborted) return
         setDocumentList({ nodes })
-        if (!currentSelection.current && nodes[0]) {
-          const first = { id: nodes[0].id, attempt: 0 }
-          currentSelection.current = first
-          setSelection(first)
+        if (!currentSelection.current) {
+          const { id, unresolved } = readDocumentLink(nodes)
+          setUnresolvedLink(unresolved)
+          if (id !== null) {
+            const initialSelection = { id, attempt: 0 }
+            currentSelection.current = initialSelection
+            setSelection(initialSelection)
+            if (window.location.hash) setAnchorRequest({ documentId: id, hash: window.location.hash })
+          }
         }
       },
       (error: unknown) => {
@@ -120,7 +263,7 @@ export default function Demo() {
     if (!selection) return
 
     const controller = new AbortController()
-    const draft = drafts.current.get(selection.id)
+    const draft = getDraft(selection.id) ?? selection.initialMarkdown
     const markdown = draft === undefined ? readPlaygroundDocument(selection.id, controller.signal) : Promise.resolve(draft)
     void markdown.then(
       (content) => {
@@ -138,7 +281,7 @@ export default function Demo() {
       },
     )
     return () => controller.abort()
-  }, [selection])
+  }, [getDraft, selection])
 
   useEffect(() => {
     if (!selection || !displayedEditor || editor || preparedEditor?.article.selection === selection) return
@@ -176,35 +319,29 @@ export default function Demo() {
     }
   }, [articleError, editor, selection, showSkeleton])
 
-  const save = useCallback(async () => {
-    if (!selection || currentSelection.current !== selection || !editor || editor.isDestroyed || saving.current) return
+  useEffect(() => {
+    if (!editable || !editor || focusSelection.current !== selection) return
 
-    const { id } = selection
-    const markdown = editor.getMarkdown()
-    drafts.current.set(id, markdown)
-    saving.current = true
-    setIsSaving(true)
-    setSaveStatus('')
+    focusSelection.current = null
+    editor.commands.focus()
+  }, [editable, editor, selection])
 
-    try {
-      await savePlaygroundDocument(id, markdown)
-      if (drafts.current.get(id) === markdown) drafts.current.delete(id)
-      if (currentSelection.current === selection && !editor.isDestroyed && editor.getMarkdown() === markdown) {
-        setSaveStatus('已保存')
-      }
-    } catch (error) {
-      const status = isAxiosError(error) ? error.response?.status : undefined
-      if (currentSelection.current === selection) {
-        setSaveStatus((status && saveErrorMessages[status]) || '保存失败')
-      }
-    } finally {
-      saving.current = false
-      setIsSaving(false)
-    }
-  }, [editor, selection])
+  function recordDraft(entry: LoadedArticle, instance: EditorInstance) {
+    if (currentSelection.current !== entry.selection || instance.isDestroyed || !instance.isInitialized || !instance.isEditable || instance.view.composing) return
+
+    setOperationStatus('')
+    updateDraft(entry.selection.id, instance.getMarkdown())
+  }
+
+  const save = useCallback(() => {
+    if (!editable || !selection || currentSelection.current !== selection || !editor || editor.isDestroyed) return
+
+    setOperationStatus('')
+    saveNow(selection.id, editor.getMarkdown())
+  }, [editable, editor, saveNow, selection])
 
   useEffect(() => {
-    if (!editor) return
+    if (!editable || !editor || deletion || slugChange) return
 
     function handleSaveShortcut(event: KeyboardEvent) {
       if (
@@ -216,19 +353,19 @@ export default function Demo() {
       ) return
 
       event.preventDefault()
-      if (!event.repeat) void save()
+      if (!event.repeat) save()
     }
 
     window.addEventListener('keydown', handleSaveShortcut)
     return () => window.removeEventListener('keydown', handleSaveShortcut)
-  }, [editor, save])
+  }, [deletion, editable, editor, save, slugChange])
 
   function handleOutlineChange(selection: DocumentSelection, items: EditorOutlineItem[]) {
     if (currentSelection.current !== selection) return
 
     // 一次替换目录和高亮，让旧目录留到新文档的目录就绪。
     const activeId = items.find((item) => item.id === currentAnchor.current)?.id ?? items[0]?.id ?? null
-    setOutline({ selection, items, activeId })
+    setOutline({ selection, items: withOutlineFragments(items), activeId })
   }
 
   function handleActiveAnchorChange(selection: DocumentSelection, activeId: string | null) {
@@ -244,29 +381,184 @@ export default function Demo() {
 
   function handleAnchorSelect(id: string) {
     closeMobilePanel()
-    if (editor && outline?.selection === currentSelection.current) scrollToAnchor(editor, id)
+    if (!editor || outline?.selection !== currentSelection.current) return
+    const item = outline.items.find((entry) => entry.id === id)
+    if (item && scrollToAnchor(editor, id)) pushHeadingHash(item.fragment)
   }
 
   function handleBackToTop() {
     closeMobilePanel()
-    if (editor) scrollToAnchor(editor, null)
+    if (editor && scrollToAnchor(editor, null)) pushHeadingHash(null)
   }
 
-  function handleDocumentSelect(id: number) {
+  const handleDocumentSelect = useCallback((id: number | null, {
+    focus = false, initialMarkdown, history = 'pushState', preserveHash = false,
+  }: DocumentSelectOptions = {}) => {
     closeMobilePanel()
-    if (id === currentSelection.current?.id && article?.markdown !== null) return
-
-    // 换篇前暂存这次编辑，回到同一篇时继续使用草稿。
-    if (article?.selection === currentSelection.current && editor && !editor.isDestroyed) {
-      drafts.current.set(article.selection.id, editor.getMarkdown())
+    setChildInsertion((insertion) => insertion?.state === 'failed' ? null : insertion)
+    setUnresolvedLink(false)
+    focusSelection.current = null
+    if (id === currentSelection.current?.id && article?.markdown !== null) {
+      if (focus) {
+        if (editor) editor.commands.focus()
+        else focusSelection.current = currentSelection.current
+      }
+      return
     }
-    const nextSelection = { id, attempt: (currentSelection.current?.attempt ?? 0) + 1 }
+
+    const previousSelection = currentSelection.current
+    if (previousSelection) flush(previousSelection.id)
+    const nextSelection = id === null ? null : { id, attempt: (previousSelection?.attempt ?? 0) + 1, initialMarkdown }
     currentSelection.current = nextSelection
+    nextLinkChange.current = { method: history, preserveHash }
+    setAnchorRequest(preserveHash && id !== null ? { documentId: id, hash: window.location.hash } : null)
+    if (focus) focusSelection.current = nextSelection
     currentAnchor.current = null
     setSelection(nextSelection)
     setArticle(null)
     setPreparedEditor(null)
-    setSaveStatus('')
+    setOperationStatus('')
+    if (id === null) {
+      skeletonShownAt.current = null
+      setDisplayedEditor(null)
+      setOutline(null)
+    }
+  }, [article?.markdown, closeMobilePanel, editor, flush])
+
+  useEffect(() => {
+    if (!documents) return
+
+    const onLocationChange = () => {
+      const { id, unresolved } = readDocumentLink(documents)
+      if (id === currentSelection.current?.id) {
+        setAnchorRequest({ documentId: id, hash: window.location.hash })
+      } else {
+        handleDocumentSelect(id, { history: 'replaceState', preserveHash: true })
+      }
+      setUnresolvedLink(unresolved)
+    }
+
+    window.addEventListener('popstate', onLocationChange)
+    window.addEventListener('hashchange', onLocationChange)
+    return () => {
+      window.removeEventListener('popstate', onLocationChange)
+      window.removeEventListener('hashchange', onLocationChange)
+    }
+  }, [documents, handleDocumentSelect])
+
+  useEffect(() => {
+    if (!documents || unresolvedLink || currentSelection.current !== selection) return
+
+    const node = selection ? findDocument(documents, (item) => item.id === selection.id) : null
+    if (node === undefined) return
+    writeDocumentLink(node, nextLinkChange.current)
+    nextLinkChange.current = { method: 'replaceState', preserveHash: true }
+  }, [documents, selection, unresolvedLink])
+
+  useEffect(() => {
+    if (!anchorRequest || !editor || selection !== currentSelection.current || selection?.id !== anchorRequest.documentId) return
+    if (anchorRequest.hash && outline?.selection !== selection) return
+
+    const fragment = decodeHeadingHash(anchorRequest.hash)
+    const item = outline?.items.find((entry) => entry.fragment === fragment)
+    if (!anchorRequest.hash) scrollToAnchor(editor, null)
+    else if (item) scrollToAnchor(editor, item.id)
+    setAnchorRequest(null)
+  }, [anchorRequest, editor, outline, selection])
+
+  async function handleInsertChild(parentId: number) {
+    if (!editable || insertingChild.current) return
+
+    insertingChild.current = true
+    setChildInsertion({ state: 'pending' })
+    try {
+      const document = await createPlaygroundChild(parentId)
+      setChildInsertion({ state: 'created', parentId, document })
+    } catch (error) {
+      insertingChild.current = false
+      const missingParent = isAxiosError(error) && error.response?.status === 404
+      setChildInsertion({ state: 'failed', message: missingParent ? '上级文档不存在' : '插入子文档失败' })
+    }
+  }
+
+  useEffect(() => {
+    if (childInsertion?.state !== 'created') return
+
+    const { parentId, document: { id, title, slug, content } } = childInsertion
+    const child = { id, title, slug: slug ?? null, children: [] }
+    setDocumentList((list) => list && 'nodes' in list ? { nodes: insertChild(list.nodes, parentId, child) } : list)
+    handleDocumentSelect(id, { focus: editable, initialMarkdown: content ?? '' })
+    insertingChild.current = false
+    setChildInsertion(null)
+  }, [childInsertion, editable, handleDocumentSelect])
+
+  function handleRequestDelete(node: PlaygroundDocumentNode) {
+    if (!editable || insertingChild.current || deletion || slugChange) return
+    setDeletion({ id: node.id, title: node.title, hasChildren: node.children.length > 0, pending: false, error: '' })
+  }
+
+  async function handleConfirmDelete() {
+    if (!deletion || !documents || deletingDocument.current) return
+
+    const removed = removeDocumentBranch(documents, deletion.id)
+    if (!removed) return
+
+    deletingDocument.current = true
+    setDeletion({ ...deletion, pending: true, error: '' })
+    try {
+      await deletePlaygroundDocument(deletion.id, deletion.hasChildren)
+      setDeletion(null)
+      setDocumentList({ nodes: removed.nodes })
+
+      forget(removed.removedIds)
+      const selected = currentSelection.current
+      if (selected && removed.removedIds.has(selected.id)) {
+        handleDocumentSelect(removed.fallbackId, { focus: true, history: 'replaceState' })
+      }
+      setOperationStatus('已删除')
+    } catch (error) {
+      const status = isAxiosError(error) ? error.response?.status : undefined
+      if (status === 409 && !deletion.hasChildren) {
+        setDeletion({ ...deletion, hasChildren: true, pending: false, error: '' })
+      } else {
+        setDeletion({ ...deletion, pending: false, error: (status && deleteErrorMessages[status]) || '删除失败，请重试。' })
+      }
+    } finally {
+      deletingDocument.current = false
+    }
+  }
+
+  function handleRequestSlugChange(node: PlaygroundDocumentNode) {
+    if (!editable || insertingChild.current || slugChange || deletion) return
+    setSlugChange({ id: node.id, title: node.title, slug: node.slug, saving: false, error: '' })
+  }
+
+  async function handleSaveSlug(value: string | null) {
+    if (!slugChange || savingSlug.current) return
+    if (value === slugChange.slug) {
+      setSlugChange(null)
+      return
+    }
+
+    savingSlug.current = true
+    setSlugChange({ ...slugChange, saving: true, error: '' })
+    try {
+      const slug = await setPlaygroundDocumentSlug(slugChange.id, value)
+      setDocumentList((list) => list && 'nodes' in list
+        ? { nodes: updateDocumentSlug(list.nodes, slugChange.id, slug) }
+        : list)
+      setSlugChange(null)
+      setOperationStatus('链接已更新')
+    } catch (error) {
+      const status = isAxiosError(error) ? error.response?.status : undefined
+      const message = status === 409 ? '这个 Slug 已被其他文档使用。'
+        : status === 400 ? 'Slug 格式无效，请按提示修改。'
+        : status === 404 ? '无法更新链接，请刷新后重试。'
+        : '更新链接失败，请重试。'
+      setSlugChange({ ...slugChange, saving: false, error: message })
+    } finally {
+      savingSlug.current = false
+    }
   }
 
   function toggleMobilePanel(panel: MobilePanel) {
@@ -275,10 +567,14 @@ export default function Demo() {
   }
 
   const listError = documentList && 'error' in documentList ? documentList.error : null
-  const documents = documentList && 'nodes' in documentList ? documentList.nodes : null
   const displayedArticle = displayedEditor?.article
   const incomingArticle = article && article.selection === selection && article.markdown !== null && article !== displayedArticle ? article : null
-  const feedbackMessage = listError ?? (articleError ? '无法加载这篇文档。' : '暂无文档。')
+  const feedbackMessage = listError ?? (unresolvedLink ? '未找到此链接对应的文档。' : articleError ? '无法加载这篇文档。' : '暂无文档。')
+  const creatingChild = childInsertion !== null && childInsertion.state !== 'failed'
+  const childStatus = creatingChild ? '正在插入…' : childInsertion?.state === 'failed' ? childInsertion.message : ''
+  const toolbarFeedback = childStatus || operationStatus
+  const saveLabel = editable && !toolbarFeedback ? getSaveLabel(saveStatus) : ''
+  const toolbarStatus = toolbarFeedback || saveLabel
 
   return (
     <>
@@ -315,7 +611,14 @@ export default function Demo() {
           nodes={documents}
           loading={documentList === null}
           selectedId={selection?.id ?? null}
+          editable={editable}
+          canDelete={import.meta.env.DEV}
+          creatingChild={creatingChild}
           onSelect={handleDocumentSelect}
+          onEdit={(id) => handleDocumentSelect(id, { focus: true })}
+          onInsertChild={(id) => void handleInsertChild(id)}
+          onRequestDelete={handleRequestDelete}
+          onRequestSlugChange={handleRequestSlugChange}
         />
         <div className="playground-document-loading-status" role="status">
           {editorLoading && (selection ? '正在加载文档…' : '正在加载文档列表…')}
@@ -326,19 +629,25 @@ export default function Demo() {
             const visible = entry === displayedArticle
             const active = visible && entry.selection === selection
             return (
-              <div className="playground-document-editor" key={entry.selection.attempt} data-pending={!visible || undefined} inert={!active}>
+              <div
+                className="playground-document-editor"
+                key={entry.selection.attempt}
+                data-pending={!visible || undefined}
+                inert={!active}
+                onCompositionEnd={active && editor ? () => queueMicrotask(() => recordDraft(entry, editor)) : undefined}
+              >
                 <Editor
                   initialMarkdown={entry.markdown}
                   scrollMode="page"
                   theme={theme}
+                  editable={editable && active}
                   onCreate={({ editor }) => {
                     if (currentSelection.current === entry.selection && !editor.isDestroyed && editor.view.dom.isConnected) {
+                      initialize(entry.selection.id, editor.getMarkdown())
                       setPreparedEditor({ article: entry, instance: editor })
                     }
                   }}
-                  onUpdate={() => {
-                    if (currentSelection.current === entry.selection) setSaveStatus('')
-                  }}
+                  onUpdate={({ editor }) => recordDraft(entry, editor)}
                   onOutlineChange={active ? (items) => handleOutlineChange(entry.selection, items) : undefined}
                   onActiveAnchorChange={active ? (id) => handleActiveAnchorChange(entry.selection, id) : undefined}
                 />
@@ -361,7 +670,7 @@ export default function Demo() {
                 }}>重试</button>
               )}
               {articleError && selection && (
-                <button type="button" onClick={() => handleDocumentSelect(selection.id)}>重试</button>
+                <button type="button" onClick={() => handleDocumentSelect(selection.id, { history: 'replaceState', preserveHash: true })}>重试</button>
               )}
             </div>
           )}
@@ -387,11 +696,61 @@ export default function Demo() {
           />
         )}
       </div>
-      {saveTarget && createPortal(
-        <div className="playground-save-controls">
-          <span className="playground-save-status" role="status">
-            {isSaving ? '正在保存…' : saveStatus}
-          </span>
+      {deletion && (
+        <DeleteDocumentDialog
+          document={deletion}
+          deleting={deletion.pending}
+          error={deletion.error}
+          onCancel={() => setDeletion(null)}
+          onConfirm={() => void handleConfirmDelete()}
+        />
+      )}
+      {slugChange && (
+        <DocumentSlugDialog
+          document={slugChange}
+          saving={slugChange.saving}
+          error={slugChange.error}
+          onCancel={() => setSlugChange(null)}
+          onSave={(slug) => void handleSaveSlug(slug)}
+        />
+      )}
+      {toolbarTarget && createPortal(
+        <div className="playground-toolbar-controls">
+          {(editable || toolbarFeedback) && (
+            <span className="playground-save-status" role="status" title={saveLabel && saveStatus?.state === 'error' ? saveStatus.message : toolbarStatus || undefined}>
+              {toolbarStatus && <span className="playground-save-status-text">{toolbarStatus}</span>}
+              {saveLabel && (saveStatus?.state === 'error' ? <LuCloudOff aria-hidden="true" /> : <LuCloud aria-hidden="true" />)}
+            </span>
+          )}
+          {editable && (
+            <button
+              type="button"
+              className="playground-save-button"
+              aria-label="保存"
+              title="保存"
+              aria-keyshortcuts="Control+S Meta+S"
+              disabled={!editor || saveStatus?.state === 'saving'}
+              onClick={save}
+            >
+              <LuSave aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="playground-mode-button"
+            aria-label="只读模式"
+            aria-pressed={!editable}
+            title={editable ? '切换到只读模式' : '切换到编辑模式'}
+            onClick={() => {
+              if (editable) {
+                if (currentSelection.current) flush(currentSelection.current.id)
+                focusSelection.current = null
+              }
+              setEditable(!editable)
+            }}
+          >
+            {editable ? <LuEye aria-hidden="true" /> : <LuPencil aria-hidden="true" />}
+          </button>
           <button
             type="button"
             className="playground-theme-button"
@@ -402,18 +761,8 @@ export default function Demo() {
           >
             {theme === 'dark' ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
           </button>
-          <button
-            type="button"
-            className="playground-save-button"
-            aria-keyshortcuts="Control+S Meta+S"
-            disabled={!editor || isSaving}
-            onClick={() => void save()}
-          >
-            <LuSave size={16} strokeWidth={1.75} aria-hidden="true" />
-            保存
-          </button>
         </div>,
-        saveTarget,
+        toolbarTarget,
       )}
     </>
   )

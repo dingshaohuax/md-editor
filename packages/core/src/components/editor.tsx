@@ -1,7 +1,7 @@
 import { Tiptap, useEditor, type UseEditorOptions } from '@tiptap/react'
 import { Markdown } from '@tiptap/markdown'
 import StarterKit from '@tiptap/starter-kit'
-import { useState, type ReactElement } from 'react'
+import { useLayoutEffect, useState, type ReactElement } from 'react'
 import { useActiveAnchor } from '../hooks/use-active-anchor'
 import { useEditorOutline, type EditorOutlineItem } from '../hooks/use-editor-outline'
 import BlockMenu, { createBlockMenuDragHandle } from './block-menu'
@@ -13,6 +13,8 @@ export type EditorTheme = 'light' | 'dark'
 
 type EditorProps = Pick<UseEditorOptions, 'onCreate' | 'onUpdate'> & {
     initialMarkdown?: string
+    /** Enables document editing and editing menus. Defaults to true. */
+    editable?: boolean
     /** Sets the theme for this editor. Defaults to light. */
     theme?: EditorTheme
     /** Uses the page or the editor itself as the scrolling surface. Defaults to the editor. */
@@ -25,6 +27,7 @@ type EditorProps = Pick<UseEditorOptions, 'onCreate' | 'onUpdate'> & {
 
 function Editor({
     initialMarkdown = 'Hello World!',
+    editable = true,
     theme = 'light',
     scrollMode = 'editor',
     onCreate,
@@ -38,6 +41,7 @@ function Editor({
         extensions: [StarterKit, Markdown, dragHandle, tableOfContents],
         content: initialMarkdown,
         contentType: 'markdown',
+        editable,
         onCreate,
         onUpdate,
         editorProps: {
@@ -47,6 +51,14 @@ function Editor({
             },
         },
     })
+
+    useLayoutEffect(() => {
+        if (!editor || editor.isEditable === editable) return
+
+        editor.setEditable(editable, false)
+        // Start with a fresh hover target when editing resumes.
+        editor.commands.setMeta('hideDragHandle', true)
+    }, [editor, editable])
 
     useActiveAnchor(editor, scrollMode, onActiveAnchorChange)
 
@@ -58,9 +70,13 @@ function Editor({
         <Tiptap editor={editor}>
             <div className="md-editor-theme" data-vizel-theme={theme}>
                 <Tiptap.Content className="md-editor" />
-                <BlockMenu editor={editor} />
-                <BubbleMenu editor={editor} options={menuOptions} />
-                <FloatingMenu editor={editor} options={menuOptions} />
+                {editable && (
+                    <>
+                        <BlockMenu editor={editor} />
+                        <BubbleMenu editor={editor} options={menuOptions} />
+                        <FloatingMenu editor={editor} options={menuOptions} />
+                    </>
+                )}
             </div>
         </Tiptap>
     )

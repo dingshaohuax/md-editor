@@ -19,6 +19,8 @@ export function MarkdownEditor() {
 }
 ```
 
+用 `editable` 切换编辑和只读模式，默认值为 `true`。传入 `editable={false}` 进入只读模式，切换时会保留当前内容。
+
 用可选的 `theme` 属性设置编辑器主题，支持 `'light'` 和 `'dark'`，默认使用日间模式。应用可以通过自己的主题状态切换编辑器主题。
 
 ```tsx

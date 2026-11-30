@@ -64,6 +64,11 @@
   overflow-wrap: anywhere;
 }
 
+/* Vizel 确定鼠标下的正文块后才显示拖拽手柄。 */
+.md-editor .vizel-drag-handle:not(.is-visible) {
+  visibility: hidden;
+}
+
 /* 开放 Vizel 主菜单的溢出，让「转化为」的子菜单能向侧边展开。 */
 .vizel-block-menu.md-editor-block-menu {
   overflow: visible;

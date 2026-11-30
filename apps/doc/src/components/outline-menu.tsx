@@ -3,9 +3,30 @@ import { useEffect, useRef, useState } from 'react'
 import { LuCircleChevronUp } from 'react-icons/lu'
 import Skeleton from 'react-loading-skeleton'
 
+export type PlaygroundOutlineItem = EditorOutlineItem & { fragment: string }
+
+export function withOutlineFragments(items: EditorOutlineItem[]): PlaygroundOutlineItem[] {
+  const usedFragments = new Set<string>()
+  const nextSuffix = new Map<string, number>()
+
+  return items.map((item) => {
+    const text = item.title.normalize('NFC').toLowerCase().normalize('NFC')
+    const base = text.match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu)?.join('-') ?? 'section'
+    let fragment = base
+    let suffix = nextSuffix.get(base) ?? 2
+    while (usedFragments.has(fragment)) {
+      fragment = `${base}-${suffix}`
+      suffix += 1
+    }
+    usedFragments.add(fragment)
+    nextSuffix.set(base, suffix)
+    return { ...item, fragment }
+  })
+}
+
 interface OutlineMenuProps {
   id: string
-  items: EditorOutlineItem[]
+  items: PlaygroundOutlineItem[]
   activeId: string | null
   loading: boolean
   showSkeleton: boolean
@@ -93,18 +114,22 @@ export default function OutlineMenu({
         </div>
       ) : items.length > 0 ? (
         <ul className="playground-outline-list" ref={listRef}>
-          {items.map(({ id, title, level }) => (
+          {items.map(({ id, title, level, fragment }) => (
             <li key={id}>
-              <button
-                type="button"
+              <a
+                href={loading ? undefined : `#${encodeURIComponent(fragment)}`}
                 className="playground-outline-item"
                 aria-current={id === activeId ? 'location' : undefined}
-                disabled={loading}
+                aria-disabled={loading || undefined}
                 style={{ paddingInlineStart: `${(level - firstLevel) * 12}px` }}
-                onClick={() => onSelect(id)}
+                onClick={(event) => {
+                  if (loading || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+                  event.preventDefault()
+                  onSelect(id)
+                }}
               >
                 {title}
-              </button>
+              </a>
             </li>
           ))}
         </ul>

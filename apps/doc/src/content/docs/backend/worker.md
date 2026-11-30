@@ -9,13 +9,17 @@ Worker 位于 `apps/worker/`。Hono 负责路由和请求校验，数据访问�
 
 | 方法与路径 | 行为 |
 | --- | --- |
-| `GET /api/documents` | 返回 `{ documents }`。列表包含文档和上级 ID，省略正文，按上级、`sort_order`、`id` 排序。 |
-| `GET /api/documents/:id` | 返回 `{ document }`，包含正文 `content`。 |
+| `GET /api/documents` | 返回 `{ documents }`。列表包含文档 ID、上级 ID 和 `slug`，省略正文，按上级、`sort_order`、`id` 排序。 |
+| `GET /api/documents/:id` | 返回 `{ document }`，包含正文 `content` 和可为空的 `slug`。 |
 | `POST /api/documents` | 新建文档。JSON 必填 `title`，可传 `parent_id`、`content` 和 `sort_order`。返回 `201` 和 `{ document }`。 |
+| `POST /api/documents/:id/children` | 在指定文档的子文档列表末尾插入「未命名文档」，正文为空。请求不带正文。返回 `201`、`{ document }` 和指向新文档的 `Location`。父文档不存在时返回 `404`。 |
 | `PATCH /api/documents/:id` | 更新 JSON 中提供的字段。传 `parent_id: null` 可移到顶层，传 `content: null` 可清空正文。 |
-| `DELETE /api/documents/:id` | 删除文档，成功返回 `204`。有子文档时返回 `409`。 |
+| `PATCH /api/documents/:id/slug` | 使用 `{ "slug": "别名" }` 设置链接别名，或 `{ "slug": null }` 清除。返回 `200` 和 `{ document }`。无效别名返回 `400`，目标不存在返回 `404`，别名已占用返回 `409`。 |
+| `DELETE /api/documents/:id` | 删除文档，成功返回 `204`。省略 `recursive` 或传 `recursive=false` 时，有子文档返回 `409`。传 `recursive=true` 会一并删除所有后代。目标不存在时返回 `404`，重复或无效的 `recursive` 参数返回 `400`。 |
 
-Playground 保存正文时自动发送固定公开令牌，只允许更新 `content`。新建、删除或更新标题、上级和排序时，写入请求需带上 `Authorization: Bearer <WRITE_TOKEN>`。新建时父文档必须存在。移动时，目标上级必须存在，且不能是文档自身或其后代。
+新建文档的 `slug` 默认为 `null`。别名去除首尾空白，转为小写并使用 Unicode NFC 规范化。别名最多 80 个 Unicode 码点，可用连字符分隔字母、数字和其后的组合标记。纯 ASCII 数字保留给文档 ID 链接。Playground 使用 `/playground/<slug>/` 分享有别名的文档，其余文档使用 `/playground/<id>/`。目录链接可跳到文档内的标题，例如 `/playground/guide/#quick-start`。编辑模式下，可以从文档的三点菜单设置或清除别名。
+
+Playground 保存正文、插入子文档和设置别名时自动发送固定公开令牌。该令牌允许 PATCH `content`，以及调用子文档插入和别名更新接口。调用通用新建、删除或更新标题、上级和排序时，写入请求需带上 `Authorization: Bearer <WRITE_TOKEN>`。新建时指定的父文档必须存在。移动时，目标上级必须存在，且不能是文档自身或其后代。
 
 ## 本地运行
 
@@ -28,13 +32,13 @@ pnpm wrangler:login
 npm run dev
 ```
 
-根目录的开发命令会同时启动组件监听、文档站和 Worker。Playground 的文档列表、正文和保存请求由 Astro 开发服务器转发给本地 Worker。只启动 Worker 时可以运行 `pnpm -F md-editor-worker dev`。服务启动后，可以这样读取远程文档列表。
+根目录的开发命令会同时启动组件监听、文档站和 Worker。Playground 的文档请求由 Astro 开发服务器转发给本地 Worker。只启动 Worker 时可以运行 `pnpm -F md-editor-worker dev`。服务启动后，可以这样读取远程文档列表。
 
 ```bash
 curl -i http://localhost:8787/api/documents
 ```
 
-Playground 可直接点击「保存」。如果还要调试需要管理权限的写入接口，在 `apps/worker/.dev.vars` 中设置开发用的 `WRITE_TOKEN`，然后重启 Worker。
+Playground 可直接点击「保存」或「插入子文档」。要在本地 Playground 使用「删除文档」，在 `apps/worker/.dev.vars` 中设置开发用的 `WRITE_TOKEN`，然后重启 Worker。Astro 的本地代理会为来自同源的本机删除请求添加令牌，弹窗只负责确认删除。
 
 ```dotenv
 WRITE_TOKEN=local-dev-token
@@ -44,7 +48,11 @@ WRITE_TOKEN=local-dev-token
 
 ## 部署 Worker
 
-`apps/worker/wrangler.jsonc` 将 `DB` 绑定到 `one-db`。Worker 使用 Hono 的 CORS 中间件允许任意来源访问 API。部署新的 Playground 前，先部署支持固定保存令牌的 Worker。
+`apps/worker/wrangler.jsonc` 将 `DB` 绑定到 `one-db`。Worker 使用 Hono 的 CORS 中间件允许任意来源访问 API。数据库还没有 `slug` 列时，先应用文档别名迁移，再部署 Worker 和 Playground。已经手动添加该列的数据库可以直接创建唯一索引。 [Cloudflare D1 迁移](https://developers.cloudflare.com/d1/reference/migrations/)
+
+```bash
+pnpm -F md-editor-worker exec wrangler d1 migrations apply DB --remote
+```
 
 需要管理文档时，用 Wrangler 设置生产环境的 `WRITE_TOKEN` Secret。
 
@@ -53,4 +61,4 @@ pnpm -F md-editor-worker exec wrangler secret put WRITE_TOKEN
 pnpm -F md-editor-worker run deploy
 ```
 
-GitHub Pages 的 `.github/workflows/deploy-pages.yml` 将 `PUBLIC_DOCUMENTS_API_ORIGIN` 设置为 `https://md-editor.dingshaohua.workers.dev`。重新构建 Pages 后，Playground 会在浏览器中访问该 Worker 的文档 API。更换 API 地址时修改工作流中的变量值。
+GitHub Pages 的 `.github/workflows/deploy-pages.yml` 将 `PUBLIC_DOCUMENTS_API_ORIGIN` 设置为 `https://md-editor.dingshaohua.workers.dev`。重新构建 Pages 后，Playground 会在浏览器中访问该 Worker 的文档 API。更换 API 地址时修改工作流中的变量值。「删除文档」入口仅在本地开发模式提供。

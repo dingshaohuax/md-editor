@@ -4,15 +4,20 @@ type DocumentSummary = {
   id: number
   parent_id: number | null
   title: string
+  slug?: string | null
 }
 
 export type PlaygroundDocumentNode = {
   id: number
   title: string
+  slug: string | null
   children: PlaygroundDocumentNode[]
 }
 
+export type CreatedPlaygroundDocument = DocumentSummary & { content: string | null }
+
 const api = axios.create({ timeout: 10_000 })
+const writeHeaders = { Authorization: 'Bearer md-editor-playground-save' }
 
 function collectionUrl(): string {
   if (import.meta.env.DEV) {
@@ -28,7 +33,7 @@ function collectionUrl(): string {
 export async function listPlaygroundDocuments(signal?: AbortSignal): Promise<PlaygroundDocumentNode[]> {
   const { data } = await api.get<{ documents: DocumentSummary[] }>(collectionUrl(), { signal })
   const nodes = new Map<number, PlaygroundDocumentNode>(
-    data.documents.map(({ id, title }) => [id, { id, title, children: [] }]),
+    data.documents.map(({ id, title, slug }) => [id, { id, title, slug: slug ?? null, children: [] }]),
   )
   const roots: PlaygroundDocumentNode[] = []
 
@@ -50,8 +55,30 @@ export async function readPlaygroundDocument(id: number, signal?: AbortSignal): 
   return data.document.content ?? ''
 }
 
+export async function createPlaygroundChild(parentId: number): Promise<CreatedPlaygroundDocument> {
+  const { data } = await api.post<{ document: CreatedPlaygroundDocument }>(
+    `${collectionUrl()}/${parentId}/children`,
+    undefined,
+    { headers: writeHeaders },
+  )
+  return data.document
+}
+
 export async function savePlaygroundDocument(id: number, content: string): Promise<void> {
-  await api.patch(`${collectionUrl()}/${id}`, { content }, {
-    headers: { Authorization: 'Bearer md-editor-playground-save' },
+  await api.patch(`${collectionUrl()}/${id}`, { content }, { headers: writeHeaders })
+}
+
+export async function setPlaygroundDocumentSlug(id: number, slug: string | null): Promise<string | null> {
+  const { data } = await api.patch<{ document: DocumentSummary }>(
+    `${collectionUrl()}/${id}/slug`,
+    { slug },
+    { headers: writeHeaders },
+  )
+  return data.document.slug ?? null
+}
+
+export async function deletePlaygroundDocument(id: number, includeChildren: boolean): Promise<void> {
+  await api.delete(`${collectionUrl()}/${id}`, {
+    params: includeChildren ? { recursive: true } : undefined,
   })
 }

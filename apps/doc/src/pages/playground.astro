@@ -18,6 +18,7 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				--playground-surface: #fff;
 				--playground-divider: #0000001f;
 				--playground-progress: #0095ff;
+				--playground-danger-text: #a5221b;
 				color-scheme: light;
 				scroll-padding-top: var(--playground-topbar-height);
 				overscroll-behavior-y: none;
@@ -39,8 +40,8 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				--playground-accent: #91bcff;
 				--playground-focus: #7cb0ff;
 				--playground-progress: #71b7ff;
+				--playground-danger-text: #ff9b91;
 				--playground-primary: #2362bd;
-				--playground-primary-hover: #18539f;
 				--playground-skeleton-base: #28282b;
 				--playground-skeleton-highlight: #39393d;
 			}
@@ -86,57 +87,16 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				white-space: nowrap;
 			}
 
-			.topbar-actions {
+			.topbar-leading {
 				display: flex;
 				align-items: center;
-				gap: 0.625rem;
-				min-width: 0;
-			}
-
-
-			.back-link {
-				display: inline-flex;
-				align-items: center;
-				gap: 0.4rem;
 				flex: none;
-				white-space: nowrap;
-				padding: 0.35rem 0.65rem;
-				border-radius: 0.375rem;
-				color: var(--playground-nav-text, #344761);
-				font-size: 0.875rem;
-				text-decoration: none;
+				gap: 0.375rem;
 			}
 
-			.back-link:hover,
-			.topbar :global(.playground-theme-button:hover) {
-				background: var(--playground-hover, #edf4ff);
-				color: var(--playground-accent, #1559bf);
-			}
-
-			.back-link:focus-visible,
-			.topbar :global(.playground-theme-button:focus-visible),
-			.topbar :global(.playground-save-button:focus-visible) {
-				outline: 2px solid var(--playground-focus, #1765d8);
-				outline-offset: 2px;
-			}
-
-			.topbar :global(.playground-save-controls) {
-				display: flex;
-				align-items: center;
-				gap: 0.5rem;
-				min-width: 0;
-			}
-
-			.topbar :global(.playground-save-status) {
-				min-inline-size: 3em;
-				min-block-size: 1.3em;
-				color: var(--playground-muted, #526783);
-				font-size: 0.75rem;
-				line-height: 1.3;
-				text-align: end;
-				white-space: nowrap;
-			}
-
+			.back-link,
+			.topbar :global(.playground-save-button),
+			.topbar :global(.playground-mode-button),
 			.topbar :global(.playground-theme-button) {
 				display: grid;
 				flex: none;
@@ -152,59 +112,89 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				cursor: pointer;
 			}
 
-			.topbar :global(.playground-save-button) {
-				display: inline-flex;
-				flex: none;
-				align-items: center;
-				justify-content: center;
-				gap: 0.375rem;
-				min-height: 2.25rem;
-				padding-inline: 0.75rem;
-				border: 1px solid var(--playground-primary, #1559bf);
-				border-radius: 0.5rem;
-				background: var(--playground-primary, #1559bf);
-				color: #fff;
-				box-shadow: 0 1px 2px rgb(21 37 65 / 14%);
-				font: inherit;
-				font-size: 0.875rem;
-				font-weight: 600;
+			.back-link {
+				font-size: 1.125rem;
 				line-height: 1;
-				white-space: nowrap;
-				cursor: pointer;
+				text-decoration: none;
 			}
 
-			.topbar :global(.playground-save-button:hover:not(:disabled)) {
-				border-color: var(--playground-primary-hover, #124ca4);
-				background: var(--playground-primary-hover, #124ca4);
+			.back-link:hover,
+			.topbar :global(.playground-save-button:hover:not(:disabled)),
+			.topbar :global(.playground-mode-button:hover),
+			.topbar :global(.playground-mode-button[aria-pressed="true"]),
+			.topbar :global(.playground-theme-button:hover) {
+				background: var(--playground-hover, #edf4ff);
+				color: var(--playground-accent, #1559bf);
+			}
+
+			.back-link:focus-visible,
+			.topbar :global(.playground-mode-button:focus-visible),
+			.topbar :global(.playground-theme-button:focus-visible),
+			.topbar :global(.playground-save-button:focus-visible) {
+				outline: 2px solid var(--playground-focus, #1765d8);
+				outline-offset: 2px;
+			}
+
+			#playground-toolbar-controls {
+				min-width: 0;
+			}
+
+			.topbar :global(.playground-toolbar-controls) {
+				display: flex;
+				align-items: center;
+				gap: 0.5rem;
+				min-width: 0;
+			}
+
+			.topbar :global(.playground-save-status) {
+				display: inline-flex;
+				align-items: center;
+				gap: 0.25rem;
+				min-inline-size: 0;
+				color: var(--playground-muted, #526783);
+				font-size: 0.75rem;
+				font-variant-numeric: tabular-nums;
+				line-height: 1.3;
+			}
+
+			.topbar :global(.playground-save-status:empty) {
+				position: absolute;
+			}
+
+			.topbar :global(.playground-save-status-text) {
+				display: -webkit-box;
+				-webkit-box-orient: vertical;
+				-webkit-line-clamp: 2;
+				overflow: hidden;
+			}
+
+			.topbar :global(.playground-save-status svg) {
+				flex: none;
+				width: 0.75rem;
+				height: 0.75rem;
 			}
 
 			.topbar :global(.playground-save-button:disabled) {
+				opacity: 0.55;
 				cursor: default;
 			}
 
-			.topbar :global(.playground-save-button svg) {
-				flex: none;
-				width: 1rem;
-				height: 1rem;
-			}
-
-			@media (max-width: 34rem) {
-				.topbar-inner,
-				.topbar-actions {
+			@media (max-width: 26rem) {
+				.topbar-inner {
+					width: calc(100% - 1.25rem);
 					gap: 0.375rem;
 				}
 
-				.topbar :global(.playground-save-controls) {
-					position: relative;
+				.topbar-leading,
+				.topbar :global(.playground-toolbar-controls) {
+					gap: 0.25rem;
 				}
 
-				.topbar :global(.playground-save-status) {
-					/* 将状态放在按钮下方，提示出现时不会推移按钮。 */
-					position: absolute;
-					inset-block-start: 100%;
-					inset-inline-end: 0;
-					min-block-size: 1em;
-					line-height: 1;
+				.back-link,
+				.topbar :global(.playground-save-button),
+				.topbar :global(.playground-mode-button),
+				.topbar :global(.playground-theme-button) {
+					width: 2rem;
 				}
 			}
 
@@ -253,12 +243,20 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				list-style: none;
 			}
 
-			.playground :global(.playground-sidebar-list li + li:has(> .playground-sidebar-group)) {
+			.playground :global(.playground-sidebar-list li + li:has(> .playground-sidebar-row > .playground-sidebar-group)) {
 				margin-block-start: 16px;
 			}
 
 			.playground :global(.playground-sidebar-children) {
 				padding-inline-start: 0.75rem;
+			}
+
+			.playground :global(.playground-sidebar-row) {
+				position: relative;
+			}
+
+			.playground :global(.playground-sidebar-row[data-editable] > .playground-sidebar-link) {
+				padding-inline-end: 2.5rem;
 			}
 
 			.playground :global(.playground-sidebar-link) {
@@ -279,7 +277,7 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				cursor: pointer;
 			}
 
-			.playground :global(.playground-sidebar-link.playground-sidebar-group) {
+			.playground :global(.playground-sidebar-content > .playground-sidebar-list > li > .playground-sidebar-row > .playground-sidebar-link) {
 				font-weight: 600;
 			}
 
@@ -293,9 +291,185 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				color: var(--playground-accent, #07f);
 			}
 
-			.playground :global(.playground-sidebar-link:focus-visible) {
+			.playground :global(:is(.playground-sidebar-link, .playground-sidebar-actions-trigger, .playground-sidebar-action):focus-visible) {
 				outline: 2px solid var(--playground-focus, #1765d8);
 				outline-offset: -2px;
+			}
+
+			.playground :global(.playground-sidebar-actions-trigger) {
+				position: absolute;
+				inset-block: 0;
+				inset-inline-end: 0.25rem;
+				display: grid;
+				place-items: center;
+				width: 2rem;
+				height: 2rem;
+				margin-block: auto;
+				padding: 0;
+				border: 0;
+				border-radius: 0.375rem;
+				background: transparent;
+				color: var(--playground-nav-text, #444);
+				cursor: pointer;
+			}
+
+			@media (hover: hover) and (pointer: fine) {
+				.playground :global(.playground-sidebar-row:not(:hover, :focus-within, :has(:popover-open)) > .playground-sidebar-actions-trigger) {
+					opacity: 0;
+					pointer-events: none;
+				}
+			}
+
+			.playground :global(.playground-sidebar-actions-popover) {
+				padding: 0.25rem;
+				border: 1px solid var(--playground-border, #dfe7f1);
+				border-radius: 0.5rem;
+				background: var(--playground-surface);
+				color: var(--playground-text, #242424);
+				box-shadow: 0 4px 16px rgb(0 0 0 / 14%);
+			}
+
+			@supports (position-area: block-end span-inline-start) {
+				.playground :global(.playground-sidebar-actions-popover) {
+					inset: auto;
+					position-anchor: auto;
+					position-area: block-end span-inline-start;
+					position-try-fallbacks: flip-block;
+					margin: 0.25rem 0;
+				}
+			}
+
+			.playground :global(.playground-sidebar-action) {
+				display: flex;
+				align-items: center;
+				gap: 0.5rem;
+				width: 100%;
+				padding: 0.375rem 0.75rem;
+				border: 0;
+				border-radius: 0.25rem;
+				background: transparent;
+				color: inherit;
+				font: inherit;
+				font-size: 0.875rem;
+				white-space: nowrap;
+				cursor: pointer;
+			}
+
+			.playground :global(.playground-sidebar-action:disabled) {
+				opacity: 0.55;
+				cursor: default;
+			}
+
+			.playground :global(:is(.playground-sidebar-actions-trigger, .playground-sidebar-action):hover:not(:disabled)) {
+				background: var(--playground-hover, #f1f1f1);
+			}
+
+			.playground :global(.playground-sidebar-action-danger) {
+				color: var(--playground-danger-text);
+			}
+
+			.playground :global(:is(.playground-delete-dialog, .playground-slug-dialog)) {
+				box-sizing: border-box;
+				width: min(26rem, calc(100% - 2rem));
+				max-block-size: calc(100dvh - 2rem);
+				padding: 1.25rem;
+				border: 1px solid var(--playground-border, #dfe7f1);
+				border-radius: 0.75rem;
+				background: var(--playground-surface);
+				color: var(--playground-text, #242424);
+				box-shadow: 0 12px 36px rgb(0 0 0 / 20%);
+				overflow-wrap: anywhere;
+			}
+
+			.playground :global(:is(.playground-delete-dialog, .playground-slug-dialog)::backdrop) {
+				background: var(--playground-backdrop, rgb(0 0 0 / 36%));
+			}
+
+			.playground :global(.playground-delete-dialog[open]),
+			.playground :global(.playground-slug-dialog form) {
+				display: grid;
+				gap: 0.875rem;
+			}
+
+			.playground :global(:is(.playground-delete-dialog, .playground-slug-dialog) h2) {
+				margin: 0;
+				font-size: 1.125rem;
+			}
+
+			.playground :global(:is(.playground-delete-dialog, .playground-slug-dialog) p) {
+				margin: 0;
+				font-size: 0.875rem;
+			}
+
+			.playground :global(.playground-delete-dialog p + p) {
+				margin-block-start: 0.25rem;
+				color: var(--playground-muted, #526783);
+			}
+
+			.playground :global(:is(.playground-delete-dialog-actions, .playground-slug-actions) button),
+			.playground :global(.playground-slug-field input) {
+				min-width: 0;
+				padding: 0.5rem 0.75rem;
+				border: 1px solid var(--playground-control-border, #bdcadc);
+				border-radius: 0.375rem;
+				background: var(--playground-surface);
+				color: inherit;
+				font: inherit;
+			}
+
+			.playground :global(:is(.playground-delete-dialog, .playground-slug-dialog) :is(button, input):focus-visible) {
+				outline: 2px solid var(--playground-focus, #1765d8);
+				outline-offset: 2px;
+			}
+
+			.playground :global(:is(.playground-delete-dialog-actions, .playground-slug-actions)) {
+				display: flex;
+				flex-wrap: wrap;
+				justify-content: flex-end;
+				gap: 0.5rem;
+				font-size: 0.875rem;
+			}
+
+			.playground :global(:is(.playground-delete-dialog-actions, .playground-slug-actions) button) {
+				cursor: pointer;
+			}
+
+			.playground :global(.playground-delete-dialog-actions .playground-delete-dialog-confirm) {
+				border-color: #b42318;
+				background: #b42318;
+				color: #fff;
+			}
+
+			.playground :global(:is(.playground-delete-dialog-actions, .playground-slug-actions) button:disabled) {
+				opacity: 0.6;
+				cursor: default;
+			}
+
+			.playground :global(:is(.playground-delete-dialog-error, .playground-slug-error)) {
+				color: var(--playground-danger-text);
+			}
+
+			.playground :global(.playground-slug-field) {
+				display: grid;
+				gap: 0.375rem;
+				font-size: 0.875rem;
+				font-weight: 600;
+			}
+
+			.playground :global(.playground-slug-field input) {
+				font-weight: 400;
+			}
+
+			.playground :global(.playground-slug-hint) {
+				display: grid;
+				gap: 0.25rem;
+				color: var(--playground-muted, #526783);
+			}
+
+			.playground :global(.playground-slug-actions .playground-slug-save) {
+				border-color: var(--playground-primary, #1559bf);
+				background: var(--playground-primary, #1559bf);
+				color: #fff;
 			}
 
 
@@ -441,6 +615,7 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				width: 100%;
 				line-height: 1.4rem;
 				text-align: start;
+				text-decoration: none;
 				overflow-wrap: anywhere;
 			}
 
@@ -689,14 +864,13 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 	<body>
 		<header class="topbar">
 			<div class="page-width topbar-inner">
-				<span class="project-name">Md Editor</span>
-				<div class="topbar-actions">
-					<a class="back-link" href={homeHref}>
+				<div class="topbar-leading">
+					<a class="back-link" href={homeHref} aria-label="返回文档" title="返回文档">
 						<span aria-hidden="true">←</span>
-						返回文档
 					</a>
-					<div id="playground-save-controls"></div>
+					<span class="project-name">Md Editor</span>
 				</div>
+				<div id="playground-toolbar-controls"></div>
 			</div>
 		</header>
 		<main class="page-width playground">
