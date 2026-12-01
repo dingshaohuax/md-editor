@@ -54,6 +54,7 @@ const deleteErrorMessages: Partial<Record<number, string>> = {
 
 const skeletonDelay = 180
 const minimumSkeletonTime = 120
+const editableStorageKey = 'md-editor:playground-editable'
 const savedTimeFormat = new Intl.DateTimeFormat('zh-CN', {
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 })
@@ -158,7 +159,7 @@ function removeDocumentBranch(nodes: PlaygroundDocumentNode[], id: number, paren
 
 export default function Demo() {
   const [theme, setTheme] = useState<EditorTheme>('light')
-  const [editable, setEditable] = useState(true)
+  const [editable, setEditable] = useState(false)
   const [documentList, setDocumentList] = useState<DocumentList | null>(null)
   const [listAttempt, setListAttempt] = useState(0)
   const [selection, setSelection] = useState<DocumentSelection | null>(null)
@@ -225,6 +226,11 @@ export default function Demo() {
 
   useEffect(() => {
     setToolbarTarget(document.getElementById('playground-toolbar-controls'))
+    try {
+      setEditable(window.localStorage.getItem(editableStorageKey) === 'true')
+    } catch {
+      // Keep the default when browser storage is unavailable.
+    }
   }, [])
 
   useLayoutEffect(() => {
@@ -740,11 +746,17 @@ export default function Demo() {
             aria-pressed={!editable}
             title={editable ? '切换到只读模式' : '切换到编辑模式'}
             onClick={() => {
-              if (editable) {
+              const nextEditable = !editable
+              if (!nextEditable) {
                 if (currentSelection.current) flush(currentSelection.current.id)
                 focusSelection.current = null
               }
-              setEditable(!editable)
+              setEditable(nextEditable)
+              try {
+                window.localStorage.setItem(editableStorageKey, String(nextEditable))
+              } catch {
+                // The mode switch also works without browser storage.
+              }
             }}
           >
             {editable ? <LuEye aria-hidden="true" /> : <LuPencil aria-hidden="true" />}
