@@ -2,7 +2,7 @@ import Editor, { getEditorScrollTarget, scrollToAnchor, type EditorOutlineItem, 
 import { isAxiosError } from 'axios'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
 import { createPortal } from 'react-dom'
-import { LuChevronDown, LuCloud, LuCloudOff, LuEye, LuMenu, LuMoon, LuPencil, LuSave, LuSun } from 'react-icons/lu'
+import { LuChevronDown, LuCloud, LuCloudOff, LuCodeXml, LuEye, LuMenu, LuMoon, LuPencil, LuSave, LuSun } from 'react-icons/lu'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
 import {
@@ -37,7 +37,9 @@ type DocumentDeletion = { id: number; title: string; hasChildren: boolean; pendi
 type SlugChange = { id: number; title: string; slug: string | null; saving: boolean; error: string }
 type RemovedDocumentBranch = { nodes: PlaygroundDocumentNode[]; removedIds: Set<number>; fallbackId: number | null }
 type LoadedArticle = { selection: DocumentSelection; markdown: string }
-type DocumentEditor = { article: LoadedArticle; instance: EditorInstance }
+type DocumentEditor = { article: LoadedArticle; instance: EditorInstance; initialRichMarkdown: string }
+// richMarkdown 为 null 时，源码改动尚未应用到可视化编辑器。
+type MarkdownEdit = { article: LoadedArticle; text: string; richMarkdown: string | null }
 type MobilePanel = 'documents' | 'outline'
 type DocumentOutline = {
   selection: DocumentSelection
@@ -160,6 +162,10 @@ function removeDocumentBranch(nodes: PlaygroundDocumentNode[], id: number, paren
 export default function Demo() {
   const [theme, setTheme] = useState<EditorTheme>('light')
   const [editable, setEditable] = useState(false)
+  const [sourceMode, setSourceMode] = useState(false)
+  const [markdownEdit, setMarkdownEdit] = useState<MarkdownEdit | null>(null)
+  const sourceInput = useRef<HTMLTextAreaElement>(null)
+  const sourceComposing = useRef(false)
   const [documentList, setDocumentList] = useState<DocumentList | null>(null)
   const [listAttempt, setListAttempt] = useState(0)
   const [selection, setSelection] = useState<DocumentSelection | null>(null)
@@ -188,7 +194,11 @@ export default function Demo() {
   const outlineMenuId = useId()
   const documentToggle = useRef<HTMLButtonElement>(null)
   const outlineToggle = useRef<HTMLButtonElement>(null)
+  const displayedArticle = displayedEditor?.article
   const editor = displayedEditor?.article.selection === selection ? displayedEditor.instance : null
+  const currentMarkdownEdit = markdownEdit?.article === displayedArticle ? markdownEdit : null
+  const currentMarkdown = currentMarkdownEdit?.text ?? displayedArticle?.markdown ?? ''
+  const showSource = editable && sourceMode
   const documents = documentList && 'nodes' in documentList ? documentList.nodes : null
   const articleError = article?.markdown === null
   const editorLoading = documentList === null || (selection !== null && !articleError && editor === null)
@@ -329,22 +339,47 @@ export default function Demo() {
     if (!editable || !editor || focusSelection.current !== selection) return
 
     focusSelection.current = null
-    editor.commands.focus()
-  }, [editable, editor, selection])
+    if (showSource) sourceInput.current?.focus()
+    else editor.commands.focus()
+  }, [editable, editor, selection, showSource])
 
-  function recordDraft(entry: LoadedArticle, instance: EditorInstance) {
-    if (currentSelection.current !== entry.selection || instance.isDestroyed || !instance.isInitialized || !instance.isEditable || instance.view.composing) return
-
+  function recordDraft(entry: LoadedArticle, markdown: string) {
     setOperationStatus('')
-    updateDraft(entry.selection.id, instance.getMarkdown())
+    updateDraft(entry.selection.id, markdown)
+  }
+
+  function recordRichDraft(entry: LoadedArticle, instance: EditorInstance) {
+    if (showSource || currentSelection.current !== entry.selection || instance.isDestroyed || !instance.isInitialized || !instance.isEditable || instance.view.composing) return
+
+    const markdown = instance.getMarkdown()
+    if (markdown === (currentMarkdownEdit?.richMarkdown ?? displayedEditor?.initialRichMarkdown)) return
+    setMarkdownEdit({ article: entry, text: markdown, richMarkdown: markdown })
+    recordDraft(entry, markdown)
+  }
+
+  function recordSourceDraft(entry: LoadedArticle, markdown: string) {
+    if (currentSelection.current !== entry.selection) return
+
+    if (markdown !== currentMarkdown) setMarkdownEdit({ article: entry, text: markdown, richMarkdown: null })
+    if (!sourceComposing.current) recordDraft(entry, markdown)
+  }
+
+  function switchToRichEditor() {
+    if (displayedEditor && currentMarkdownEdit?.richMarkdown === null && !displayedEditor.instance.isDestroyed) {
+      const { instance } = displayedEditor
+      instance.commands.setContent(currentMarkdownEdit.text, { contentType: 'markdown', emitUpdate: false })
+      setMarkdownEdit({ ...currentMarkdownEdit, richMarkdown: instance.getMarkdown() })
+    }
+    sourceComposing.current = false
+    setSourceMode(false)
   }
 
   const save = useCallback(() => {
-    if (!editable || !selection || currentSelection.current !== selection || !editor || editor.isDestroyed) return
+    if (!editable || !selection || currentSelection.current !== selection || !editor || editor.isDestroyed || sourceComposing.current) return
 
     setOperationStatus('')
-    saveNow(selection.id, editor.getMarkdown())
-  }, [editable, editor, saveNow, selection])
+    saveNow(selection.id, currentMarkdown)
+  }, [currentMarkdown, editable, editor, saveNow, selection])
 
   useEffect(() => {
     if (!editable || !editor || deletion || slugChange) return
@@ -406,7 +441,8 @@ export default function Demo() {
     focusSelection.current = null
     if (id === currentSelection.current?.id && article?.markdown !== null) {
       if (focus) {
-        if (editor) editor.commands.focus()
+        if (showSource && editor) sourceInput.current?.focus()
+        else if (editor) editor.commands.focus()
         else focusSelection.current = currentSelection.current
       }
       return
@@ -414,6 +450,7 @@ export default function Demo() {
 
     const previousSelection = currentSelection.current
     if (previousSelection) flush(previousSelection.id)
+    sourceComposing.current = false
     const nextSelection = id === null ? null : { id, attempt: (previousSelection?.attempt ?? 0) + 1, initialMarkdown }
     currentSelection.current = nextSelection
     nextLinkChange.current = { method: history, preserveHash }
@@ -429,7 +466,7 @@ export default function Demo() {
       setDisplayedEditor(null)
       setOutline(null)
     }
-  }, [article?.markdown, closeMobilePanel, editor, flush])
+  }, [article?.markdown, closeMobilePanel, editor, flush, showSource])
 
   useEffect(() => {
     if (!documents) return
@@ -462,7 +499,7 @@ export default function Demo() {
   }, [documents, selection, unresolvedLink])
 
   useEffect(() => {
-    if (!anchorRequest || !editor || selection !== currentSelection.current || selection?.id !== anchorRequest.documentId) return
+    if (showSource || !anchorRequest || !editor || selection !== currentSelection.current || selection?.id !== anchorRequest.documentId) return
     if (anchorRequest.hash && outline?.selection !== selection) return
 
     const fragment = decodeHeadingHash(anchorRequest.hash)
@@ -470,7 +507,7 @@ export default function Demo() {
     if (!anchorRequest.hash) scrollToAnchor(editor, null)
     else if (item) scrollToAnchor(editor, item.id)
     setAnchorRequest(null)
-  }, [anchorRequest, editor, outline, selection])
+  }, [anchorRequest, editor, outline, selection, showSource])
 
   async function handleInsertChild(parentId: number) {
     if (!editable || insertingChild.current) return
@@ -573,7 +610,6 @@ export default function Demo() {
   }
 
   const listError = documentList && 'error' in documentList ? documentList.error : null
-  const displayedArticle = displayedEditor?.article
   const incomingArticle = article && article.selection === selection && article.markdown !== null && article !== displayedArticle ? article : null
   const feedbackMessage = listError ?? (unresolvedLink ? '未找到此链接对应的文档。' : articleError ? '无法加载这篇文档。' : '暂无文档。')
   const creatingChild = childInsertion !== null && childInsertion.state !== 'failed'
@@ -596,22 +632,24 @@ export default function Demo() {
           <LuMenu size={14} aria-hidden="true" />
           菜单
         </button>
-        <button
-          ref={outlineToggle}
-          type="button"
-          className="playground-mobile-nav-button"
-          aria-label={activeTitle ? `本文目录，当前章节 ${activeTitle}` : '本文目录'}
-          aria-controls={outlineMenuId}
-          aria-expanded={mobilePanel === 'outline'}
-          disabled={!selection}
-          onClick={() => toggleMobilePanel('outline')}
-        >
-          <span className="playground-mobile-outline-label">{activeTitle ?? '目录'}</span>
-          <OutlineProgress scrollTarget={scrollTarget} />
-          <LuChevronDown size={14} aria-hidden="true" />
-        </button>
+        {!showSource && (
+          <button
+            ref={outlineToggle}
+            type="button"
+            className="playground-mobile-nav-button"
+            aria-label={activeTitle ? `本文目录，当前章节 ${activeTitle}` : '本文目录'}
+            aria-controls={outlineMenuId}
+            aria-expanded={mobilePanel === 'outline'}
+            disabled={!selection}
+            onClick={() => toggleMobilePanel('outline')}
+          >
+            <span className="playground-mobile-outline-label">{activeTitle ?? '目录'}</span>
+            <OutlineProgress scrollTarget={scrollTarget} />
+            <LuChevronDown size={14} aria-hidden="true" />
+          </button>
+        )}
       </nav>
-      <div className="playground-workspace" data-mobile-panel={mobilePanel ?? undefined}>
+      <div className="playground-workspace" data-source={showSource || undefined} data-mobile-panel={mobilePanel ?? undefined}>
         <DocumentSidebar
           id={documentMenuId}
           nodes={documents}
@@ -632,29 +670,47 @@ export default function Demo() {
             if (!entry) return null
             const visible = entry === displayedArticle
             const active = visible && entry.selection === selection
+            const sourceVisible = visible && showSource
             return (
               <div
                 className="playground-document-editor"
                 key={entry.selection.attempt}
                 data-pending={!visible || undefined}
+                data-source={sourceVisible || undefined}
                 inert={!active}
-                onCompositionEnd={active && editor ? () => queueMicrotask(() => recordDraft(entry, editor)) : undefined}
+                onCompositionEnd={active && editor && !sourceVisible ? () => queueMicrotask(() => recordRichDraft(entry, editor)) : undefined}
               >
                 <Editor
                   initialMarkdown={entry.markdown}
                   scrollMode="page"
                   theme={theme}
-                  editable={editable && active}
+                  editable={editable && active && !sourceVisible}
                   onCreate={({ editor }) => {
                     if (currentSelection.current === entry.selection && !editor.isDestroyed && editor.view.dom.isConnected) {
-                      initialize(entry.selection.id, editor.getMarkdown())
-                      setPreparedEditor({ article: entry, instance: editor })
+                      initialize(entry.selection.id, entry.markdown)
+                      setPreparedEditor({ article: entry, instance: editor, initialRichMarkdown: editor.getMarkdown() })
                     }
                   }}
-                  onUpdate={({ editor }) => recordDraft(entry, editor)}
+                  onUpdate={({ editor }) => recordRichDraft(entry, editor)}
                   onOutlineChange={active ? (items) => handleOutlineChange(entry.selection, items) : undefined}
-                  onActiveAnchorChange={active ? (id) => handleActiveAnchorChange(entry.selection, id) : undefined}
+                  onActiveAnchorChange={active && !sourceVisible ? (id) => handleActiveAnchorChange(entry.selection, id) : undefined}
                 />
+                {sourceVisible && (
+                  <textarea
+                    ref={active ? sourceInput : undefined}
+                    className="playground-source-input"
+                    aria-label="Markdown 源码"
+                    value={currentMarkdown}
+                    readOnly={!active}
+                    spellCheck={false}
+                    onChange={(event) => recordSourceDraft(entry, event.currentTarget.value)}
+                    onCompositionStart={() => { sourceComposing.current = true }}
+                    onCompositionEnd={(event) => {
+                      sourceComposing.current = false
+                      recordSourceDraft(entry, event.currentTarget.value)
+                    }}
+                  />
+                )}
               </div>
             )
           })}
@@ -679,17 +735,19 @@ export default function Demo() {
             </div>
           )}
         </div>
-        <OutlineMenu
-          id={outlineMenuId}
-          items={outline?.items ?? []}
-          activeId={outline?.activeId ?? null}
-          loading={outlineLoading}
-          showSkeleton={showOutlineSkeleton}
-          scrollTarget={scrollTarget}
-          mobileOpen={mobilePanel === 'outline'}
-          onSelect={handleAnchorSelect}
-          onBackToTop={handleBackToTop}
-        />
+        {!showSource && (
+          <OutlineMenu
+            id={outlineMenuId}
+            items={outline?.items ?? []}
+            activeId={outline?.activeId ?? null}
+            loading={outlineLoading}
+            showSkeleton={showOutlineSkeleton}
+            scrollTarget={scrollTarget}
+            mobileOpen={mobilePanel === 'outline'}
+            onSelect={handleAnchorSelect}
+            onBackToTop={handleBackToTop}
+          />
+        )}
         {mobilePanel && (
           <button
             type="button"
@@ -739,6 +797,26 @@ export default function Demo() {
               <LuSave aria-hidden="true" />
             </button>
           )}
+          {editable && (
+            <button
+              type="button"
+              className="playground-source-button"
+              aria-label="源码编辑"
+              aria-pressed={sourceMode}
+              title={sourceMode ? '切换到可视化编辑' : '切换到源码编辑'}
+              disabled={!editor}
+              onClick={() => {
+                if (sourceMode) {
+                  switchToRichEditor()
+                } else {
+                  if (mobilePanel === 'outline') setMobilePanel(null)
+                  setSourceMode(true)
+                }
+              }}
+            >
+              <LuCodeXml aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             className="playground-mode-button"
@@ -750,6 +828,7 @@ export default function Demo() {
               if (!nextEditable) {
                 if (currentSelection.current) flush(currentSelection.current.id)
                 focusSelection.current = null
+                if (sourceMode) switchToRichEditor()
               }
               setEditable(nextEditable)
               try {
