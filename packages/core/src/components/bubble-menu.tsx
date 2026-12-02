@@ -1,47 +1,170 @@
+import { NodeSelection, type Selection } from '@tiptap/pm/state'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus'
 import type {} from '@tiptap/starter-kit' // Load the extension command declarations.
-import type { ReactElement } from 'react'
-import { LuBold, LuItalic } from 'react-icons/lu'
+import { useId, useRef, type FormEvent, type ReactElement } from 'react'
+import { LuBold, LuImagePlus, LuItalic, LuMoveHorizontal, LuRotateCcw, LuTrash2 } from 'react-icons/lu'
 
 interface Props {
     editor: Editor
     options?: BubbleMenuProps['options']
+    onReplaceImage?: (position: number) => void
 }
 
-export default function MyBubbleMenu({ editor, options }: Props): ReactElement {
-    const { bold, italic } = useEditorState({
+function isImageSelection(selection: Selection): selection is NodeSelection {
+    return selection instanceof NodeSelection && selection.node.type.name === 'image'
+}
+
+function hasMenuFocus({ editor, element, view }: Parameters<NonNullable<BubbleMenuProps['shouldShow']>>[0]): boolean {
+    return editor.isEditable && (view.hasFocus() || element.contains(element.ownerDocument.activeElement))
+}
+
+export default function MyBubbleMenu({ editor, options, onReplaceImage }: Props): ReactElement {
+    const { bold, italic, canResetImageSize } = useEditorState({
         editor,
-        selector: ({ editor }) => ({
-            bold: editor.isActive('bold'),
-            italic: editor.isActive('italic'),
-        }),
+        selector: ({ editor }) => {
+            const { selection } = editor.state
+            const image = isImageSelection(selection) ? selection : null
+            return {
+                bold: editor.isActive('bold'),
+                italic: editor.isActive('italic'),
+                canResetImageSize: image?.node.attrs.width != null || image?.node.attrs.height != null,
+            }
+        },
     })
+    const widthDialog = useRef<HTMLDialogElement>(null)
+    const widthInput = useRef<HTMLInputElement>(null)
+    const widthTarget = useRef<NodeSelection | null>(null)
+    const widthLabelId = useId()
+
+    function openWidthDialog() {
+        const { selection } = editor.state
+        if (!isImageSelection(selection) || !widthDialog.current || !widthInput.current) return
+
+        const dom = editor.view.nodeDOM(selection.from)
+        const displayedWidth = dom instanceof Element ? dom.querySelector('img')?.getBoundingClientRect().width : undefined
+        const savedWidth: unknown = selection.node.attrs.width
+        const initialWidth = typeof savedWidth === 'number' && savedWidth > 0 ? savedWidth : Math.round(displayedWidth ?? 0)
+        widthInput.current.value = initialWidth > 0 ? String(initialWidth) : ''
+        widthTarget.current = selection
+        widthDialog.current.showModal()
+        widthInput.current.focus()
+    }
+
+    function applyImageWidth(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault()
+        const width = widthInput.current?.valueAsNumber ?? 0
+        if (!Number.isSafeInteger(width) || width < 1) return
+
+        const target = widthTarget.current
+        widthDialog.current?.close()
+        if (!target || editor.isDestroyed || !editor.isEditable || editor.state.doc.nodeAt(target.from) !== target.node) return
+
+        const transaction = editor.state.tr
+            .setNodeAttribute(target.from, 'width', width)
+            .setNodeAttribute(target.from, 'height', null)
+        editor.view.dispatch(transaction)
+    }
 
     return (
-        <BubbleMenu
-            editor={editor}
-            options={options}
-            className="md-editor-bubble-menu"
-            role="group"
-            aria-label="Text formatting"
-        >
-            <button
-                type="button"
-                aria-label="Bold"
-                aria-pressed={bold}
-                onClick={() => editor.chain().focus().toggleBold().run()}
+        <>
+            <BubbleMenu
+                editor={editor}
+                options={options}
+                updateDelay={0}
+                className="md-editor-bubble-menu"
+                role="group"
+                aria-label="Text formatting"
+                shouldShow={(context) => (
+                    hasMenuFocus(context) && !(context.state.selection instanceof NodeSelection) &&
+                    !context.state.selection.empty && context.state.doc.textBetween(context.from, context.to).length > 0
+                )}
             >
-                <LuBold aria-hidden="true" />
-            </button>
-            <button
-                type="button"
-                aria-label="Italic"
-                aria-pressed={italic}
-                onClick={() => editor.chain().focus().toggleItalic().run()}
+                <button
+                    type="button"
+                    aria-label="Bold"
+                    aria-pressed={bold}
+                    onClick={() => editor.chain().focus().toggleBold().run()}
+                >
+                    <LuBold aria-hidden="true" />
+                </button>
+                <button
+                    type="button"
+                    aria-label="Italic"
+                    aria-pressed={italic}
+                    onClick={() => editor.chain().focus().toggleItalic().run()}
+                >
+                    <LuItalic aria-hidden="true" />
+                </button>
+            </BubbleMenu>
+            <BubbleMenu
+                editor={editor}
+                options={options}
+                updateDelay={0}
+                className="md-editor-bubble-menu md-editor-image-menu"
+                role="group"
+                aria-label="图片操作"
+                shouldShow={(context) => hasMenuFocus(context) && isImageSelection(context.state.selection)}
             >
-                <LuItalic aria-hidden="true" />
-            </button>
-        </BubbleMenu>
+                {onReplaceImage && (
+                    <button
+                        type="button"
+                        aria-label="替换图片"
+                        onClick={() => {
+                            const { selection } = editor.state
+                            if (isImageSelection(selection)) onReplaceImage(selection.from)
+                        }}
+                    >
+                        <LuImagePlus aria-hidden="true" />
+                        替换
+                    </button>
+                )}
+                <button type="button" className="md-editor-image-width-button" onClick={openWidthDialog}>
+                    <LuMoveHorizontal aria-hidden="true" />
+                    调整宽度
+                </button>
+                {canResetImageSize && (
+                    <button
+                        type="button"
+                        onClick={() => {
+                            const { selection } = editor.state
+                            if (isImageSelection(selection)) {
+                                editor.chain().focus().resetAttributes('image', ['width', 'height']).setNodeSelection(selection.from).run()
+                            }
+                        }}
+                    >
+                        <LuRotateCcw aria-hidden="true" />
+                        重置大小
+                    </button>
+                )}
+                <button
+                    type="button"
+                    aria-label="删除图片"
+                    onClick={() => {
+                        if (isImageSelection(editor.state.selection)) editor.chain().focus().deleteSelection().run()
+                    }}
+                >
+                    <LuTrash2 aria-hidden="true" />
+                    删除
+                </button>
+            </BubbleMenu>
+            <dialog
+                ref={widthDialog}
+                className="md-editor-image-width-dialog"
+                aria-labelledby={widthLabelId}
+                onClose={() => { widthTarget.current = null }}
+            >
+                <form onSubmit={applyImageWidth}>
+                    <label>
+                        <span id={widthLabelId}>图片宽度（px）</span>
+                        <input ref={widthInput} type="number" inputMode="numeric" min={1} max={Number.MAX_SAFE_INTEGER} step={1} required />
+                    </label>
+                    <div>
+                        <button type="button" onClick={() => widthDialog.current?.close()}>取消</button>
+                        <button type="submit">应用</button>
+                    </div>
+                </form>
+            </dialog>
+        </>
     )
 }

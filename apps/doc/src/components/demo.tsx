@@ -16,6 +16,7 @@ import {
 } from '../api'
 import { usePlaygroundAutosave, type PlaygroundSaveStatus } from '../hooks/use-playground-autosave'
 import { playgroundDocumentPath, readPlaygroundDocumentKey, restorePlaygroundPathFromFallback } from '../playground-path'
+import { uploadFile } from '../upload-file'
 import DeleteDocumentDialog from './delete-document-dialog'
 import DocumentSidebar from './document-sidebar'
 import DocumentSlugDialog from './document-slug-dialog'
@@ -692,6 +693,7 @@ export default function Demo() {
                     }
                   }}
                   onUpdate={({ editor }) => recordRichDraft(entry, editor)}
+                  onUpload={uploadFile}
                   onOutlineChange={active ? (items) => handleOutlineChange(entry.selection, items) : undefined}
                   onActiveAnchorChange={active && !sourceVisible ? (id) => handleActiveAnchorChange(entry.selection, id) : undefined}
                 />

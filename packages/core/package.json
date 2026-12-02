@@ -37,6 +37,7 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
+    "@tiptap/extension-paragraph": "3.35.0",
     "@tiptap/extension-table-of-contents": "3.35.0",
     "@tiptap/markdown": "3.35.0",
     "@tiptap/pm": "^3.35.0",
