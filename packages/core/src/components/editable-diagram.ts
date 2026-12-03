@@ -1,5 +1,5 @@
 import { ReactRenderer } from '@tiptap/react'
-import CodeCopyButton from './code-copy-button'
+import DiagramToolbar from './diagram-toolbar'
 import MarkdownDiagram from './diagram'
 
 const EditableDiagram = MarkdownDiagram.extend({
@@ -24,33 +24,61 @@ const EditableDiagram = MarkdownDiagram.extend({
             const typeLabel = dom.querySelector('.vizel-diagram-type')
             if (typeLabel) toolbar.append(typeLabel)
 
-            const editButton = dom.ownerDocument.createElement('button')
-            editButton.type = 'button'
-            editButton.className = 'md-editor-diagram-edit'
-            editButton.textContent = '编辑源码'
-            editButton.addEventListener('click', () => preview.click())
-
             let currentNode = props.node
-            const copyRenderer = new ReactRenderer(CodeCopyButton, {
+            const { editor, getPos, view } = props
+            let openingSource = false
+            const blockImplicitSourceOpen = (event: MouseEvent) => {
+                if (!editor.isEditable || openingSource) return
+                const { target } = event
+                if (target === dom || (target instanceof Node && preview.contains(target))) event.stopImmediatePropagation()
+            }
+            // Vizel opens its source editor on clicks to both the node and its preview.
+            dom.addEventListener('click', blockImplicitSourceOpen, true)
+
+            const readCode = () => String(currentNode.attrs.code ?? '')
+            const editablePosition = () => {
+                const position = getPos()
+                return editor.isEditable && position !== undefined && view.state.doc.nodeAt(position) === currentNode ? position : undefined
+            }
+            const writeCode = (position: number, code: string) => {
+                view.dispatch(view.state.tr.setNodeMarkup(position, undefined, { ...currentNode.attrs, code }))
+            }
+            const toolbarRenderer = new ReactRenderer(DiagramToolbar, {
                 editor: props.editor,
-                props: { label: '复制 Mermaid 源码', readCode: () => String(currentNode.attrs.code ?? '') },
+                className: 'md-editor-diagram-controls',
+                props: {
+                    readCode,
+                    onEditSource() {
+                        openingSource = true
+                        try {
+                            preview.click()
+                        } finally {
+                            openingSource = false
+                        }
+                    },
+                    applyCode(previous: string, next: string) {
+                        const position = editablePosition()
+                        if (position === undefined || previous !== readCode()) return false
+                        if (next !== previous) writeCode(position, next)
+                        return true
+                    },
+                },
             })
-            toolbar.append(editButton, copyRenderer.element)
+            toolbar.append(toolbarRenderer.element)
             dom.append(toolbar)
 
             const commitSource = (event: Event) => {
                 if (textarea.value === currentNode.attrs.code || !dom.classList.contains('vizel-diagram-editing')) return
 
-                const { editor, getPos, view } = props
-                const position = getPos()
-                if (!editor.isEditable || position === undefined || view.state.doc.nodeAt(position) !== currentNode) {
+                const position = editablePosition()
+                if (position === undefined) {
                     textarea.value = currentNode.attrs.code
                     return
                 }
 
                 // Vizel 2.0.2 saves through the current selection. This textarea belongs to a specific node.
                 event.stopImmediatePropagation()
-                view.dispatch(view.state.tr.setNodeMarkup(position, undefined, { ...currentNode.attrs, code: textarea.value }))
+                writeCode(position, textarea.value)
             }
 
             textarea.addEventListener('blur', commitSource, true)
@@ -77,7 +105,8 @@ const EditableDiagram = MarkdownDiagram.extend({
                     (event.target instanceof Node && toolbar.contains(event.target)) ||
                     (!props.editor.isEditable && event.type === 'mousedown'),
                 destroy() {
-                    copyRenderer.destroy()
+                    dom.removeEventListener('click', blockImplicitSourceOpen, true)
+                    toolbarRenderer.destroy()
                     nodeView.destroy?.()
                 },
             }

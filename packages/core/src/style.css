@@ -64,20 +64,18 @@
   position: static;
 }
 
+.md-editor-diagram-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
 .md-editor-content .md-editor-diagram-edit {
   display: none;
-  padding: 0.125rem 0.5rem;
-  border: 1px solid var(--vizel-border);
-  border-radius: var(--vizel-radius-sm);
-  background: var(--vizel-background);
-  color: var(--vizel-foreground-secondary);
-  font: inherit;
-  font-size: var(--vizel-font-size-xs);
-  cursor: pointer;
 }
 
 .md-editor-content[contenteditable='true'] .vizel-diagram:not(.vizel-diagram-editing) .md-editor-diagram-edit {
-  display: inline-block;
+  display: grid;
 }
 
 .md-editor-content[contenteditable='true'] .vizel-diagram-type {
@@ -90,6 +88,139 @@
 
 .md-editor-content .vizel-diagram-textarea {
   box-sizing: border-box;
+}
+
+.md-editor-flowchart-dialog {
+  box-sizing: border-box;
+  inline-size: min(58rem, calc(100% - 1rem));
+  block-size: min(38rem, calc(100dvh - 1rem));
+  max-inline-size: none;
+  max-block-size: none;
+  padding: clamp(0.5rem, 1.5vw, 0.875rem);
+  border: 1px solid var(--vizel-border);
+  border-radius: var(--vizel-radius-lg);
+  background: var(--vizel-background);
+  color: var(--vizel-foreground);
+  font: 0.875rem/1.5 var(--vizel-font-sans, system-ui, sans-serif);
+  box-shadow: var(--vizel-shadow-lg);
+  cursor: default;
+}
+
+@media (max-width: 40rem) {
+  .md-editor-flowchart-dialog {
+    block-size: min(27rem, 64dvh);
+  }
+}
+
+.md-editor-flowchart-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.md-editor-flowchart-dialog::backdrop {
+  background: rgb(15 23 42 / 48%);
+}
+
+.md-editor-flowchart-bar,
+.md-editor-flowchart-tools,
+.md-editor-flowchart-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+
+.md-editor-flowchart-bar h2 {
+  min-inline-size: 0;
+  margin: 0 0.375rem;
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md-editor-flowchart-actions {
+  margin-inline-start: auto;
+}
+
+:is(.md-editor-flowchart-tools, .md-editor-flowchart-actions) > button {
+  display: grid;
+  place-items: center;
+  min-inline-size: 2.25rem;
+  block-size: 2.25rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--vizel-radius-sm);
+  background: transparent;
+  color: var(--vizel-foreground-secondary);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+:is(.md-editor-flowchart-tools, .md-editor-flowchart-actions) > button svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+:is(.md-editor-flowchart-tools, .md-editor-flowchart-actions) > button:hover:not(:disabled) {
+  background: var(--vizel-hover-bg);
+  color: var(--vizel-foreground);
+}
+
+.md-editor-flowchart-tools > button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--vizel-primary) 12%, var(--vizel-background));
+  color: var(--vizel-primary);
+  font-weight: 600;
+}
+
+:is(.md-editor-flowchart-tools, .md-editor-flowchart-actions) > button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.md-editor-flowchart-stage {
+  position: relative;
+  min-inline-size: 0;
+}
+
+.md-editor-flowchart-canvas {
+  --mw-chrome-bg: var(--vizel-background);
+  --mw-chrome-border: var(--vizel-border);
+  --mw-chrome-dim: var(--vizel-foreground-secondary);
+  --mw-chrome-fg: var(--vizel-foreground);
+  --mw-chrome-hover: var(--vizel-hover-bg);
+  box-sizing: border-box;
+  block-size: 100%;
+  border: 1px solid var(--vizel-border);
+  border-radius: var(--vizel-radius-md);
+  background: var(--vizel-background-secondary);
+}
+
+.md-editor-flowchart-canvas .mw-zoom-btn {
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: var(--vizel-radius-sm);
+  color: var(--vizel-foreground-secondary);
+}
+
+.md-editor-flowchart-canvas .mw-popover {
+  box-shadow: var(--vizel-shadow-md);
+}
+
+.md-editor-flowchart-status {
+  position: absolute;
+  z-index: 7;
+  inset-block-start: 0.5rem;
+  inset-inline: 0.5rem;
+  inline-size: fit-content;
+  margin: 0 auto;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--vizel-border);
+  border-radius: var(--vizel-radius-sm);
+  background: var(--vizel-background);
+  color: var(--vizel-foreground-secondary);
 }
 
 .md-editor-content .md-editor-callout {
@@ -303,7 +434,8 @@
 .md-editor-callout-kind-trigger svg,
 .md-editor-callout-kind-option svg,
 .md-editor-callout-convert svg,
-.md-editor-code-copy svg {
+.md-editor-code-copy svg,
+.md-editor-diagram-edit svg {
   flex: none;
   inline-size: 0.875rem;
   block-size: 0.875rem;
@@ -311,6 +443,9 @@
 
 .md-editor-content .md-editor-code-copy {
   display: grid;
+}
+
+.md-editor-content :is(.md-editor-code-copy, .md-editor-diagram-edit) {
   flex: none;
   place-items: center;
   inline-size: 1.75rem;
@@ -323,7 +458,7 @@
   cursor: pointer;
 }
 
-.md-editor-content .md-editor-code-copy:hover {
+.md-editor-content :is(.md-editor-code-copy, .md-editor-diagram-edit):hover {
   background: var(--vizel-hover-bg);
   color: var(--vizel-foreground);
 }
@@ -374,7 +509,8 @@
 
 .md-editor-code-language-search:focus-visible,
 .md-editor-code-language-trigger:focus-visible,
-.md-editor-code-copy:focus-visible {
+.md-editor-code-copy:focus-visible,
+.md-editor-diagram-edit:focus-visible {
   outline: 1px solid var(--vizel-primary);
   outline-offset: 1px;
 }
