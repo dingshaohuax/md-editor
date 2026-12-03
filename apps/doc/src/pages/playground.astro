@@ -609,16 +609,6 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				outline-offset: 2px;
 			}
 
-			@media (max-width: 26rem) {
-				.playground :global(.playground-document-nav) {
-					grid-template-columns: minmax(0, 1fr);
-				}
-
-				.playground :global(.playground-document-nav-link[rel="next"]) {
-					grid-column: 1;
-				}
-			}
-
 			.playground :global(:is(.playground-document-skeleton, .playground-navigation-skeleton) .react-loading-skeleton) {
 				--base-color: var(--playground-skeleton-base, #ebebeb);
 				--highlight-color: var(--playground-skeleton-highlight, #f5f5f5);
@@ -856,6 +846,30 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 
 				.playground :global(.playground-editor) {
 					--playground-document-padding-inline: 1rem 0.25rem;
+				}
+
+				.playground :global(.playground-document-nav-link) {
+					padding-inline: 0;
+				}
+
+				/* 抵消 18px 图标描边外侧的 6px 留白。 */
+				.playground :global(.playground-document-nav-link[rel="prev"] svg) {
+					margin-inline-start: -6px;
+				}
+
+				.playground :global(.playground-document-nav-link[rel="next"] svg) {
+					margin-inline-end: -6px;
+				}
+
+				.playground :global(.playground-document-nav-text) {
+					min-width: 0;
+				}
+
+				.playground :global(.playground-document-nav-title) {
+					display: block;
+					overflow: hidden;
+					text-overflow: ellipsis;
+					white-space: nowrap;
 				}
 
 				.playground :global(.playground-sidebar),

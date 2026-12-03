@@ -42,9 +42,9 @@ export default function DocumentNavigation({ nodes, selectedId, onSelect }: Docu
           }}
         >
           <Icon size={18} aria-hidden="true" />
-          <span>
+          <span className="playground-document-nav-text">
             <span className="playground-document-nav-label">{label}</span>
-            {node.title}
+            <span className="playground-document-nav-title">{node.title}</span>
           </span>
         </a>
       ))}
