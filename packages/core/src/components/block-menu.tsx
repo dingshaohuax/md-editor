@@ -1,4 +1,7 @@
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { defaultRules, type DragHandleOptions } from '@tiptap/extension-drag-handle'
+import { GapCursor } from '@tiptap/pm/gapcursor'
+import { NodeSelection, Plugin, PluginKey, Selection } from '@tiptap/pm/state'
+import { TableMap, cellAround, type TableRect } from '@tiptap/pm/tables'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Editor } from '@tiptap/react'
 import {
@@ -21,7 +24,10 @@ interface Props {
     onInsertImage?: (position: number) => void
 }
 
-type Submenu = 'transform' | 'insert'
+type Submenu = 'transform' | 'insert' | 'table'
+type TableAction = 'addRowAfter' | 'addColumnAfter' | 'deleteRow' | 'deleteColumn'
+type TableTarget = TableRect & { cellPos: number }
+type OpenedBlock = VizelBlockMenuOpenDetail & { tableTarget: TableTarget | null }
 
 const blockMenuLocale = createVizelLocale({
     blockMenu: {
@@ -55,7 +61,50 @@ const blockHighlightKey = new PluginKey<DecorationSet>('mdEditorBlockHighlight')
 const enabledItem = 'button[role="menuitem"]:not(:disabled)'
 
 export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHandleExtension> {
-    return createVizelDragHandleExtension({ locale: blockMenuLocale })
+    const dragHandle = createVizelDragHandleExtension({ locale: blockMenuLocale })
+    let targetsCell = false
+
+    return dragHandle.configure({
+        render() {
+            const element: HTMLElement = dragHandle.options.render()
+            element.addEventListener('dragstart', (event) => {
+                if (!targetsCell) return
+                event.preventDefault()
+                event.stopImmediatePropagation()
+            }, { capture: true })
+            return element
+        },
+        onNodeChange(change) {
+            const role = change.node?.type.spec.tableRole
+            targetsCell = role === 'cell' || role === 'header_cell'
+            dragHandle.options.onNodeChange?.(change)
+        },
+        nested: {
+            edgeDetection: 'none',
+            defaultRules: false,
+            rules: [
+                ...defaultRules.filter(({ id }) => id !== 'tableStructure'),
+                {
+                    id: 'tableStructure',
+                    // Cell padding can open the block menu without making the cell draggable.
+                    evaluate: ({ node }) => node.type.spec.tableRole === 'row' ? 1000 : 0,
+                },
+            ],
+        },
+    } satisfies Partial<DragHandleOptions>)
+}
+
+function getTableTarget({ editor, pos, node }: VizelBlockMenuOpenDetail): TableTarget | null {
+    const { doc } = editor.state
+    if (doc.nodeAt(pos) !== node) return null
+
+    const cell = cellAround(doc.resolve(pos + 1))
+    if (!cell) return null
+
+    const table = cell.node(-1)
+    const tableStart = cell.start(-1)
+    const map = TableMap.get(table)
+    return { ...map.findCell(cell.pos - tableStart), cellPos: cell.pos, table, tableStart, map }
 }
 
 type MenuItemProps = ComponentProps<'button'> & { icon: VizelIconProps['name']; label: string; shortcut?: string }
@@ -71,7 +120,7 @@ function MenuItem({ icon, label, shortcut, className = '', ...props }: MenuItemP
 }
 
 export default function BlockMenu({ editor, onInsertImage }: Props): ReactElement | null {
-    const [opened, setOpened] = useState<VizelBlockMenuOpenDetail | null>(null)
+    const [opened, setOpened] = useState<OpenedBlock | null>(null)
     const [submenu, setSubmenu] = useState<Submenu | null>(null)
     const [flipSubmenu, setFlipSubmenu] = useState(false)
     const menuRef = useRef<HTMLDivElement>(null)
@@ -90,7 +139,11 @@ export default function BlockMenu({ editor, onInsertImage }: Props): ReactElemen
                 if (detail.editor !== editor || !editor.isEditable) return
                 focusSubmenuOnOpen.current = false
                 setSubmenu(null)
-                setOpened(detail)
+                const tableTarget = getTableTarget(detail)
+                const child = detail.pos === tableTarget?.cellPos ? detail.node.firstChild : null
+                setOpened(child
+                    ? { ...detail, pos: detail.pos + 1, node: child, tableTarget }
+                    : { ...detail, tableTarget })
             },
         })
         trigger.mount()
@@ -107,14 +160,28 @@ export default function BlockMenu({ editor, onInsertImage }: Props): ReactElemen
             onDismiss: closeMenu,
         })
         const { doc } = editor.state
-        const { pos, node } = opened
-        const highlight = doc.nodeAt(pos) === node
-            ? DecorationSet.create(doc, [Decoration.node(pos, pos + node.nodeSize, { class: 'md-editor-block-highlight' })])
-            : DecorationSet.empty
+        const { pos, node, tableTarget } = opened
+        const highlights = doc.nodeAt(pos) === node
+            ? [Decoration.node(pos, pos + node.nodeSize, { class: 'md-editor-block-highlight' })]
+            : []
+        if (tableTarget && doc.nodeAt(tableTarget.tableStart - 1) === tableTarget.table) {
+            const { map, table, tableStart, top, bottom, left, right } = tableTarget
+            for (const [axis, rect] of [
+                ['row', { top, bottom, left: 0, right: map.width }],
+                ['column', { top: 0, bottom: map.height, left, right }],
+            ] as const) {
+                for (const offset of map.cellsInRect(rect)) {
+                    const cell = table.nodeAt(offset)
+                    if (cell) highlights.push(Decoration.node(tableStart + offset, tableStart + offset + cell.nodeSize, {
+                        class: `md-editor-table-delete-${axis}`,
+                    }))
+                }
+            }
+        }
         editor.registerPlugin(new Plugin<DecorationSet>({
             key: blockHighlightKey,
             state: {
-                init: () => highlight,
+                init: () => DecorationSet.create(doc, highlights),
                 apply: (transaction, decorations) => decorations.map(transaction.mapping, transaction.doc),
             },
             props: { decorations: (state) => blockHighlightKey.getState(state) },
@@ -138,8 +205,9 @@ export default function BlockMenu({ editor, onInsertImage }: Props): ReactElemen
     }, [submenu])
 
     if (!opened) return null
-    const { pos, node } = opened
+    const { pos, node, tableTarget } = opened
     const spec = buildVizelBlockMenuSpec(blockMenuActions, getVizelTurnIntoOptions(editor, blockMenuNodeTypes), submenu === 'transform', blockMenuLocale)
+    const submenuLabel = submenu === 'table' ? '表格操作' : submenu === 'insert' ? '插入' : spec.submenu.root['aria-label']
 
     function openSubmenu(next: Submenu, focus: boolean) {
         if (submenu === next) {
@@ -150,13 +218,49 @@ export default function BlockMenu({ editor, onInsertImage }: Props): ReactElemen
         setSubmenu(next)
     }
 
+    function insertTable() {
+        closeMenu()
+        if (editor.state.doc.nodeAt(pos) !== node) return
+
+        editor.chain().command(({ tr }) => {
+            const block = tr.doc.resolve(pos)
+            if (block.depth === 0 && node.type.name === 'paragraph' && node.childCount === 0) {
+                tr.setSelection(NodeSelection.create(tr.doc, pos))
+            } else {
+                const end = block.depth === 0 ? pos + node.nodeSize : block.after(1)
+                tr.setSelection(new GapCursor(tr.doc.resolve(end)))
+            }
+            return true
+        }).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).focus().run()
+    }
+
+    function runTableAction(action: TableAction) {
+        closeMenu()
+        const { doc } = editor.state
+        if (!tableTarget || doc.nodeAt(tableTarget.tableStart - 1) !== tableTarget.table) return
+
+        const { cellPos, table, top, bottom } = tableTarget
+        const selection = Selection.findFrom(doc.resolve(cellPos + 1), 1, true)
+        if (!selection || cellAround(selection.$from)?.pos !== cellPos) return
+
+        const chain = editor.chain().command(({ tr }) => {
+            tr.setSelection(selection)
+            return true
+        })[action]()
+        // GFM requires a header row. Promote the next row when deleting the header.
+        if (action === 'deleteRow' && top === 0 && table.maybeChild(bottom)?.firstChild?.type.name === 'tableCell') {
+            chain.toggleHeaderRow()
+        }
+        chain.focus().run()
+    }
+
     function handleMenuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
         if (!(event.target instanceof HTMLElement)) return
         const activeMenu = event.target.closest('[role="menu"]')
         if (!activeMenu) return
 
         const trigger = event.target.dataset.blockSubmenu
-        if (event.key === 'ArrowRight' && (trigger === 'insert' || trigger === 'transform')) {
+        if (event.key === 'ArrowRight' && (trigger === 'insert' || trigger === 'transform' || trigger === 'table')) {
             event.preventDefault()
             openSubmenu(trigger, true)
             return
@@ -224,41 +328,78 @@ export default function BlockMenu({ editor, onInsertImage }: Props): ReactElemen
                 onMouseEnter={() => openSubmenu('transform', false)}
                 onClick={() => openSubmenu('transform', true)}
             />
-            {onInsertImage && (
+            <MenuItem
+                icon="plus"
+                label="插入"
+                className="vizel-block-menu-submenu-trigger"
+                data-block-submenu="insert"
+                aria-haspopup="menu"
+                aria-expanded={submenu === 'insert'}
+                onMouseEnter={() => openSubmenu('insert', false)}
+                onClick={() => openSubmenu('insert', true)}
+            />
+            {tableTarget && (
                 <MenuItem
-                    icon="plus"
-                    label="插入"
+                    icon="table"
+                    label="表格操作"
                     className="vizel-block-menu-submenu-trigger"
-                    data-block-submenu="insert"
+                    data-block-submenu="table"
                     aria-haspopup="menu"
-                    aria-expanded={submenu === 'insert'}
-                    onMouseEnter={() => openSubmenu('insert', false)}
-                    onClick={() => openSubmenu('insert', true)}
+                    aria-expanded={submenu === 'table'}
+                    onMouseEnter={() => openSubmenu('table', false)}
+                    onClick={() => openSubmenu('table', true)}
                 />
             )}
-            {submenu && (submenu === 'insert' || spec.submenu.sections.length > 0) && (
+            {submenu && (submenu !== 'transform' || spec.submenu.sections.length > 0) && (
                 <div
                     ref={submenuRef}
                     className={`vizel-block-menu-submenu${flipSubmenu ? ' vizel-block-menu-submenu--left' : ''}`}
                     role="menu"
                     data-submenu={submenu}
-                    aria-label={submenu === 'insert' ? '插入' : spec.submenu.root['aria-label']}
+                    aria-label={submenuLabel}
                 >
                     {submenu === 'insert' ? (
-                        <MenuItem icon="image" label="图片" onClick={() => {
-                            closeMenu()
-                            if (editor.state.doc.nodeAt(pos) !== node) return
+                        <>
+                            <MenuItem icon="table" label="表格" onClick={insertTable} />
+                            {onInsertImage && (
+                                <MenuItem icon="image" label="图片" onClick={() => {
+                                    closeMenu()
+                                    if (editor.state.doc.nodeAt(pos) !== node) return
 
-                            // A blank list item or quote can contain a single empty text block.
-                            let emptyBlock = node
-                            let contentStart = pos + 1
-                            while (!emptyBlock.isTextblock && emptyBlock.childCount === 1 && emptyBlock.firstChild) {
-                                emptyBlock = emptyBlock.firstChild
-                                contentStart += 1
-                            }
-                            const position = emptyBlock.isTextblock && emptyBlock.childCount === 0 ? contentStart : pos + node.nodeSize
-                            onInsertImage?.(position)
-                        }} />
+                                    // A blank list item or quote can contain a single empty text block.
+                                    let emptyBlock = node
+                                    let contentStart = pos + 1
+                                    while (!emptyBlock.isTextblock && emptyBlock.childCount === 1 && emptyBlock.firstChild) {
+                                        emptyBlock = emptyBlock.firstChild
+                                        contentStart += 1
+                                    }
+                                    const position = emptyBlock.isTextblock && emptyBlock.childCount === 0 ? contentStart : pos + node.nodeSize
+                                    onInsertImage(position)
+                                }} />
+                            )}
+                        </>
+                    ) : submenu === 'table' && tableTarget ? (
+                        <>
+                            <MenuItem icon="arrowDown" label="在下方插入行" onClick={() => runTableAction('addRowAfter')} />
+                            <MenuItem icon="arrowRight" label="在右侧插入列" onClick={() => runTableAction('addColumnAfter')} />
+                            <div className="vizel-block-menu-divider" />
+                            <MenuItem
+                                icon="trash"
+                                label="删除当前行"
+                                className="is-destructive"
+                                data-table-delete="row"
+                                disabled={tableTarget.bottom - tableTarget.top >= tableTarget.map.height}
+                                onClick={() => runTableAction('deleteRow')}
+                            />
+                            <MenuItem
+                                icon="trash"
+                                label="删除当前列"
+                                className="is-destructive"
+                                data-table-delete="column"
+                                disabled={tableTarget.right - tableTarget.left >= tableTarget.map.width}
+                                onClick={() => runTableAction('deleteColumn')}
+                            />
+                        </>
                     ) : spec.submenu.sections.flatMap((section) => section.items.map(({ key, data: { nodeType } }) => (
                         <MenuItem key={key} icon={nodeType.icon} label={nodeType.label} onClick={() => {
                             editor.chain().focus().setNodeSelection(pos).run()

@@ -64,6 +64,10 @@
   overflow-wrap: anywhere;
 }
 
+.md-editor-content .tableWrapper {
+  overflow-x: auto;
+}
+
 .md-editor-content img {
   max-inline-size: 100%;
   block-size: auto;
@@ -147,6 +151,17 @@
   box-shadow: 0 0 0 2px var(--vizel-primary-bg);
 }
 
+.md-editor-theme:has(.md-editor-block-menu [data-table-delete='row']:enabled:hover) .md-editor-content .md-editor-table-delete-row,
+.md-editor-theme:has(.md-editor-block-menu [data-table-delete='column']:enabled:hover) .md-editor-content .md-editor-table-delete-column,
+.md-editor-theme:not(:has(.md-editor-block-menu [data-table-delete]:enabled:hover)):has(.md-editor-block-menu [data-table-delete='row']:enabled:focus-visible)
+  .md-editor-content .md-editor-table-delete-row,
+.md-editor-theme:not(:has(.md-editor-block-menu [data-table-delete]:enabled:hover)):has(.md-editor-block-menu [data-table-delete='column']:enabled:focus-visible)
+  .md-editor-content .md-editor-table-delete-column {
+  background-color: var(--vizel-destructive-bg);
+  outline: 1px solid var(--vizel-destructive-border);
+  outline-offset: -1px;
+}
+
 /* 菜单打开期间固定页面和编辑区的滚动位置。 */
 :root:has(.md-editor-block-menu),
 .md-editor-theme:has(> .md-editor-block-menu) > .md-editor > .md-editor-content[data-md-editor-scroll-mode='editor'] {
@@ -182,7 +197,7 @@
   overscroll-behavior: contain;
 }
 
-.md-editor-block-menu .vizel-block-menu-submenu[data-submenu='insert'] {
+.md-editor-block-menu .vizel-block-menu-submenu:is([data-submenu='insert'], [data-submenu='table']) {
   top: auto;
   bottom: 0;
 }
@@ -198,7 +213,7 @@
   }
 }
 
-/* 选中文字的格式菜单与空行插入菜单共用深色面板。 */
+/* 编辑器浮动工具栏共用深色面板。 */
 .md-editor-bubble-menu,
 .md-editor-floating-menu {
   display: flex;

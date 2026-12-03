@@ -2,7 +2,7 @@ import { Tiptap, useEditor, type UseEditorOptions } from '@tiptap/react'
 import Paragraph from '@tiptap/extension-paragraph'
 import { Markdown } from '@tiptap/markdown'
 import StarterKit from '@tiptap/starter-kit'
-import { VizelImage, handleVizelImageDrop, handleVizelImagePaste, type VizelUploadImageFn } from '@vizel/core'
+import { VizelImage, createVizelTableExtensions, handleVizelImageDrop, handleVizelImagePaste, type VizelUploadImageFn } from '@vizel/core'
 import { useLayoutEffect, useState, type ReactElement } from 'react'
 import { useActiveAnchor } from '../hooks/use-active-anchor'
 import { useEditorOutline, type EditorOutlineItem } from '../hooks/use-editor-outline'
@@ -79,6 +79,9 @@ const MarkdownImage = VizelImage.extend({
     resize: { enabled: true, directions: ['bottom-right'], alwaysPreserveAspectRatio: true },
 })
 
+const [table, ...tableParts] = createVizelTableExtensions({ controls: false })
+const markdownTables = [table.configure({ renderWrapper: true }), ...tableParts]
+
 export type EditorTheme = 'light' | 'dark'
 
 type EditorProps = Pick<UseEditorOptions, 'onCreate' | 'onUpdate'> & {
@@ -134,7 +137,7 @@ function Editor({
     }
 
     const editor = useEditor({
-        extensions: [StarterKit.configure({ paragraph: false }), MarkdownParagraph, MarkdownImage, Markdown, dragHandle, tableOfContents],
+        extensions: [StarterKit.configure({ paragraph: false }), MarkdownParagraph, MarkdownImage, ...markdownTables, Markdown, dragHandle, tableOfContents],
         content: initialMarkdown,
         contentType: 'markdown',
         editable,
