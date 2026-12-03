@@ -23,6 +23,7 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				--playground-divider: #0000001f;
 				--playground-progress: #0095ff;
 				--playground-danger-text: #a5221b;
+				--playground-save-success: #237147;
 				color-scheme: light;
 				scroll-padding-top: var(--playground-topbar-height);
 				overscroll-behavior-y: none;
@@ -45,6 +46,7 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				--playground-focus: #7cb0ff;
 				--playground-progress: #71b7ff;
 				--playground-danger-text: #ff9b91;
+				--playground-save-success: #89d6a4;
 				--playground-primary: #2362bd;
 				--playground-skeleton-base: #28282b;
 				--playground-skeleton-highlight: #39393d;
@@ -176,10 +178,57 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				overflow: hidden;
 			}
 
-			.topbar :global(.playground-save-status svg) {
+			.topbar :global(.playground-save-icon) {
+				position: relative;
 				flex: none;
-				width: 0.75rem;
-				height: 0.75rem;
+				width: 1.25rem;
+				height: 1.25rem;
+			}
+
+			.topbar :global(.playground-save-icon > svg) {
+				display: block;
+				width: 100%;
+				height: 100%;
+			}
+
+			.topbar :global(.playground-save-icon-mark) {
+				position: absolute;
+				inset: 33% 13% 24%;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				overflow: hidden;
+			}
+
+			.topbar :global(.playground-save-icon-mark > svg) {
+				width: 0.625rem;
+				height: 0.625rem;
+			}
+
+			.topbar :global(.playground-save-icon[data-state="saved"] .playground-save-icon-mark) {
+				color: var(--playground-save-success);
+			}
+
+			@media (prefers-reduced-motion: no-preference) {
+				.topbar :global(.playground-save-arrow) {
+					animation: playground-save-upload 950ms ease-in-out infinite;
+				}
+			}
+
+			@keyframes playground-save-upload {
+				from {
+					opacity: 0;
+					transform: translateY(0.25rem);
+				}
+
+				25%, 75% {
+					opacity: 1;
+				}
+
+				to {
+					opacity: 0;
+					transform: translateY(-0.25rem);
+				}
 			}
 
 			.topbar :global(.playground-save-button:disabled),
@@ -624,6 +673,7 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				margin: 0;
 			}
 
+			.topbar :global(.playground-save-status-announcement),
 			.playground :global(.playground-document-loading-status) {
 				position: absolute;
 				width: 1px;

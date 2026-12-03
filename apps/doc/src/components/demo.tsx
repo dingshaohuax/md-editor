@@ -2,7 +2,7 @@ import Editor, { getEditorScrollTarget, scrollToAnchor, type EditorOutlineItem, 
 import { isAxiosError } from 'axios'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
 import { createPortal } from 'react-dom'
-import { LuChevronDown, LuCloud, LuCloudOff, LuCodeXml, LuEye, LuMenu, LuMoon, LuPencil, LuSave, LuSun } from 'react-icons/lu'
+import { LuArrowUp, LuCheck, LuChevronDown, LuCloud, LuCloudOff, LuCodeXml, LuEye, LuMenu, LuMoon, LuPencil, LuSave, LuSun } from 'react-icons/lu'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
 import {
@@ -618,8 +618,8 @@ export default function Demo() {
   const creatingChild = childInsertion !== null && childInsertion.state !== 'failed'
   const childStatus = creatingChild ? '正在插入…' : childInsertion?.state === 'failed' ? childInsertion.message : ''
   const toolbarFeedback = childStatus || operationStatus
-  const saveLabel = editable && !toolbarFeedback ? getSaveLabel(saveStatus) : ''
-  const toolbarStatus = toolbarFeedback || saveLabel
+  const toolbarSaveStatus = editable && !toolbarFeedback ? saveStatus : undefined
+  const toolbarStatus = toolbarFeedback || getSaveLabel(toolbarSaveStatus)
 
   return (
     <>
@@ -793,9 +793,24 @@ export default function Demo() {
       {toolbarTarget && createPortal(
         <div className="playground-toolbar-controls">
           {(editable || toolbarFeedback) && (
-            <span className="playground-save-status" role="status" title={saveLabel && saveStatus?.state === 'error' ? saveStatus.message : toolbarStatus || undefined}>
-              {toolbarStatus && <span className="playground-save-status-text">{toolbarStatus}</span>}
-              {saveLabel && (saveStatus?.state === 'error' ? <LuCloudOff aria-hidden="true" /> : <LuCloud aria-hidden="true" />)}
+            <span className="playground-save-status" role="status" title={toolbarSaveStatus?.state === 'error' ? toolbarSaveStatus.message : toolbarStatus || undefined}>
+              {toolbarStatus && (
+                <span className={toolbarFeedback || toolbarSaveStatus?.state === 'error' ? 'playground-save-status-text' : 'playground-save-status-announcement'}>
+                  {toolbarStatus}
+                </span>
+              )}
+              {toolbarSaveStatus && (
+                <span className="playground-save-icon" data-state={toolbarSaveStatus.state} aria-hidden="true">
+                  {toolbarSaveStatus.state === 'error' ? <LuCloudOff /> : <LuCloud />}
+                  {(toolbarSaveStatus.state === 'saving' || toolbarSaveStatus.state === 'saved') && (
+                    <span className="playground-save-icon-mark">
+                      {toolbarSaveStatus.state === 'saving'
+                        ? <LuArrowUp className="playground-save-arrow" strokeWidth={4.25} />
+                        : <LuCheck strokeWidth={4.25} />}
+                    </span>
+                  )}
+                </span>
+              )}
             </span>
           )}
           {editable && (
