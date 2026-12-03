@@ -10,8 +10,7 @@ const documentsProxy = { target: 'http://127.0.0.1:8787', changeOrigin: true };
 
 // https://astro.build/config
 export default defineConfig({
-	site: process.env.PAGES_ORIGIN || undefined,
-	base: process.env.PAGES_BASE_PATH || '/',
+	site: 'https://editor.dingshaohua.com',
 	vite: {
 		server: {
 			proxy: {

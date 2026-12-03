@@ -5,17 +5,17 @@ description: 把文档部署到 GitHub Pages，把组件包发布到 npm。
 
 ## GitHub Pages 发站点
 
-仓库 **Settings → Pages → Source** 选择 **GitHub Actions**。推送 `main` 后，`deploy-pages.yml` 先构建组件库，再部署 `apps/doc/dist/`。站点域名和路径前缀由 Pages 配置传给 Astro。[GitHub Pages 设置](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site#publishing-with-a-custom-github-actions-workflow)
+在仓库 **Settings → Pages** 中将 **Source** 设为 **GitHub Actions**，将 **Custom domain** 设为 `editor.dingshaohua.com`。推送 `main` 后，`deploy-pages.yml` 先构建组件库，再将 `apps/doc/dist/` 部署到域名根路径。Astro 的 `site` 用于生成站点的规范 URL 和 sitemap。[GitHub Pages 自定义域名](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site#configuring-a-subdomain)
 
-本地模拟项目子路径，把 `/md-editor` 换成你的仓库路径。
+在仓库根目录构建并启动本地预览。
 
 ```bash
 pnpm build
-PAGES_BASE_PATH=/md-editor pnpm -F doc build
-PAGES_BASE_PATH=/md-editor pnpm -F doc preview
+pnpm -F doc build
+pnpm -F doc preview
 ```
 
-打开带前缀的首页，点一下文档和在线演示。
+打开终端显示的本地地址，访问首页 `/` 和在线演示 `/playground/`。如需在预览中加载演示文档，构建时设置 [`PUBLIC_DOCUMENTS_API_ORIGIN`](../../backend/worker/) 指向 Worker。
 
 ## npm 发组件包
 

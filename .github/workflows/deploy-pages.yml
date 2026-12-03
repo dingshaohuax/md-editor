@@ -29,21 +29,19 @@ jobs:
         uses: pnpm/action-setup@v6
       - name: 读取 GitHub Pages 配置
         uses: actions/configure-pages@v6
-        id: pages
       - name: 安装工作区依赖
         run: pnpm install --frozen-lockfile
       - name: 构建组件库、文档和演示
         env:
-          PAGES_ORIGIN: ${{ steps.pages.outputs.origin }}
-          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
           PUBLIC_DOCUMENTS_API_ORIGIN: https://md-editor.dingshaohua.workers.dev
         run: |
           pnpm build
           pnpm -F doc build
-      - name: 检查文档和演示入口
+      - name: 检查站点入口和资源路径
         run: |
           test -f apps/doc/dist/index.html
           test -f apps/doc/dist/playground/index.html
+          grep -Fq 'href="/_astro/' apps/doc/dist/index.html
       - name: 上传站点产物
         uses: actions/upload-pages-artifact@v5
         with:

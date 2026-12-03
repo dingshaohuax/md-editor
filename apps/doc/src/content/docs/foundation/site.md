@@ -24,4 +24,4 @@ import Demo from "../components/demo";
 <Demo client:load />
 ```
 
-正文链接用相对路径，Astro 页面用 `import.meta.env.BASE_URL` 拼站内链接。这样部署到 Pages 子路径时也能打开。
+正文链接用相对路径，Astro 页面用 `import.meta.env.BASE_URL` 拼站内链接。本地预览和 Pages 都从根路径提供文档和演示。

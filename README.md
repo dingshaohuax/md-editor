@@ -2,7 +2,7 @@
 
 React 组件库模板，包含组件构建、文档、在线演示和发布配置。
 
-具体请看[文档手册](https://dingshaohuax.github.io/md-editor/)。
+具体请看[文档手册](https://editor.dingshaohua.com/)。
 
 ## 本地开发
 
