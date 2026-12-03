@@ -42,6 +42,56 @@
   background-color: var(--vizel-background-secondary);
 }
 
+.md-editor-content .vizel-diagram:not(.vizel-diagram-editing) {
+  padding-block-start: 2rem;
+}
+
+.md-editor-content .md-editor-diagram-toolbar {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-end: 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--vizel-foreground-secondary);
+}
+
+.md-editor-content .vizel-diagram-editing .md-editor-diagram-toolbar {
+  display: none;
+}
+
+.md-editor-content .md-editor-diagram-toolbar .vizel-diagram-type {
+  position: static;
+}
+
+.md-editor-content .md-editor-diagram-edit {
+  display: none;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--vizel-border);
+  border-radius: var(--vizel-radius-sm);
+  background: var(--vizel-background);
+  color: var(--vizel-foreground-secondary);
+  font: inherit;
+  font-size: var(--vizel-font-size-xs);
+  cursor: pointer;
+}
+
+.md-editor-content[contenteditable='true'] .vizel-diagram:not(.vizel-diagram-editing) .md-editor-diagram-edit {
+  display: inline-block;
+}
+
+.md-editor-content[contenteditable='true'] .vizel-diagram-type {
+  display: none;
+}
+
+.md-editor-content[contenteditable='false'] .vizel-diagram {
+  cursor: default;
+}
+
+.md-editor-content .vizel-diagram-textarea {
+  box-sizing: border-box;
+}
+
 .md-editor-content .md-editor-callout {
   --md-editor-callout-accent: light-dark(#0969da, #79b8ff);
   margin-block: 1rem;

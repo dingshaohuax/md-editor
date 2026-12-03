@@ -2,8 +2,9 @@ import { Combobox } from '@base-ui/react/combobox'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import { ReactRenderer } from '@tiptap/react'
 import { common, createLowlight } from 'lowlight'
-import { useContext, useEffect, useState } from 'react'
-import { LuCheck, LuChevronDown, LuCircleAlert, LuCopy } from 'react-icons/lu'
+import { useContext } from 'react'
+import { LuCheck, LuChevronDown } from 'react-icons/lu'
+import CodeCopyButton from './code-copy-button'
 import { EditorControlsContext } from './editor-controls'
 
 const lowlight = createLowlight(common)
@@ -95,40 +96,10 @@ function CodeLanguagePicker({ language, onLanguageChange }: LanguagePickerProps)
 type CodeBlockToolbarProps = LanguagePickerProps & { readCode: () => string }
 
 function CodeBlockToolbar({ readCode, ...languagePickerProps }: CodeBlockToolbarProps) {
-    const [feedback, setFeedback] = useState<'copied' | 'error' | null>(null)
-
-    useEffect(() => {
-        if (!feedback) return
-        const timeout = window.setTimeout(() => setFeedback(null), 2000)
-        return () => window.clearTimeout(timeout)
-    }, [feedback])
-
-    async function copyCode() {
-        try {
-            await navigator.clipboard.writeText(readCode())
-            setFeedback('copied')
-        } catch {
-            setFeedback('error')
-        }
-    }
-
-    const message = feedback === 'copied' ? '已复制' : feedback === 'error' ? '复制失败' : ''
-    const Icon = feedback === 'copied' ? LuCheck : feedback === 'error' ? LuCircleAlert : LuCopy
-
     return (
         <>
             <CodeLanguagePicker {...languagePickerProps} />
-            <button
-                type="button"
-                className="md-editor-code-copy"
-                aria-label="复制代码"
-                title={message || '复制代码'}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={copyCode}
-            >
-                <Icon aria-hidden="true" />
-            </button>
-            <span className="md-editor-code-copy-feedback" role="status">{message}</span>
+            <CodeCopyButton readCode={readCode} />
         </>
     )
 }

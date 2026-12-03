@@ -12,6 +12,7 @@ import BlockMenu, { createBlockMenuDragHandle } from './block-menu'
 import BubbleMenu from "./bubble-menu"
 import EditableCallout from './editable-callout'
 import MarkdownCodeBlock from './code-block'
+import EditableDiagram from './editable-diagram'
 import { EditorControlsContext } from './editor-controls'
 import { resolveEditorScrollTarget, type EditorScrollMode } from '../scroll-target'
 
@@ -153,7 +154,7 @@ function Editor({
     }
 
     const editor = useEditor({
-        extensions: [StarterKit.configure({ paragraph: false, codeBlock: false }), MarkdownParagraph, MarkdownCodeBlock, MarkdownImage, EditableCallout, ...markdownTables, EditorMarkdown, dragHandle, tableOfContents],
+        extensions: [StarterKit.configure({ paragraph: false, codeBlock: false }), MarkdownParagraph, MarkdownCodeBlock, EditableDiagram, MarkdownImage, EditableCallout, ...markdownTables, EditorMarkdown, dragHandle, tableOfContents],
         content: initialMarkdown,
         contentType: 'markdown',
         editable,

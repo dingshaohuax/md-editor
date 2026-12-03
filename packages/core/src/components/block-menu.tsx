@@ -18,6 +18,7 @@ import {
 } from '@vizel/core'
 import { VizelIcon, type VizelIconProps } from '@vizel/react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactElement } from 'react'
+import { defaultDiagramCode } from './diagram'
 
 interface Props {
     editor: Editor
@@ -218,7 +219,7 @@ export default function BlockMenu({ editor, onInsertImage }: Props): ReactElemen
         setSubmenu(next)
     }
 
-    function insertBlock(content: JSONContent, cursorOffset: number) {
+    function insertBlock(content: JSONContent, cursorOffset?: number) {
         closeMenu()
         if (!editor.isEditable || editor.state.doc.nodeAt(pos) !== node) return
 
@@ -227,12 +228,11 @@ export default function BlockMenu({ editor, onInsertImage }: Props): ReactElemen
         const replaceEmptyParagraph = block.depth === 0 && node.type.name === 'paragraph' && node.childCount === 0
         const from = replaceEmptyParagraph ? pos : end
 
-        editor.chain()
+        const chain = editor.chain()
             .focus()
             .insertContentAt({ from, to: end }, content, { updateSelection: false })
-            .setTextSelection(from + cursorOffset)
-            .scrollIntoView()
-            .run()
+        const selection = cursorOffset === undefined ? chain.setNodeSelection(from) : chain.setTextSelection(from + cursorOffset)
+        selection.scrollIntoView().run()
     }
 
     function insertTable() {
@@ -378,6 +378,10 @@ export default function BlockMenu({ editor, onInsertImage }: Props): ReactElemen
                     {submenu === 'insert' ? (
                         <>
                             <MenuItem icon="codeBlock" label="代码块" onClick={() => insertBlock({ type: 'codeBlock' }, 1)} />
+                            <MenuItem icon="mermaid" label="流程图" onClick={() => insertBlock({
+                                type: 'diagram',
+                                attrs: { type: 'mermaid', code: defaultDiagramCode },
+                            })} />
                             <MenuItem icon="callout" label="提示块" onClick={() => insertBlock({
                                 type: 'callout',
                                 attrs: { kind: 'tip', syntax: 'github' },
