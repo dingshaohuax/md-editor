@@ -676,10 +676,9 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 			}
 
 			.playground :global(.playground-outline-progress) {
+				flex: none;
 				width: 14px;
 				height: 14px;
-				border-radius: 50%;
-				mask-image: radial-gradient(circle, transparent 5px, #000 5px);
 			}
 
 			.playground :global(.playground-outline-list) {
@@ -821,8 +820,7 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 					outline-offset: 2px;
 				}
 
-				.playground :global(.playground-mobile-nav-button svg),
-				.playground :global(.playground-mobile-nav-button .playground-outline-progress) {
+				.playground :global(.playground-mobile-nav-button svg) {
 					flex: none;
 				}
 

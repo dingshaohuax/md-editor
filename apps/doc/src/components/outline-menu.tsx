@@ -63,11 +63,30 @@ export function OutlineProgress({ scrollTarget }: { scrollTarget: HTMLElement | 
   }, [scrollTarget])
 
   return (
-    <span
+    <svg
       className="playground-outline-progress"
-      style={{ backgroundImage: `conic-gradient(var(--playground-progress) ${progress}%, var(--playground-divider) 0)` }}
+      viewBox="0 0 14 14"
+      fill="none"
+      strokeWidth="2"
       aria-hidden="true"
-    />
+      focusable="false"
+    >
+      {progress < 100 && (
+        <circle cx="7" cy="7" r="6" stroke="var(--playground-divider)" />
+      )}
+      {progress > 0 && (
+        <circle
+          cx="7"
+          cy="7"
+          r="6"
+          stroke="var(--playground-progress)"
+          strokeLinecap="round"
+          pathLength="100"
+          strokeDasharray={progress < 100 ? `${progress} 100` : undefined}
+          transform="rotate(-90 7 7)"
+        />
+      )}
+    </svg>
   )
 }
 
