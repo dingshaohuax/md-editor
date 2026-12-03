@@ -5,6 +5,8 @@ export type DocumentInput = {
   sort_order?: number
 }
 
+export type DocumentPlacement = 'before' | 'after' | 'inside'
+
 type DocumentSummary = {
   id: number
   parent_id: number | null
@@ -24,16 +26,24 @@ type UpdateCheck = {
   parent_exists: number
 }
 
+type PositionCheck = {
+  document_exists: number
+  target_exists: number
+  cycle: number
+}
+
 const documentsTable = 'md_editor_documents'
 const summaryColumns = 'id, parent_id, title, slug, sort_order, created_at, updated_at'
 const documentColumns = `${summaryColumns}, content`
 
+const listDocumentsQuery = `
+  SELECT ${summaryColumns}
+  FROM ${documentsTable}
+  ORDER BY parent_id, sort_order, id
+`
+
 export async function listDocuments(db: D1Database) {
-  const { results } = await db.prepare(`
-    SELECT ${summaryColumns}
-    FROM ${documentsTable}
-    ORDER BY parent_id, sort_order, id
-  `).all<DocumentSummary>()
+  const { results } = await db.prepare(listDocumentsQuery).all<DocumentSummary>()
   return results
 }
 
@@ -124,6 +134,82 @@ export async function updateDocumentSlug(
   const [updated, checked] = await db.batch([update, check]) as [D1Result<Document>, D1Result<{ id: number }>]
 
   return updated.results[0] ?? (checked.results.length ? 'slug-taken' : 'not-found')
+}
+
+export async function moveDocument(
+  db: D1Database,
+  id: number,
+  targetId: number,
+  placement: DocumentPlacement,
+): Promise<DocumentSummary[] | 'not-found' | 'target-not-found' | 'cycle'> {
+  const targetAncestors = `
+    ancestors(id, parent_id) AS (
+      SELECT id, parent_id FROM ${documentsTable} WHERE id = ?2
+      UNION
+      SELECT document.id, document.parent_id
+      FROM ${documentsTable} AS document
+      JOIN ancestors ON document.id = ancestors.parent_id
+    )
+  `
+  const check = db.prepare(`
+    WITH RECURSIVE ${targetAncestors}
+    SELECT EXISTS (SELECT 1 FROM ${documentsTable} WHERE id = ?1) AS document_exists,
+           EXISTS (SELECT 1 FROM ancestors) AS target_exists,
+           EXISTS (SELECT 1 FROM ancestors WHERE id = ?1) AS cycle
+  `).bind(id, targetId)
+
+  // Use the target's existing sort keys for a relative move and an append key for a child move.
+  // Compute both affected sibling lists from the same snapshot before updating any rows.
+  const move = db.prepare(`
+    WITH RECURSIVE ${targetAncestors},
+    destination AS (
+      SELECT source.parent_id AS old_parent_id,
+             CASE WHEN ?3 = 'inside' THEN target.id ELSE target.parent_id END AS new_parent_id,
+             target.sort_order AS target_order
+      FROM ${documentsTable} AS source
+      JOIN ${documentsTable} AS target ON target.id = ?2
+      WHERE source.id = ?1 AND NOT EXISTS (SELECT 1 FROM ancestors WHERE id = ?1)
+    ),
+    sort_keys AS (
+      SELECT document.id, document.parent_id, document.sort_order,
+             CASE WHEN document.id = ?1 THEN destination.new_parent_id ELSE document.parent_id END AS next_parent_id,
+             CASE WHEN document.id = ?1 AND ?3 = 'inside' THEN 1 ELSE 0 END AS append_key,
+             CASE WHEN document.id = ?1 AND ?3 <> 'inside' THEN destination.target_order ELSE document.sort_order END AS order_key,
+             CASE WHEN document.id = ?1 AND ?3 <> 'inside' THEN ?2 ELSE document.id END AS id_key,
+             CASE WHEN document.id = ?1 THEN CASE ?3 WHEN 'before' THEN -1 WHEN 'after' THEN 1 ELSE 0 END ELSE 0 END AS relative_key
+      FROM destination
+      JOIN ${documentsTable} AS document
+        ON document.parent_id IS destination.old_parent_id OR document.parent_id IS destination.new_parent_id
+    ),
+    positions AS MATERIALIZED (
+      SELECT id, parent_id, next_parent_id,
+             ROW_NUMBER() OVER (PARTITION BY parent_id ORDER BY sort_order, id) - 1 AS old_rank,
+             ROW_NUMBER() OVER (PARTITION BY next_parent_id ORDER BY append_key, order_key, id_key, relative_key) - 1 AS next_rank
+      FROM sort_keys
+    )
+    UPDATE ${documentsTable} AS document
+    SET parent_id = positions.next_parent_id,
+        sort_order = positions.next_rank,
+        updated_at = CURRENT_TIMESTAMP
+    FROM positions
+    WHERE document.id = positions.id
+      AND EXISTS (
+        SELECT 1 FROM positions
+        WHERE id = ?1 AND (parent_id IS NOT next_parent_id OR old_rank <> next_rank)
+      )
+      AND (document.parent_id IS NOT positions.next_parent_id OR document.sort_order <> positions.next_rank)
+  `).bind(id, targetId, placement)
+
+  const [checked, , listed] = await db.batch([check, move, db.prepare(listDocumentsQuery)]) as [
+    D1Result<PositionCheck>,
+    D1Result,
+    D1Result<DocumentSummary>,
+  ]
+  const { document_exists, target_exists, cycle } = checked.results[0]
+  if (!document_exists) return 'not-found'
+  if (!target_exists) return 'target-not-found'
+  if (cycle) return 'cycle'
+  return listed.results
 }
 
 export async function deleteDocument(

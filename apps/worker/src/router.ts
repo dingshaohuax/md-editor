@@ -5,6 +5,7 @@ import {
   createDocument,
   deleteDocument,
   listDocuments,
+  moveDocument,
   readDocument,
   updateDocument,
   updateDocumentSlug,
@@ -112,10 +113,12 @@ router.use('/', allowMethods(['GET', 'POST', 'OPTIONS']))
 router.use('/:id', readId, allowMethods(['GET', 'PATCH', 'DELETE', 'OPTIONS']))
 router.use('/:id/children', readId, allowMethods(['POST', 'OPTIONS']))
 router.use('/:id/slug', readId, allowMethods(['PATCH', 'OPTIONS']))
+router.use('/:id/position', readId, allowMethods(['PATCH', 'OPTIONS']))
 router.options('/', documentCors)
 router.options('/:id', documentCors)
 router.options('/:id/children', documentCors)
 router.options('/:id/slug', documentCors)
+router.options('/:id/position', documentCors)
 
 router.get('/', async (c) => {
   return c.json({ documents: await listDocuments(c.env.DB) })
@@ -185,6 +188,27 @@ router.patch('/:id/slug', requirePlaygroundOrWriteToken, async (c) => {
   if (document === 'not-found') return c.json({ error: 'Document not found' }, 404)
   if (document === 'slug-taken') return c.json({ error: 'Document slug already in use' }, 409)
   return c.json({ document })
+})
+
+router.patch('/:id/position', requirePlaygroundOrWriteToken, async (c) => {
+  const body = await c.req.json<unknown>().catch(() => null)
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 2) {
+    return c.json({ error: 'Expected an object containing target_id and placement' }, 400)
+  }
+
+  const { target_id, placement } = body as Record<string, unknown>
+  if (!isInteger(target_id) || target_id < 1) {
+    return c.json({ error: 'target_id must be a positive integer' }, 400)
+  }
+  if (placement !== 'before' && placement !== 'after' && placement !== 'inside') {
+    return c.json({ error: 'placement must be before, after, or inside' }, 400)
+  }
+
+  const documents = await moveDocument(c.env.DB, c.var.documentId, target_id, placement)
+  if (documents === 'not-found') return c.json({ error: 'Document not found' }, 404)
+  if (documents === 'target-not-found') return c.json({ error: 'Target document not found' }, 404)
+  if (documents === 'cycle') return c.json({ error: 'Moving the document would create a cycle' }, 409)
+  return c.json({ documents })
 })
 
 router.delete('/:id', requirePlaygroundOrWriteToken, async (c) => {

@@ -1,7 +1,9 @@
-import { useId } from 'react'
+import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
+import { DragDropProvider, DragOverlay, useDraggable, useDroppable, type DragEndEvent, type DragMoveEvent } from '@dnd-kit/react'
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { LuEllipsisVertical, LuFilePlus, LuLink2, LuTrash2 } from 'react-icons/lu'
 import Skeleton from 'react-loading-skeleton'
-import type { PlaygroundDocumentNode } from '../api'
+import type { DocumentPlacement, PlaygroundDocumentNode } from '../api'
 
 interface DocumentSidebarProps {
   id: string
@@ -10,85 +12,135 @@ interface DocumentSidebarProps {
   selectedId: number | null
   editable: boolean
   creatingChild: boolean
+  moveDisabled: boolean
   onSelect: (id: number) => void
+  onMoveDocument: (id: number, targetId: number, placement: DocumentPlacement) => void
   onInsertChild: (parentId: number) => void
   onRequestDelete: (node: PlaygroundDocumentNode) => void
   onRequestSlugChange: (node: PlaygroundDocumentNode) => void
 }
 
-type DocumentBranchProps = Omit<DocumentSidebarProps, 'id' | 'nodes' | 'loading'> & {
+type Point = { x: number; y: number }
+type DropTarget = { targetId: number; placement: DocumentPlacement }
+
+const sensors = [PointerSensor.configure({
+  activationConstraints: (event) => event.pointerType === 'touch'
+    ? [new PointerActivationConstraints.Delay({ value: 180, tolerance: 8 })]
+    : [new PointerActivationConstraints.Distance({ value: 5 })],
+})]
+
+type DocumentBranchProps = Omit<DocumentSidebarProps, 'id' | 'nodes' | 'loading' | 'onMoveDocument'> & {
   node: PlaygroundDocumentNode
+  ancestors: readonly number[]
+  dropTarget: DropTarget | null
+  onMoveKey: (event: KeyboardEvent<HTMLButtonElement>, id: number) => void
 }
 
-function DocumentBranch({ node, ...navigation }: DocumentBranchProps) {
-  const { selectedId, editable, creatingChild, onSelect, onInsertChild, onRequestDelete, onRequestSlugChange } = navigation
+function getDropTarget({ source, target }: DragMoveEvent['operation'], point: Point): DropTarget | null {
+  const row = target?.element
+  const entry = row?.firstElementChild
+  if (!source || typeof target?.id !== 'number' || !row || !entry || !target.accepts(source)) return null
+
+  // The library may report a shape collision after the pointer has left the row.
+  if (!row.contains(row.ownerDocument.elementFromPoint(point.x, point.y))) return null
+  const { top, bottom, height } = entry.getBoundingClientRect()
+  const edge = Math.min(10, height / 3)
+  const placement = point.y - top < edge ? 'before' : bottom - point.y < edge ? 'after' : 'inside'
+  return { targetId: target.id, placement }
+}
+
+function DocumentBranch({ node, ancestors, ...navigation }: DocumentBranchProps) {
+  const { selectedId, editable, creatingChild, moveDisabled, dropTarget, onMoveKey,
+    onSelect, onInsertChild, onRequestDelete, onRequestSlugChange } = navigation
   const actionsId = useId()
   const hasChildren = node.children.length > 0
+  const disabled = !editable || moveDisabled
+  const { ref: entryRef, handleRef, isDragSource } = useDraggable({ id: node.id, data: { title: node.title }, disabled })
+  const { ref: rowRef } = useDroppable({
+    id: node.id,
+    disabled,
+    accept: (source) => typeof source.id === 'number' && source.id !== node.id && !ancestors.includes(source.id),
+  })
+  const placement = dropTarget?.targetId === node.id ? dropTarget.placement : undefined
   return (
-    <li>
-      <div className="playground-sidebar-row" data-editable={editable || undefined}>
-        <button
-          type="button"
-          className={hasChildren ? 'playground-sidebar-link playground-sidebar-group' : 'playground-sidebar-link'}
-          aria-current={node.id === selectedId ? 'page' : undefined}
-          onClick={() => onSelect(node.id)}
-        >
-          {node.title}
-        </button>
-        {editable && (
-          <>
-            <button
-              type="button"
-              className="playground-sidebar-actions-trigger"
-              aria-label={`${node.title}的操作`}
-              popoverTarget={actionsId}
-            >
-              <LuEllipsisVertical size={16} aria-hidden="true" />
-            </button>
-            <div id={actionsId} className="playground-sidebar-actions-popover" popover="auto">
+    <li className="playground-sidebar-branch" data-nested-drop-after={hasChildren && placement === 'after' || undefined}>
+      <div
+        ref={rowRef}
+        className="playground-sidebar-row"
+        data-document-id={node.id}
+        data-dragging={isDragSource || undefined}
+        data-drop-placement={placement}
+      >
+        <div ref={entryRef} className="playground-sidebar-entry" data-editable={editable || undefined}>
+          <button
+            ref={handleRef}
+            type="button"
+            className={hasChildren ? 'playground-sidebar-link playground-sidebar-group' : 'playground-sidebar-link'}
+            aria-current={node.id === selectedId ? 'page' : undefined}
+            aria-description={disabled ? undefined : '方向键上下排序、左右调整层级'}
+            aria-keyshortcuts={disabled ? undefined : 'ArrowUp ArrowDown ArrowLeft ArrowRight'}
+            data-draggable={!disabled || undefined}
+            title={disabled ? undefined : '拖动排序，放到文档中间可设为子文档'}
+            onKeyDown={disabled ? undefined : (event) => onMoveKey(event, node.id)}
+            onClick={() => onSelect(node.id)}
+          >
+            {node.title}
+          </button>
+          {editable && (
+            <>
               <button
                 type="button"
-                className="playground-sidebar-action"
-                disabled={creatingChild}
-                onClick={(event) => {
-                  event.currentTarget.parentElement?.hidePopover()
-                  onInsertChild(node.id)
-                }}
+                className="playground-sidebar-actions-trigger"
+                aria-label={`${node.title}的操作`}
+                popoverTarget={actionsId}
               >
-                <LuFilePlus size={15} aria-hidden="true" />
-                插入子文档
+                <LuEllipsisVertical size={16} aria-hidden="true" />
               </button>
-              <button
-                type="button"
-                className="playground-sidebar-action playground-sidebar-action-danger"
-                disabled={creatingChild}
-                onClick={(event) => {
-                  event.currentTarget.parentElement?.hidePopover()
-                  onRequestDelete(node)
-                }}
-              >
-                <LuTrash2 size={15} aria-hidden="true" />
-                删除文档
-              </button>
-              <button
-                type="button"
-                className="playground-sidebar-action"
-                onClick={(event) => {
-                  event.currentTarget.parentElement?.hidePopover()
-                  onRequestSlugChange(node)
-                }}
-              >
-                <LuLink2 size={15} aria-hidden="true" />
-                自定义 Slug
-              </button>
-            </div>
-          </>
-        )}
+              <div id={actionsId} className="playground-sidebar-actions-popover" popover="auto">
+                <button
+                  type="button"
+                  className="playground-sidebar-action"
+                  disabled={creatingChild}
+                  onClick={(event) => {
+                    event.currentTarget.parentElement?.hidePopover()
+                    onInsertChild(node.id)
+                  }}
+                >
+                  <LuFilePlus size={15} aria-hidden="true" />
+                  插入子文档
+                </button>
+                <button
+                  type="button"
+                  className="playground-sidebar-action playground-sidebar-action-danger"
+                  disabled={creatingChild}
+                  onClick={(event) => {
+                    event.currentTarget.parentElement?.hidePopover()
+                    onRequestDelete(node)
+                  }}
+                >
+                  <LuTrash2 size={15} aria-hidden="true" />
+                  删除文档
+                </button>
+                <button
+                  type="button"
+                  className="playground-sidebar-action"
+                  onClick={(event) => {
+                    event.currentTarget.parentElement?.hidePopover()
+                    onRequestSlugChange(node)
+                  }}
+                >
+                  <LuLink2 size={15} aria-hidden="true" />
+                  自定义 Slug
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       </div>
       {hasChildren && (
         <ul className="playground-sidebar-list playground-sidebar-children">
           {node.children.map((child) => (
-            <DocumentBranch key={child.id} node={child} {...navigation} />
+            <DocumentBranch key={child.id} node={child} ancestors={[...ancestors, node.id]} {...navigation} />
           ))}
         </ul>
       )}
@@ -96,27 +148,105 @@ function DocumentBranch({ node, ...navigation }: DocumentBranchProps) {
   )
 }
 
-export default function DocumentSidebar({ id, nodes, loading, ...navigation }: DocumentSidebarProps) {
+export default function DocumentSidebar({ id, nodes, loading, onMoveDocument, ...navigation }: DocumentSidebarProps) {
+  const sidebarRef = useRef<HTMLElement>(null)
+  const dragging = useRef(false)
+  const keyboardFocus = useRef<{ id: number; button: HTMLButtonElement } | null>(null)
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
+  const canMove = navigation.editable && !navigation.moveDisabled
+
+  useLayoutEffect(() => {
+    const focus = keyboardFocus.current
+    if (!canMove || !focus || document.activeElement === focus.button) return
+    keyboardFocus.current = null
+    if (focus.button.isConnected || document.activeElement !== document.body) return
+
+    const button = sidebarRef.current?.querySelector<HTMLButtonElement>(`[data-document-id="${focus.id}"] .playground-sidebar-link`)
+    if (button) {
+      button.focus({ preventScroll: true })
+      keyboardFocus.current = { id: focus.id, button }
+    }
+  }, [canMove, nodes])
+
+  function previewDrop(operation: DragMoveEvent['operation'], point = operation.position.current) {
+    const target = getDropTarget(operation, point)
+    setDropTarget((current) => current?.targetId === target?.targetId && current?.placement === target?.placement ? current : target)
+  }
+
+  function endDrag({ canceled, nativeEvent, operation }: DragEndEvent) {
+    dragging.current = false
+    setDropTarget(null)
+    if (canceled || !canMove || typeof operation.source?.id !== 'number') return
+
+    const point = nativeEvent instanceof MouseEvent
+      ? { x: nativeEvent.clientX, y: nativeEvent.clientY }
+      : operation.position.current
+    const target = getDropTarget(operation, point)
+    if (target) onMoveDocument(operation.source.id, target.targetId, target.placement)
+  }
+
+  function moveWithKey(event: KeyboardEvent<HTMLButtonElement>, documentId: number) {
+    if (!canMove || dragging.current || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const branch = event.currentTarget.closest('li')
+    let target: Element | null | undefined
+    let placement: DocumentPlacement
+    switch (event.key) {
+      case 'ArrowUp':
+        target = branch?.previousElementSibling
+        placement = 'before'
+        break
+      case 'ArrowDown':
+        target = branch?.nextElementSibling
+        placement = 'after'
+        break
+      case 'ArrowRight':
+        target = branch?.previousElementSibling
+        placement = 'inside'
+        break
+      case 'ArrowLeft':
+        target = branch?.parentElement?.closest('li')
+        placement = 'after'
+        break
+      default: return
+    }
+    event.preventDefault()
+    const targetId = target?.querySelector<HTMLElement>(':scope > [data-document-id]')?.dataset.documentId
+    if (!targetId) return
+    keyboardFocus.current = { id: documentId, button: event.currentTarget }
+    onMoveDocument(documentId, Number(targetId), placement)
+  }
+
   return (
-    <nav id={id} className="playground-sidebar" aria-label="文档目录" aria-busy={loading || undefined}>
-      <div className="playground-sidebar-content">
-        {loading ? (
-          <div className="playground-navigation-skeleton" aria-hidden="true">
-            <p><Skeleton width="68%" /></p>
-            <p style={{ paddingInlineStart: '0.75rem' }}><Skeleton width="49%" /></p>
-            <p style={{ paddingInlineStart: '0.75rem' }}><Skeleton width="57%" /></p>
-            <p><Skeleton width="61%" /></p>
-          </div>
-        ) : nodes && nodes.length > 0 ? (
-          <ul className="playground-sidebar-list">
-            {nodes.map((node) => (
-              <DocumentBranch key={node.id} node={node} {...navigation} />
-            ))}
-          </ul>
-        ) : nodes && (
-          <p className="playground-sidebar-empty">暂无可打开的文档。</p>
-        )}
-      </div>
-    </nav>
+    <DragDropProvider
+      sensors={sensors}
+      onDragStart={() => { dragging.current = true }}
+      onDragMove={({ operation, to }) => previewDrop(operation, to)}
+      onDragOver={({ operation }) => previewDrop(operation)}
+      onDragEnd={endDrag}
+    >
+      <nav ref={sidebarRef} id={id} className="playground-sidebar" aria-label="文档目录" aria-busy={loading || undefined}>
+        <div className="playground-sidebar-content">
+          {loading ? (
+            <div className="playground-navigation-skeleton" aria-hidden="true">
+              <p><Skeleton width="68%" /></p>
+              <p style={{ paddingInlineStart: '0.75rem' }}><Skeleton width="49%" /></p>
+              <p style={{ paddingInlineStart: '0.75rem' }}><Skeleton width="57%" /></p>
+              <p><Skeleton width="61%" /></p>
+            </div>
+          ) : nodes && nodes.length > 0 ? (
+            <ul className="playground-sidebar-list">
+              {nodes.map((node) => (
+                <DocumentBranch key={node.id} node={node} ancestors={[]} {...navigation} dropTarget={dropTarget} onMoveKey={moveWithKey} />
+              ))}
+            </ul>
+          ) : nodes && (
+            <p className="playground-sidebar-empty">暂无可打开的文档。</p>
+          )}
+        </div>
+      </nav>
+      <DragOverlay className="playground-sidebar-drag-preview" dropAnimation={null}>
+        {(source) => <span aria-hidden="true">{String(source.data.title)}</span>}
+      </DragOverlay>
+    </DragDropProvider>
   )
 }

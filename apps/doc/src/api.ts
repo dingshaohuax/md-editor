@@ -15,6 +15,9 @@ export type PlaygroundDocumentNode = {
 }
 
 export type CreatedPlaygroundDocument = DocumentSummary & { content: string | null }
+export type DocumentPlacement = 'before' | 'after' | 'inside'
+
+type DocumentListResponse = { documents: DocumentSummary[] }
 
 const api = axios.create({ timeout: 10_000 })
 const writeHeaders = { Authorization: 'Bearer md-editor-playground-save' }
@@ -30,14 +33,13 @@ function collectionUrl(): string {
   return `${origin.replace(/\/+$/, '')}/api/documents`
 }
 
-export async function listPlaygroundDocuments(signal?: AbortSignal): Promise<PlaygroundDocumentNode[]> {
-  const { data } = await api.get<{ documents: DocumentSummary[] }>(collectionUrl(), { signal })
+function buildDocumentTree(documents: DocumentSummary[]): PlaygroundDocumentNode[] {
   const nodes = new Map<number, PlaygroundDocumentNode>(
-    data.documents.map(({ id, title, slug }) => [id, { id, title, slug: slug ?? null, children: [] }]),
+    documents.map(({ id, title, slug }) => [id, { id, title, slug: slug ?? null, children: [] }]),
   )
   const roots: PlaygroundDocumentNode[] = []
 
-  for (const { id, parent_id } of data.documents) {
+  for (const { id, parent_id } of documents) {
     const node = nodes.get(id)!
     const parent = parent_id === null ? undefined : nodes.get(parent_id)
     const siblings = parent?.children ?? roots
@@ -45,6 +47,11 @@ export async function listPlaygroundDocuments(signal?: AbortSignal): Promise<Pla
   }
 
   return roots
+}
+
+export async function listPlaygroundDocuments(signal?: AbortSignal): Promise<PlaygroundDocumentNode[]> {
+  const { data } = await api.get<DocumentListResponse>(collectionUrl(), { signal })
+  return buildDocumentTree(data.documents)
 }
 
 export async function readPlaygroundDocument(id: number, signal?: AbortSignal): Promise<string> {
@@ -66,6 +73,15 @@ export async function createPlaygroundChild(parentId: number): Promise<CreatedPl
 
 export async function savePlaygroundDocument(id: number, content: string): Promise<void> {
   await api.patch(`${collectionUrl()}/${id}`, { content }, { headers: writeHeaders })
+}
+
+export async function movePlaygroundDocument(id: number, targetId: number, placement: DocumentPlacement): Promise<PlaygroundDocumentNode[]> {
+  const { data } = await api.patch<DocumentListResponse>(
+    `${collectionUrl()}/${id}/position`,
+    { target_id: targetId, placement },
+    { headers: writeHeaders },
+  )
+  return buildDocumentTree(data.documents)
 }
 
 export async function setPlaygroundDocumentSlug(id: number, slug: string | null): Promise<string | null> {

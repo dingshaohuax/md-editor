@@ -13,6 +13,8 @@
     "@astrojs/react": "^7.1.9",
     "@astrojs/starlight": "^0.43.1",
     "@dingshaohuax/md-editor": "workspace:*",
+    "@dnd-kit/dom": "0.5.3",
+    "@dnd-kit/react": "0.5.3",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "astro": "^7.4.13",

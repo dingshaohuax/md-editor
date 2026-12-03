@@ -1,6 +1,6 @@
 import Editor, { getEditorScrollTarget, scrollToAnchor, type EditorOutlineItem, type EditorTheme } from '@dingshaohuax/md-editor'
 import { isAxiosError } from 'axios'
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { createPortal } from 'react-dom'
 import { LuArrowUp, LuCheck, LuChevronDown, LuCloud, LuCloudOff, LuCodeXml, LuEye, LuMenu, LuMoon, LuPencil, LuSave, LuSun } from 'react-icons/lu'
 import Skeleton from 'react-loading-skeleton'
@@ -9,11 +9,14 @@ import {
   createPlaygroundChild,
   deletePlaygroundDocument,
   listPlaygroundDocuments,
+  movePlaygroundDocument,
   readPlaygroundDocument,
   setPlaygroundDocumentSlug,
   type CreatedPlaygroundDocument,
+  type DocumentPlacement,
   type PlaygroundDocumentNode,
 } from '../api'
+import { moveDocumentBranch, type DocumentMove } from '../document-position'
 import { usePlaygroundAutosave, type PlaygroundSaveStatus } from '../hooks/use-playground-autosave'
 import { playgroundDocumentPath, readPlaygroundDocumentKey, restorePlaygroundPathFromFallback } from '../playground-path'
 import { uploadFile } from '../upload-file'
@@ -54,6 +57,12 @@ const deleteErrorMessages: Partial<Record<number, string>> = {
   403: '没有删除权限。',
   404: '文档已不存在，请刷新后重试。',
   503: '删除服务暂不可用。',
+}
+
+const moveErrorMessages: Partial<Record<number, string>> = {
+  401: '移动权限校验失败。',
+  404: '文档或目标位置已不存在，请刷新后重试。',
+  409: '不能将文档移动到自身或子文档下。',
 }
 
 const skeletonDelay = 180
@@ -183,12 +192,12 @@ export default function Demo() {
   const skeletonShownAt = useRef<number | null>(null)
   const [toolbarTarget, setToolbarTarget] = useState<HTMLElement | null>(null)
   const [operationStatus, setOperationStatus] = useState('')
+  const [pendingMoves, setPendingMoves] = useState<DocumentMove[]>([])
+  const moveQueue = useRef<DocumentMove[]>([])
+  const treeMutationInProgress = useRef<'move' | 'edit' | null>(null)
   const [childInsertion, setChildInsertion] = useState<ChildInsertion | null>(null)
-  const insertingChild = useRef(false)
   const [deletion, setDeletion] = useState<DocumentDeletion | null>(null)
-  const deletingDocument = useRef(false)
   const [slugChange, setSlugChange] = useState<SlugChange | null>(null)
-  const savingSlug = useRef(false)
   const [outline, setOutline] = useState<DocumentOutline | null>(null)
   const currentAnchor = useRef<string | null>(null)
   const [mobilePanel, setMobilePanel] = useState<MobilePanel | null>(null)
@@ -202,7 +211,12 @@ export default function Demo() {
   const currentMarkdownEdit = markdownEdit?.article === displayedArticle ? markdownEdit : null
   const currentMarkdown = currentMarkdownEdit?.text ?? displayedArticle?.markdown ?? ''
   const showSource = editable && sourceMode
-  const documents = documentList && 'nodes' in documentList ? documentList.nodes : null
+  const confirmedDocuments = documentList && 'nodes' in documentList ? documentList.nodes : null
+  // Replay pending moves over each confirmed tree so an earlier response cannot undo a later drag.
+  const documents = useMemo(() => confirmedDocuments && pendingMoves.reduce(
+    (nodes, move) => moveDocumentBranch(nodes, move) ?? nodes,
+    confirmedDocuments,
+  ), [confirmedDocuments, pendingMoves])
   const articleError = article?.markdown === null
   const editorLoading = documentList === null || (selection !== null && !articleError && editor === null)
   const showSkeleton = editorLoading && !displayedEditor
@@ -512,16 +526,50 @@ export default function Demo() {
     setAnchorRequest(null)
   }, [anchorRequest, editor, outline, selection, showSource])
 
-  async function handleInsertChild(parentId: number) {
-    if (!editable || insertingChild.current) return
+  async function handleMoveDocument(id: number, targetId: number, placement: DocumentPlacement) {
+    if (!editable || !documents || treeMutationInProgress.current === 'edit' || deletion || slugChange) return
+    const move = { id, targetId, placement }
+    if (!moveDocumentBranch(documents, move)) return
 
-    insertingChild.current = true
+    const queue = moveQueue.current
+    queue.push(move)
+    setPendingMoves(queue.slice())
+    if (treeMutationInProgress.current === 'move') return
+
+    treeMutationInProgress.current = 'move'
+    setOperationStatus('')
+    if (childInsertion?.state === 'failed') setChildInsertion(null)
+    let moveError = ''
+    try {
+      while (queue.length) {
+        const next = queue[0]
+        try {
+          const nodes = await movePlaygroundDocument(next.id, next.targetId, next.placement)
+          setDocumentList({ nodes })
+        } catch (error) {
+          const status = isAxiosError(error) ? error.response?.status : undefined
+          moveError = (status && moveErrorMessages[status]) || '移动文档失败，请重试。'
+          setOperationStatus(moveError)
+        }
+        queue.shift()
+        setPendingMoves(queue.slice())
+      }
+      setOperationStatus(moveError || '文档位置已更新')
+    } finally {
+      treeMutationInProgress.current = null
+    }
+  }
+
+  async function handleInsertChild(parentId: number) {
+    if (!editable || treeMutationInProgress.current || deletion || slugChange) return
+
+    treeMutationInProgress.current = 'edit'
     setChildInsertion({ state: 'pending' })
     try {
       const document = await createPlaygroundChild(parentId)
       setChildInsertion({ state: 'created', parentId, document })
     } catch (error) {
-      insertingChild.current = false
+      treeMutationInProgress.current = null
       const missingParent = isAxiosError(error) && error.response?.status === 404
       setChildInsertion({ state: 'failed', message: missingParent ? '上级文档不存在' : '插入子文档失败' })
     }
@@ -534,22 +582,22 @@ export default function Demo() {
     const child = { id, title, slug: slug ?? null, children: [] }
     setDocumentList((list) => list && 'nodes' in list ? { nodes: insertChild(list.nodes, parentId, child) } : list)
     handleDocumentSelect(id, { focus: editable, initialMarkdown: content ?? '' })
-    insertingChild.current = false
+    treeMutationInProgress.current = null
     setChildInsertion(null)
   }, [childInsertion, editable, handleDocumentSelect])
 
   function handleRequestDelete(node: PlaygroundDocumentNode) {
-    if (!editable || insertingChild.current || deletion || slugChange) return
+    if (!editable || treeMutationInProgress.current || deletion || slugChange) return
     setDeletion({ id: node.id, title: node.title, hasChildren: node.children.length > 0, pending: false, error: '' })
   }
 
   async function handleConfirmDelete() {
-    if (!deletion || !documents || deletingDocument.current) return
+    if (!deletion || !documents || treeMutationInProgress.current) return
 
     const removed = removeDocumentBranch(documents, deletion.id)
     if (!removed) return
 
-    deletingDocument.current = true
+    treeMutationInProgress.current = 'edit'
     setDeletion({ ...deletion, pending: true, error: '' })
     try {
       await deletePlaygroundDocument(deletion.id, deletion.hasChildren)
@@ -570,23 +618,23 @@ export default function Demo() {
         setDeletion({ ...deletion, pending: false, error: (status && deleteErrorMessages[status]) || '删除失败，请重试。' })
       }
     } finally {
-      deletingDocument.current = false
+      treeMutationInProgress.current = null
     }
   }
 
   function handleRequestSlugChange(node: PlaygroundDocumentNode) {
-    if (!editable || insertingChild.current || slugChange || deletion) return
+    if (!editable || treeMutationInProgress.current || slugChange || deletion) return
     setSlugChange({ id: node.id, title: node.title, slug: node.slug, saving: false, error: '' })
   }
 
   async function handleSaveSlug(value: string | null) {
-    if (!slugChange || savingSlug.current) return
+    if (!slugChange || treeMutationInProgress.current) return
     if (value === slugChange.slug) {
       setSlugChange(null)
       return
     }
 
-    savingSlug.current = true
+    treeMutationInProgress.current = 'edit'
     setSlugChange({ ...slugChange, saving: true, error: '' })
     try {
       const slug = await setPlaygroundDocumentSlug(slugChange.id, value)
@@ -603,7 +651,7 @@ export default function Demo() {
         : '更新链接失败，请重试。'
       setSlugChange({ ...slugChange, saving: false, error: message })
     } finally {
-      savingSlug.current = false
+      treeMutationInProgress.current = null
     }
   }
 
@@ -617,7 +665,7 @@ export default function Demo() {
   const feedbackMessage = listError ?? (unresolvedLink ? '未找到此链接对应的文档。' : articleError ? '无法加载这篇文档。' : '暂无文档。')
   const creatingChild = childInsertion !== null && childInsertion.state !== 'failed'
   const childStatus = creatingChild ? '正在插入…' : childInsertion?.state === 'failed' ? childInsertion.message : ''
-  const toolbarFeedback = childStatus || operationStatus
+  const toolbarFeedback = childStatus || operationStatus || (pendingMoves.length ? '正在保存目录…' : '')
   const toolbarSaveStatus = editable && !toolbarFeedback ? saveStatus : undefined
   const toolbarStatus = toolbarFeedback || getSaveLabel(toolbarSaveStatus)
 
@@ -660,10 +708,12 @@ export default function Demo() {
           selectedId={selection?.id ?? null}
           editable={editable}
           creatingChild={creatingChild}
+          moveDisabled={creatingChild || deletion !== null || slugChange !== null}
           onSelect={handleDocumentSelect}
           onInsertChild={(id) => void handleInsertChild(id)}
           onRequestDelete={handleRequestDelete}
           onRequestSlugChange={handleRequestSlugChange}
+          onMoveDocument={handleMoveDocument}
         />
         <div className="playground-document-loading-status" role="status">
           {editorLoading && (selection ? '正在加载文档…' : '正在加载文档列表…')}
