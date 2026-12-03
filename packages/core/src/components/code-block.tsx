@@ -2,8 +2,9 @@ import { Combobox } from '@base-ui/react/combobox'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import { ReactRenderer } from '@tiptap/react'
 import { common, createLowlight } from 'lowlight'
-import { createContext, useContext, useEffect, useState, type RefObject } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { LuCheck, LuChevronDown, LuCircleAlert, LuCopy } from 'react-icons/lu'
+import { EditorControlsContext } from './editor-controls'
 
 const lowlight = createLowlight(common)
 const languageNames = new Map([
@@ -38,18 +39,13 @@ const languages = ['', 'plaintext', ...[...lowlight.listLanguages(), 'html'].fil
     .map((id) => ({ id, label: languageNames.get(id) ?? id.charAt(0).toUpperCase() + id.slice(1), aliases: languageAliases.get(id) ?? [] }))
 type LanguageOption = (typeof languages)[number]
 
-export const CodeBlockControlsContext = createContext<{
-    editable: boolean
-    portalContainer: RefObject<HTMLDivElement | null>
-} | null>(null)
-
 type LanguagePickerProps = {
     language: string | null
     onLanguageChange: (language: string | null) => void
 }
 
 function CodeLanguagePicker({ language, onLanguageChange }: LanguagePickerProps) {
-    const controls = useContext(CodeBlockControlsContext)
+    const controls = useContext(EditorControlsContext)
     const id = language?.toLowerCase() ?? ''
     const knownLanguage = languages.find((option) => option.id === id || option.aliases.includes(id))
     // A previously saved fence may have a label outside the available grammars.

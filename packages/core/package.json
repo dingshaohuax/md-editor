@@ -13,7 +13,8 @@
   ],
   "scripts": {
     "build": "tsdown",
-    "dev": "tsdown --watch --no-clean"
+    "dev": "tsdown --watch --no-clean",
+    "test": "node --test"
   },
   "devDependencies": {
     "@tsdown/css": "^0.23.7",
@@ -49,6 +50,7 @@
     "@vizel/core": "2.0.2",
     "@vizel/react": "2.0.2",
     "lowlight": "3.3.0",
+    "marked": "17.0.6",
     "react-icons": "^5.7.0"
   }
 }

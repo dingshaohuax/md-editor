@@ -42,6 +42,110 @@
   background-color: var(--vizel-background-secondary);
 }
 
+.md-editor-content .md-editor-callout {
+  --md-editor-callout-accent: light-dark(#0969da, #79b8ff);
+  margin-block: 1rem;
+  padding: 0.75rem 1rem;
+  border-inline-start: 0.25rem solid var(--md-editor-callout-accent);
+  border-radius: 0.375rem;
+  background-color: color-mix(in srgb, var(--md-editor-callout-accent) 8%, var(--vizel-background));
+}
+
+.md-editor-content .md-editor-callout[data-md-editor-callout='tip'] {
+  --md-editor-callout-accent: light-dark(#1a7f37, #56d364);
+}
+
+.md-editor-content .md-editor-callout[data-md-editor-callout='important'] {
+  --md-editor-callout-accent: light-dark(#8250df, #d2a8ff);
+}
+
+.md-editor-content .md-editor-callout[data-md-editor-callout='warning'] {
+  --md-editor-callout-accent: light-dark(#9a6700, #e3b341);
+}
+
+.md-editor-content .md-editor-callout:is([data-md-editor-callout='caution'], [data-md-editor-callout='danger']) {
+  --md-editor-callout-accent: light-dark(#cf222e, #ff7b72);
+}
+
+.md-editor-content .md-editor-callout-title {
+  margin-block-end: 0.375rem;
+  color: var(--md-editor-callout-accent);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.md-editor-content .md-editor-callout-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+  margin-block-end: 0.375rem;
+}
+
+.md-editor-content .md-editor-callout-header > .md-editor-callout-title {
+  flex: 1 1 8rem;
+  min-inline-size: 0;
+  margin-block-end: 0;
+}
+
+.md-editor-content .md-editor-callout-kind {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+}
+
+.md-editor-content .md-editor-callout-kind-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-inline-size: 1.75rem;
+  min-block-size: 1.75rem;
+  max-inline-size: 100%;
+  padding: 0.125rem 0.375rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--vizel-foreground-secondary);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.md-editor-content .md-editor-callout-kind-trigger:is(:hover, [data-popup-open]) {
+  background: var(--vizel-hover-bg);
+  color: var(--vizel-foreground);
+}
+
+.md-editor-content .md-editor-callout-kind-trigger:focus-visible {
+  outline: 2px solid var(--md-editor-callout-accent);
+  outline-offset: 2px;
+}
+
+.md-editor-content[contenteditable='false'] .md-editor-callout-kind {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .md-editor-content .md-editor-callout-kind-trigger {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+  }
+
+  .md-editor-callout-kind-option {
+    box-sizing: border-box;
+    min-block-size: 2.75rem;
+  }
+}
+
+.md-editor-content .md-editor-callout-body > :first-child {
+  margin-block-start: 0;
+}
+
+.md-editor-content .md-editor-callout-body > :last-child {
+  margin-block-end: 0;
+}
+
 .md-editor-content .md-editor-code-block {
   min-inline-size: 0;
   margin-block: 1rem;
@@ -88,6 +192,8 @@
 
 .md-editor-code-language-trigger svg,
 .md-editor-code-language-option svg,
+.md-editor-callout-kind-trigger svg,
+.md-editor-callout-kind-option svg,
 .md-editor-code-copy svg {
   flex: none;
   inline-size: 0.875rem;
@@ -127,7 +233,12 @@
   inline-size: min(14rem, var(--available-width, calc(100vw - 1rem)));
 }
 
-.md-editor-code-language-popup {
+.md-editor-theme .md-editor-callout-kind-positioner {
+  z-index: var(--vizel-z-popover);
+  inline-size: min(7rem, var(--available-width, calc(100vw - 1rem)));
+}
+
+:is(.md-editor-code-language-popup, .md-editor-callout-kind-popup) {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -160,13 +271,16 @@
 }
 
 .md-editor-code-language-list {
-  min-block-size: 0;
   margin-block-start: 0.25rem;
+}
+
+:is(.md-editor-code-language-list, .md-editor-callout-kind-list) {
+  min-block-size: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-.md-editor-code-language-option {
+:is(.md-editor-code-language-option, .md-editor-callout-kind-option) {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -177,7 +291,7 @@
   overflow-wrap: anywhere;
 }
 
-.md-editor-code-language-option[data-highlighted] {
+:is(.md-editor-code-language-option, .md-editor-callout-kind-option)[data-highlighted] {
   background: var(--vizel-hover-bg);
 }
 
@@ -361,11 +475,10 @@
   overflow: visible;
 }
 
-/* 用浅底和左侧细线标记 Vizel 块菜单的键盘焦点。 */
+/* 用背景色标记 Vizel 块菜单的键盘焦点。 */
 .vizel-block-menu.md-editor-block-menu .vizel-block-menu-item:focus-visible {
   outline: none;
   background-color: var(--vizel-hover-bg);
-  box-shadow: inset 2px 0 var(--vizel-muted-foreground);
 }
 
 /* 高对比度模式下用系统色外框显示焦点。 */

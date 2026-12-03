@@ -3,7 +3,7 @@ import { GapCursor } from '@tiptap/pm/gapcursor'
 import { NodeSelection, Plugin, PluginKey, Selection } from '@tiptap/pm/state'
 import { TableMap, cellAround, type TableRect } from '@tiptap/pm/tables'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import type { Editor } from '@tiptap/react'
+import type { Editor, JSONContent } from '@tiptap/react'
 import {
     buildVizelBlockMenuSpec,
     createVizelBlockMenuActions,
@@ -218,7 +218,7 @@ export default function BlockMenu({ editor, onInsertImage }: Props): ReactElemen
         setSubmenu(next)
     }
 
-    function insertCodeBlock() {
+    function insertBlock(content: JSONContent, cursorOffset: number) {
         closeMenu()
         if (!editor.isEditable || editor.state.doc.nodeAt(pos) !== node) return
 
@@ -229,8 +229,8 @@ export default function BlockMenu({ editor, onInsertImage }: Props): ReactElemen
 
         editor.chain()
             .focus()
-            .insertContentAt({ from, to: end }, { type: 'codeBlock' }, { updateSelection: false })
-            .setTextSelection(from + 1)
+            .insertContentAt({ from, to: end }, content, { updateSelection: false })
+            .setTextSelection(from + cursorOffset)
             .scrollIntoView()
             .run()
     }
@@ -377,7 +377,12 @@ export default function BlockMenu({ editor, onInsertImage }: Props): ReactElemen
                 >
                     {submenu === 'insert' ? (
                         <>
-                            <MenuItem icon="codeBlock" label="代码块" onClick={insertCodeBlock} />
+                            <MenuItem icon="codeBlock" label="代码块" onClick={() => insertBlock({ type: 'codeBlock' }, 1)} />
+                            <MenuItem icon="callout" label="提示块" onClick={() => insertBlock({
+                                type: 'callout',
+                                attrs: { kind: 'tip', syntax: 'github' },
+                                content: [{ type: 'paragraph' }],
+                            }, 2)} />
                             <MenuItem icon="table" label="表格" onClick={insertTable} />
                             {onInsertImage && (
                                 <MenuItem icon="image" label="图片" onClick={() => {

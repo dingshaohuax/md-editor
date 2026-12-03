@@ -1,15 +1,18 @@
 import { Tiptap, useEditor, type UseEditorOptions } from '@tiptap/react'
 import Paragraph from '@tiptap/extension-paragraph'
-import { Markdown } from '@tiptap/markdown'
+import { Markdown, type MarkdownExtensionOptions } from '@tiptap/markdown'
 import StarterKit from '@tiptap/starter-kit'
 import { VizelImage, createVizelTableExtensions, handleVizelImageDrop, handleVizelImagePaste, type VizelUploadImageFn } from '@vizel/core'
+import { Marked } from 'marked'
 import { useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useActiveAnchor } from '../hooks/use-active-anchor'
 import { useEditorOutline, type EditorOutlineItem } from '../hooks/use-editor-outline'
 import { useImageUpload, type FileUploadHandler } from '../hooks/use-image-upload'
 import BlockMenu, { createBlockMenuDragHandle } from './block-menu'
 import BubbleMenu from "./bubble-menu"
-import MarkdownCodeBlock, { CodeBlockControlsContext } from './code-block'
+import EditableCallout from './editable-callout'
+import MarkdownCodeBlock from './code-block'
+import { EditorControlsContext } from './editor-controls'
 import { resolveEditorScrollTarget, type EditorScrollMode } from '../scroll-target'
 
 const MarkdownParagraph = Paragraph.extend({
@@ -83,6 +86,16 @@ const MarkdownImage = VizelImage.extend({
 const [table, ...tableParts] = createVizelTableExtensions({ controls: false })
 const markdownTables = [table.configure({ renderWrapper: true }), ...tableParts]
 
+const EditorMarkdown = Markdown.extend({
+    addOptions() {
+        return {
+            ...this.parent?.(),
+            // Tiptap registers custom tokenizers on the parser instance during editor creation.
+            marked: new Marked() as unknown as NonNullable<MarkdownExtensionOptions['marked']>,
+        }
+    },
+})
+
 export type EditorTheme = 'light' | 'dark'
 
 type EditorProps = Pick<UseEditorOptions, 'onCreate' | 'onUpdate'> & {
@@ -123,7 +136,7 @@ function Editor({
 }: EditorProps): ReactElement | null {
     const [dragHandle] = useState(createBlockMenuDragHandle)
     const portalContainer = useRef<HTMLDivElement>(null)
-    const codeBlockControls = useMemo(() => ({ editable, portalContainer }), [editable])
+    const editorControls = useMemo(() => ({ editable, portalContainer }), [editable])
     const tableOfContents = useEditorOutline(onOutlineChange)
 
     function receiveImageFiles(handle: (collect: VizelUploadImageFn) => boolean): boolean {
@@ -140,7 +153,7 @@ function Editor({
     }
 
     const editor = useEditor({
-        extensions: [StarterKit.configure({ paragraph: false, codeBlock: false }), MarkdownParagraph, MarkdownCodeBlock, MarkdownImage, ...markdownTables, Markdown, dragHandle, tableOfContents],
+        extensions: [StarterKit.configure({ paragraph: false, codeBlock: false }), MarkdownParagraph, MarkdownCodeBlock, MarkdownImage, EditableCallout, ...markdownTables, EditorMarkdown, dragHandle, tableOfContents],
         content: initialMarkdown,
         contentType: 'markdown',
         editable,
@@ -177,9 +190,9 @@ function Editor({
     return (
         <Tiptap editor={editor}>
             <div ref={portalContainer} className="md-editor-theme" data-vizel-theme={theme}>
-                <CodeBlockControlsContext.Provider value={codeBlockControls}>
+                <EditorControlsContext.Provider value={editorControls}>
                     <Tiptap.Content className="md-editor" />
-                </CodeBlockControlsContext.Provider>
+                </EditorControlsContext.Provider>
                 {editable && (
                     <>
                         <BlockMenu editor={editor} onInsertImage={onInsertImage ?? (onUpload ? imageUpload.onInsertImage : undefined)} />
