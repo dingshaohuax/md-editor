@@ -150,6 +150,23 @@ function Editor({
         onCreate,
         onUpdate,
         editorProps: {
+            handleDOMEvents: {
+                contextmenu: (view, event) => {
+                    if (!view.editable || view.composing || event.button === 2) return false
+
+                    // Releasing a selection handle can fire contextmenu without a touch pointer type.
+                    const touchOnly = view.dom.ownerDocument.defaultView?.matchMedia('(hover: none) and (pointer: coarse)').matches
+                    if (!touchOnly) return false
+
+                    // The DOM range can change before ProseMirror updates its selection.
+                    const selection = (view.root as Document).getSelection()
+                    if (!selection || selection.isCollapsed || !view.dom.contains(selection.anchorNode) ||
+                        !view.dom.contains(selection.focusNode) || !selection.toString()) return false
+
+                    event.preventDefault()
+                    return true
+                },
+            },
             handlePaste: (view, event) => receiveImageFiles((collect) => handleVizelImagePaste(view, event, collect)),
             handleDrop: (view, event, _slice, moved) => receiveImageFiles((collect) => handleVizelImageDrop(view, event, moved, collect)),
             attributes: {
