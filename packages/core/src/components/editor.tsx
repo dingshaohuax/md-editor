@@ -202,7 +202,7 @@ function Editor({
                 </EditorControlsContext.Provider>
                 {editable && (
                     <>
-                        <BlockMenu editor={editor} onInsertImage={onInsertImage ?? (onUpload ? imageUpload.onInsertImage : undefined)} />
+                        <BlockMenu editor={editor} portalContainer={portalContainer} onInsertImage={onInsertImage ?? (onUpload ? imageUpload.onInsertImage : undefined)} />
                         <BubbleMenu editor={editor} options={menuOptions} onReplaceImage={onReplaceImage ?? (onUpload ? imageUpload.onReplaceImage : undefined)} />
                         {onUpload && (
                             <input ref={imageUpload.inputRef} type="file" accept="image/*" hidden onChange={imageUpload.onFileChange} />
