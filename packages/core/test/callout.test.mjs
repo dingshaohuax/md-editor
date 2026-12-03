@@ -4,7 +4,7 @@ import { Markdown } from '@tiptap/markdown'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { Marked } from 'marked'
-import Callout from '../src/components/callout.ts'
+import Callout, { convertCalloutToGithub } from '../src/components/callout.ts'
 
 function createEditor(t, content) {
   const editor = new Editor({
@@ -89,6 +89,41 @@ test('changing callout kinds rewrites only the markers in the original syntax', 
   editor.commands.setContent(saved, { contentType: 'markdown' })
   assert.deepEqual(editor.getJSON().content.map(({ attrs }) => attrs.kind), kinds)
   assert.equal(editor.getMarkdown(), saved)
+})
+
+test('conversion uses GitHub alert types and preserves a custom title and formatted body', (t) => {
+  const existing = '> [!IMPORTANT]\n> Already an alert.'
+  const editor = createEditor(t, [
+    existing,
+    ':::danger[发布风险]\n\nRead the [guide](/guide).\n\n- Run \`pnpm build\`\n\n:::',
+    '::: info\n\nCheck the build.\n\n:::',
+  ].join('\n\n'))
+
+  assert.equal(convertCalloutToGithub(editor.state.tr, 0), false)
+  for (const kind of ['danger', 'info']) {
+    const transaction = editor.state.tr
+    editor.state.doc.forEach((node, pos) => {
+      if (node.attrs.kind === kind) assert.equal(convertCalloutToGithub(transaction, pos), true)
+    })
+    editor.view.dispatch(transaction)
+  }
+
+  const saved = [
+    existing,
+    '> [!CAUTION]\n> **发布风险**\n>\n> Read the [guide](/guide).\n>\n> - Run \`pnpm build\`',
+    '> [!NOTE]\n> Check the build.',
+  ].join('\n\n')
+  assert.equal(editor.getMarkdown(), saved)
+  editor.commands.setContent(saved, { contentType: 'markdown' })
+  assert.equal(editor.getMarkdown(), saved)
+})
+
+test('nested containers cannot be converted in place', (t) => {
+  const editor = createEditor(t, '::::tip\n\n:::warning\n\nNested body.\n\n:::\n\n::::')
+  const transaction = editor.state.tr
+  assert.equal(transaction.doc.nodeAt(1).type.name, 'callout')
+  assert.equal(convertCalloutToGithub(transaction, 1), false)
+  assert.equal(transaction.docChanged, false)
 })
 
 test('ordinary blockquotes and Markdown examples inside fences do not become callouts', (t) => {

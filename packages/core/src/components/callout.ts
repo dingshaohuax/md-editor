@@ -1,5 +1,7 @@
 import { Node } from '@tiptap/react'
+import { closeHistory } from '@tiptap/pm/history'
 import type { Attrs, DOMOutputSpec } from '@tiptap/pm/model'
+import type { Transaction } from '@tiptap/pm/state'
 import { Lexer, Tokenizer, getDefaults } from 'marked'
 
 const labels = {
@@ -16,6 +18,7 @@ export type CalloutKind = keyof typeof labels
 
 const githubKinds: CalloutKind[] = ['note', 'tip', 'important', 'warning', 'caution']
 const commonContainerKinds: CalloutKind[] = ['tip', 'info', 'warning', 'danger']
+const githubKindAliases: Partial<Record<CalloutKind, CalloutKind>> = { info: 'note', danger: 'caution' }
 
 const githubOpening = /^ {0,3}> ?\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\n|$)/
 const containerOpening = /^ {0,3}(:{3,})[ \t]*(note|tip|important|warning|caution|info|danger)(?=[ \t\[{\\\n])([^\n]*)\n/
@@ -30,6 +33,35 @@ export function getKindOptions({ kind, syntax, opening }: Attrs): CalloutKind[] 
     if (/^\\?\{\s*title\s*=/.test(suffix)) options = [...githubKinds, 'info', 'danger']
 
     return options.includes(kind) || !Object.hasOwn(labels, kind) ? options : [...options, kind]
+}
+
+export function convertCalloutToGithub(transaction: Transaction, pos: number): boolean {
+    const node = transaction.doc.nodeAt(pos)
+    if (node?.type.name !== 'callout' || node.attrs.syntax !== 'container' || transaction.doc.resolve(pos).depth !== 0) {
+        return false
+    }
+
+    const kind = node.attrs.kind as CalloutKind
+    const githubKind = githubKindAliases[kind] ?? kind
+    if (!githubKinds.includes(githubKind)) return false
+
+    closeHistory(transaction).setNodeMarkup(pos, undefined, {
+        ...node.attrs,
+        kind: githubKind,
+        syntax: 'github',
+        title: null,
+        opening: null,
+        closing: null,
+    })
+
+    if (node.attrs.title) {
+        const { schema } = node.type
+        const bold = schema.marks.bold
+        const title = schema.text(node.attrs.title, bold ? [bold.create()] : undefined)
+        transaction.insert(pos + 1, schema.nodes.paragraph.create(null, title))
+    }
+
+    return true
 }
 
 function getOpening({ kind = 'tip', syntax, opening }: Attrs): string | null {
