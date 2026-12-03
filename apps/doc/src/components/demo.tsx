@@ -18,6 +18,7 @@ import { usePlaygroundAutosave, type PlaygroundSaveStatus } from '../hooks/use-p
 import { playgroundDocumentPath, readPlaygroundDocumentKey, restorePlaygroundPathFromFallback } from '../playground-path'
 import { uploadFile } from '../upload-file'
 import DeleteDocumentDialog from './delete-document-dialog'
+import DocumentNavigation from './document-navigation'
 import DocumentSidebar from './document-sidebar'
 import DocumentSlugDialog from './document-slug-dialog'
 import OutlineMenu, { OutlineProgress, withOutlineFragments, type PlaygroundOutlineItem } from './outline-menu'
@@ -195,6 +196,7 @@ export default function Demo() {
   const outlineMenuId = useId()
   const documentToggle = useRef<HTMLButtonElement>(null)
   const outlineToggle = useRef<HTMLButtonElement>(null)
+  const editorPane = useRef<HTMLDivElement>(null)
   const displayedArticle = displayedEditor?.article
   const editor = displayedEditor?.article.selection === selection ? displayedEditor.instance : null
   const currentMarkdownEdit = markdownEdit?.article === displayedArticle ? markdownEdit : null
@@ -666,7 +668,7 @@ export default function Demo() {
         <div className="playground-document-loading-status" role="status">
           {editorLoading && (selection ? '正在加载文档…' : '正在加载文档列表…')}
         </div>
-        <div className="playground-editor" aria-busy={editorLoading || undefined}>
+        <div className="playground-editor" ref={editorPane} tabIndex={-1} role="region" aria-label="文档正文" aria-busy={editorLoading || undefined}>
           {[displayedArticle, incomingArticle].map((entry) => {
             if (!entry) return null
             const visible = entry === displayedArticle
@@ -735,6 +737,16 @@ export default function Demo() {
                 <button type="button" onClick={() => handleDocumentSelect(selection.id, { history: 'replaceState', preserveHash: true })}>重试</button>
               )}
             </div>
+          )}
+          {editor && selection && documents && (
+            <DocumentNavigation
+              nodes={documents}
+              selectedId={selection.id}
+              onSelect={(id) => {
+                handleDocumentSelect(id)
+                editorPane.current?.focus({ preventScroll: true })
+              }}
+            />
           )}
         </div>
         {!showSource && (
