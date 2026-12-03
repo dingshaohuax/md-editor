@@ -75,7 +75,7 @@ function DocumentBranch({ node, ancestors, ...navigation }: DocumentBranchProps)
           <button
             ref={handleRef}
             type="button"
-            className={hasChildren ? 'playground-sidebar-link playground-sidebar-group' : 'playground-sidebar-link'}
+            className="playground-sidebar-link"
             aria-current={node.id === selectedId ? 'page' : undefined}
             aria-description={disabled ? undefined : '方向键上下排序、左右调整层级'}
             aria-keyshortcuts={disabled ? undefined : 'ArrowUp ArrowDown ArrowLeft ArrowRight'}
