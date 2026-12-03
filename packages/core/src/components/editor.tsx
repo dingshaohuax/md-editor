@@ -1,9 +1,7 @@
 import { Tiptap, useEditor, type UseEditorOptions } from '@tiptap/react'
 import Paragraph from '@tiptap/extension-paragraph'
-import { Markdown, type MarkdownExtensionOptions } from '@tiptap/markdown'
 import StarterKit from '@tiptap/starter-kit'
 import { VizelImage, createVizelTableExtensions, handleVizelImageDrop, handleVizelImagePaste, type VizelUploadImageFn } from '@vizel/core'
-import { Marked } from 'marked'
 import { useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useActiveAnchor } from '../hooks/use-active-anchor'
 import { useEditorOutline, type EditorOutlineItem } from '../hooks/use-editor-outline'
@@ -14,6 +12,7 @@ import EditableCallout from './editable-callout'
 import MarkdownCodeBlock from './code-block'
 import EditableDiagram from './editable-diagram'
 import { EditorControlsContext } from './editor-controls'
+import EditorMarkdown from './editor-markdown'
 import { resolveEditorScrollTarget, type EditorScrollMode } from '../scroll-target'
 
 const MarkdownParagraph = Paragraph.extend({
@@ -86,16 +85,6 @@ const MarkdownImage = VizelImage.extend({
 
 const [table, ...tableParts] = createVizelTableExtensions({ controls: false })
 const markdownTables = [table.configure({ renderWrapper: true }), ...tableParts]
-
-const EditorMarkdown = Markdown.extend({
-    addOptions() {
-        return {
-            ...this.parent?.(),
-            // Tiptap registers custom tokenizers on the parser instance during editor creation.
-            marked: new Marked() as unknown as NonNullable<MarkdownExtensionOptions['marked']>,
-        }
-    },
-})
 
 export type EditorTheme = 'light' | 'dark'
 

@@ -3,7 +3,7 @@ import { useEditorState, type Editor } from '@tiptap/react'
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus'
 import type {} from '@tiptap/starter-kit' // Load the extension command declarations.
 import { useId, useRef, type FormEvent, type ReactElement } from 'react'
-import { LuBold, LuImagePlus, LuItalic, LuMoveHorizontal, LuRotateCcw, LuTrash2 } from 'react-icons/lu'
+import { LuBold, LuImagePlus, LuItalic, LuMoveHorizontal, LuRotateCcw, LuStrikethrough, LuTrash2, LuUnderline } from 'react-icons/lu'
 
 interface Props {
     editor: Editor
@@ -20,7 +20,7 @@ function hasMenuFocus({ editor, element, view }: Parameters<NonNullable<BubbleMe
 }
 
 export default function MyBubbleMenu({ editor, options, onReplaceImage }: Props): ReactElement {
-    const { bold, italic, canResetImageSize } = useEditorState({
+    const { bold, italic, strike, underline, canResetImageSize } = useEditorState({
         editor,
         selector: ({ editor }) => {
             const { selection } = editor.state
@@ -28,6 +28,8 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage }: Props)
             return {
                 bold: editor.isActive('bold'),
                 italic: editor.isActive('italic'),
+                strike: editor.isActive('strike'),
+                underline: editor.isActive('underline'),
                 canResetImageSize: image?.node.attrs.width != null || image?.node.attrs.height != null,
             }
         },
@@ -81,7 +83,7 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage }: Props)
                     if (!state.doc.textBetween(from, to)) return false
 
                     const commands = editor.can()
-                    return commands.toggleBold() || commands.toggleItalic()
+                    return commands.toggleBold() || commands.toggleItalic() || commands.toggleStrike() || commands.toggleUnderline()
                 }}
             >
                 <button
@@ -99,6 +101,24 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage }: Props)
                     onClick={() => editor.chain().focus().toggleItalic().run()}
                 >
                     <LuItalic aria-hidden="true" />
+                </button>
+                <button
+                    type="button"
+                    aria-label="Strikethrough"
+                    aria-pressed={strike}
+                    title="删除线"
+                    onClick={() => editor.chain().focus().toggleStrike().run()}
+                >
+                    <LuStrikethrough aria-hidden="true" />
+                </button>
+                <button
+                    type="button"
+                    aria-label="Underline"
+                    aria-pressed={underline}
+                    title="下划线"
+                    onClick={() => editor.chain().focus().toggleUnderline().run()}
+                >
+                    <LuUnderline aria-hidden="true" />
                 </button>
             </BubbleMenu>
             <BubbleMenu
