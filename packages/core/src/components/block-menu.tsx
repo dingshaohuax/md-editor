@@ -218,6 +218,23 @@ export default function BlockMenu({ editor, onInsertImage }: Props): ReactElemen
         setSubmenu(next)
     }
 
+    function insertCodeBlock() {
+        closeMenu()
+        if (!editor.isEditable || editor.state.doc.nodeAt(pos) !== node) return
+
+        const block = editor.state.doc.resolve(pos)
+        const end = block.depth === 0 ? pos + node.nodeSize : block.after(1)
+        const replaceEmptyParagraph = block.depth === 0 && node.type.name === 'paragraph' && node.childCount === 0
+        const from = replaceEmptyParagraph ? pos : end
+
+        editor.chain()
+            .focus()
+            .insertContentAt({ from, to: end }, { type: 'codeBlock' }, { updateSelection: false })
+            .setTextSelection(from + 1)
+            .scrollIntoView()
+            .run()
+    }
+
     function insertTable() {
         closeMenu()
         if (editor.state.doc.nodeAt(pos) !== node) return
@@ -360,6 +377,7 @@ export default function BlockMenu({ editor, onInsertImage }: Props): ReactElemen
                 >
                     {submenu === 'insert' ? (
                         <>
+                            <MenuItem icon="codeBlock" label="代码块" onClick={insertCodeBlock} />
                             <MenuItem icon="table" label="表格" onClick={insertTable} />
                             {onInsertImage && (
                                 <MenuItem icon="image" label="图片" onClick={() => {

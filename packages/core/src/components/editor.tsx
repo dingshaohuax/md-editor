@@ -3,12 +3,13 @@ import Paragraph from '@tiptap/extension-paragraph'
 import { Markdown } from '@tiptap/markdown'
 import StarterKit from '@tiptap/starter-kit'
 import { VizelImage, createVizelTableExtensions, handleVizelImageDrop, handleVizelImagePaste, type VizelUploadImageFn } from '@vizel/core'
-import { useLayoutEffect, useState, type ReactElement } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useActiveAnchor } from '../hooks/use-active-anchor'
 import { useEditorOutline, type EditorOutlineItem } from '../hooks/use-editor-outline'
 import { useImageUpload, type FileUploadHandler } from '../hooks/use-image-upload'
 import BlockMenu, { createBlockMenuDragHandle } from './block-menu'
 import BubbleMenu from "./bubble-menu"
+import MarkdownCodeBlock, { CodeBlockControlsContext } from './code-block'
 import { resolveEditorScrollTarget, type EditorScrollMode } from '../scroll-target'
 
 const MarkdownParagraph = Paragraph.extend({
@@ -121,6 +122,8 @@ function Editor({
     onReplaceImage,
 }: EditorProps): ReactElement | null {
     const [dragHandle] = useState(createBlockMenuDragHandle)
+    const portalContainer = useRef<HTMLDivElement>(null)
+    const codeBlockControls = useMemo(() => ({ editable, portalContainer }), [editable])
     const tableOfContents = useEditorOutline(onOutlineChange)
 
     function receiveImageFiles(handle: (collect: VizelUploadImageFn) => boolean): boolean {
@@ -137,7 +140,7 @@ function Editor({
     }
 
     const editor = useEditor({
-        extensions: [StarterKit.configure({ paragraph: false }), MarkdownParagraph, MarkdownImage, ...markdownTables, Markdown, dragHandle, tableOfContents],
+        extensions: [StarterKit.configure({ paragraph: false, codeBlock: false }), MarkdownParagraph, MarkdownCodeBlock, MarkdownImage, ...markdownTables, Markdown, dragHandle, tableOfContents],
         content: initialMarkdown,
         contentType: 'markdown',
         editable,
@@ -173,8 +176,10 @@ function Editor({
 
     return (
         <Tiptap editor={editor}>
-            <div className="md-editor-theme" data-vizel-theme={theme}>
-                <Tiptap.Content className="md-editor" />
+            <div ref={portalContainer} className="md-editor-theme" data-vizel-theme={theme}>
+                <CodeBlockControlsContext.Provider value={codeBlockControls}>
+                    <Tiptap.Content className="md-editor" />
+                </CodeBlockControlsContext.Provider>
                 {editable && (
                     <>
                         <BlockMenu editor={editor} onInsertImage={onInsertImage ?? (onUpload ? imageUpload.onInsertImage : undefined)} />

@@ -38,8 +38,195 @@
   border-color: var(--vizel-border);
 }
 
-.md-editor-theme[data-vizel-theme='dark'] .md-editor-content :where(pre, code) {
+.md-editor-theme[data-vizel-theme='dark'] .md-editor-content :where(:not(pre) > code) {
   background-color: var(--vizel-background-secondary);
+}
+
+.md-editor-content .md-editor-code-block {
+  min-inline-size: 0;
+  margin-block: 1rem;
+  border: 1px solid var(--vizel-border);
+  border-radius: 0.5rem;
+  color: var(--vizel-foreground);
+  background: var(--vizel-background-secondary);
+}
+
+.md-editor-content .md-editor-code-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: 2rem;
+  padding-inline: 0.625rem;
+  border-bottom: 1px solid var(--vizel-border);
+  color: var(--vizel-foreground-secondary);
+  font: 0.75rem var(--vizel-font-mono);
+  overflow-wrap: anywhere;
+}
+
+.md-editor-content .md-editor-code-language-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-inline-size: min(6.5rem, 100%);
+  max-inline-size: 100%;
+  padding: 0.1875rem 0.375rem;
+  border: 1px solid var(--vizel-border);
+  border-radius: 0.375rem;
+  color: var(--vizel-foreground);
+  background: var(--vizel-background);
+  font: inherit;
+  cursor: pointer;
+}
+
+.md-editor-code-language-trigger > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md-editor-code-language-trigger svg,
+.md-editor-code-language-option svg,
+.md-editor-code-copy svg {
+  flex: none;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
+.md-editor-content .md-editor-code-copy {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.md-editor-content .md-editor-code-copy:hover {
+  background: var(--vizel-hover-bg);
+  color: var(--vizel-foreground);
+}
+
+.md-editor-code-copy-feedback {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.md-editor-theme .md-editor-code-language-positioner {
+  z-index: var(--vizel-z-popover);
+  inline-size: min(14rem, var(--available-width, calc(100vw - 1rem)));
+}
+
+.md-editor-code-language-popup {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  max-block-size: min(17rem, var(--available-height, 17rem));
+  padding: 0.25rem;
+  border: 1px solid var(--vizel-border);
+  border-radius: 0.5rem;
+  background: var(--vizel-background);
+  color: var(--vizel-foreground);
+  box-shadow: var(--vizel-shadow-lg);
+  font: 0.875rem/1.4 var(--vizel-font-sans, system-ui, sans-serif);
+}
+
+.md-editor-code-language-search {
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--vizel-border);
+  border-radius: 0.25rem;
+  background: var(--vizel-background-secondary);
+  color: inherit;
+  font: inherit;
+}
+
+.md-editor-code-language-search:focus-visible,
+.md-editor-code-language-trigger:focus-visible,
+.md-editor-code-copy:focus-visible {
+  outline: 1px solid var(--vizel-primary);
+  outline-offset: 1px;
+}
+
+.md-editor-code-language-list {
+  min-block-size: 0;
+  margin-block-start: 0.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.md-editor-code-language-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.25rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.md-editor-code-language-option[data-highlighted] {
+  background: var(--vizel-hover-bg);
+}
+
+.md-editor-code-language-empty:not(:empty) {
+  padding: 0.5rem;
+  color: var(--vizel-foreground-secondary);
+}
+
+.md-editor-content .md-editor-code-block pre {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  overflow-wrap: normal;
+  white-space: pre;
+  font: 0.875rem/1.6 var(--vizel-font-mono);
+}
+
+.md-editor-content .md-editor-code-block pre > code {
+  background: transparent;
+  font: inherit;
+}
+
+/* Vizel 的默认语法配色适用于深色背景。 */
+.md-editor-theme[data-vizel-theme='light'] .md-editor-code-block :is(.hljs-comment, .hljs-quote) {
+  color: #57606a;
+}
+
+.md-editor-theme[data-vizel-theme='light'] .md-editor-code-block :is(.hljs-keyword, .hljs-selector-tag, .hljs-operator, .hljs-deletion) {
+  color: #a40e26;
+}
+
+.md-editor-theme[data-vizel-theme='light'] .md-editor-code-block :is(.hljs-string, .hljs-template-tag, .hljs-template-variable, .hljs-regexp) {
+  color: #0a3069;
+}
+
+.md-editor-theme[data-vizel-theme='light'] .md-editor-code-block :is(.hljs-title, .hljs-section, .hljs-meta, .hljs-preprocessor) {
+  color: #6639ba;
+}
+
+.md-editor-theme[data-vizel-theme='light'] .md-editor-code-block :is(.hljs-number, .hljs-literal, .hljs-variable, .hljs-link, .hljs-type, .hljs-params, .hljs-attr, .hljs-attribute, .hljs-built_in, .hljs-builtin-name, .hljs-symbol) {
+  color: #0550ae;
+}
+
+.md-editor-theme[data-vizel-theme='light'] .md-editor-code-block :is(.hljs-name, .hljs-selector-id, .hljs-selector-class, .hljs-selector-pseudo, .hljs-addition) {
+  color: #116329;
+}
+
+.md-editor-theme[data-vizel-theme='light'] .md-editor-code-block :is(.hljs-tag, .hljs-punctuation, .hljs-bullet) {
+  color: #424a53;
 }
 
 /* 内容在编辑区内滚动，左侧内边距给六点拖拽手柄留空间。 */

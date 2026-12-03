@@ -75,10 +75,14 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage }: Props)
                 className="md-editor-bubble-menu"
                 role="group"
                 aria-label="Text formatting"
-                shouldShow={(context) => (
-                    hasMenuFocus(context) && !(context.state.selection instanceof NodeSelection) &&
-                    !context.state.selection.empty && context.state.doc.textBetween(context.from, context.to).length > 0
-                )}
+                shouldShow={(context) => {
+                    const { editor, state, from, to } = context
+                    if (!hasMenuFocus(context) || state.selection instanceof NodeSelection || state.selection.empty) return false
+                    if (!state.doc.textBetween(from, to)) return false
+
+                    const commands = editor.can()
+                    return commands.toggleBold() || commands.toggleItalic()
+                }}
             >
                 <button
                     type="button"
