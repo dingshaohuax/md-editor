@@ -33,7 +33,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: 构建组件库、文档和演示
         env:
-          PUBLIC_DOCUMENTS_API_ORIGIN: https://md-editor.dingshaohua.workers.dev
+          PUBLIC_DOCUMENTS_API_ORIGIN: https://editor.dingshaohua.com
         run: |
           pnpm build
           pnpm -F doc build

@@ -57,4 +57,4 @@ pnpm -F md-editor-worker exec wrangler secret put WRITE_TOKEN
 pnpm -F md-editor-worker run deploy
 ```
 
-GitHub Pages 的 `.github/workflows/deploy-pages.yml` 将 `PUBLIC_DOCUMENTS_API_ORIGIN` 设置为 `https://md-editor.dingshaohua.workers.dev`。重新构建 Pages 后，Playground 会在浏览器中访问该 Worker 的文档 API。更换 API 地址时修改工作流中的变量值。
+GitHub Pages 的 `.github/workflows/deploy-pages.yml` 将 `PUBLIC_DOCUMENTS_API_ORIGIN` 设置为 `https://editor.dingshaohua.com`，Playground 通过同域的 `/api/documents` 请求文档 API。Cloudflare 将 `editor.dingshaohua.com/api/*` 路由到 `md-editor` Worker，页面和静态资源继续由 GitHub Pages 提供。
