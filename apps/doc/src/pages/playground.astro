@@ -50,6 +50,7 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				--playground-primary: #2362bd;
 				--playground-skeleton-base: #28282b;
 				--playground-skeleton-highlight: #39393d;
+				--playground-export-selected: #36363a;
 			}
 
 			body {
@@ -103,6 +104,8 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 			.back-link,
 			.topbar :global(.playground-save-button),
 			.topbar :global(.playground-source-button),
+			.topbar :global(.playground-import-button),
+			.topbar :global(.playground-export-button),
 			.topbar :global(.playground-mode-button),
 			.topbar :global(.playground-theme-button) {
 				display: grid;
@@ -128,6 +131,8 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 			.back-link:hover,
 			.topbar :global(.playground-save-button:hover:not(:disabled)),
 			.topbar :global(.playground-source-button:hover:not(:disabled)),
+			.topbar :global(.playground-import-button:hover:not(:disabled)),
+			.topbar :global(.playground-export-button:hover:not(:disabled)),
 			.topbar :global(.playground-source-button[aria-pressed="true"]),
 			.topbar :global(.playground-mode-button:hover),
 			.topbar :global(.playground-mode-button[aria-pressed="true"]),
@@ -138,6 +143,8 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 
 			.back-link:focus-visible,
 			.topbar :global(.playground-source-button:focus-visible),
+			.topbar :global(.playground-import-button:focus-visible),
+			.topbar :global(.playground-export-button:focus-visible),
 			.topbar :global(.playground-mode-button:focus-visible),
 			.topbar :global(.playground-theme-button:focus-visible),
 			.topbar :global(.playground-save-button:focus-visible) {
@@ -232,7 +239,9 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 			}
 
 			.topbar :global(.playground-save-button:disabled),
-			.topbar :global(.playground-source-button:disabled) {
+			.topbar :global(.playground-source-button:disabled),
+			.topbar :global(.playground-import-button:disabled),
+			.topbar :global(.playground-export-button:disabled) {
 				opacity: 0.55;
 				cursor: default;
 			}
@@ -248,9 +257,26 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 					gap: 0.25rem;
 				}
 
+				.topbar-leading {
+					flex-shrink: 1;
+					min-inline-size: 2rem;
+				}
+
+				.project-name {
+					overflow: hidden;
+					text-overflow: ellipsis;
+				}
+
+				#playground-toolbar-controls {
+					flex-shrink: 0;
+					max-inline-size: calc(100% - 2.375rem);
+				}
+
 				.back-link,
 				.topbar :global(.playground-save-button),
 				.topbar :global(.playground-source-button),
+				.topbar :global(.playground-import-button),
+				.topbar :global(.playground-export-button),
 				.topbar :global(.playground-mode-button),
 				.topbar :global(.playground-theme-button) {
 					width: 2rem;
@@ -485,7 +511,7 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				color: var(--playground-danger-text);
 			}
 
-			.playground :global(:is(.playground-delete-dialog, .playground-slug-dialog)) {
+			.playground :global(:is(.playground-delete-dialog, .playground-slug-dialog, .playground-export-dialog)) {
 				box-sizing: border-box;
 				width: min(26rem, calc(100% - 2rem));
 				max-block-size: calc(100dvh - 2rem);
@@ -498,7 +524,7 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				overflow-wrap: anywhere;
 			}
 
-			.playground :global(:is(.playground-delete-dialog, .playground-slug-dialog)::backdrop) {
+			.playground :global(:is(.playground-delete-dialog, .playground-slug-dialog, .playground-export-dialog)::backdrop) {
 				background: var(--playground-backdrop, rgb(0 0 0 / 36%));
 			}
 
@@ -508,12 +534,12 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				gap: 0.875rem;
 			}
 
-			.playground :global(:is(.playground-delete-dialog, .playground-slug-dialog) h2) {
+			.playground :global(:is(.playground-delete-dialog, .playground-slug-dialog, .playground-export-dialog) h2) {
 				margin: 0;
 				font-size: 1.125rem;
 			}
 
-			.playground :global(:is(.playground-delete-dialog, .playground-slug-dialog) p) {
+			.playground :global(:is(.playground-delete-dialog, .playground-slug-dialog, .playground-export-dialog) p) {
 				margin: 0;
 				font-size: 0.875rem;
 			}
@@ -534,7 +560,7 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				font: inherit;
 			}
 
-			.playground :global(:is(.playground-delete-dialog, .playground-slug-dialog) :is(button, input):focus-visible) {
+			.playground :global(:is(.playground-delete-dialog, .playground-slug-dialog, .playground-export-dialog) :is(button, input):focus-visible) {
 				outline: 2px solid var(--playground-focus, #1765d8);
 				outline-offset: 2px;
 			}
@@ -557,12 +583,13 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				color: #fff;
 			}
 
-			.playground :global(:is(.playground-delete-dialog-actions, .playground-slug-actions) button:disabled) {
+			.playground :global(:is(.playground-delete-dialog-actions, .playground-slug-actions) button:disabled),
+			.playground :global(.playground-export-dialog button:disabled) {
 				opacity: 0.6;
 				cursor: default;
 			}
 
-			.playground :global(:is(.playground-delete-dialog-error, .playground-slug-error)) {
+			.playground :global(:is(.playground-delete-dialog-error, .playground-slug-error, .playground-export-error)) {
 				color: var(--playground-danger-text);
 			}
 
@@ -589,6 +616,244 @@ const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 				color: #fff;
 			}
 
+			.playground :global(.playground-export-dialog) {
+				--export-border: color-mix(in srgb, var(--playground-text) 12%, var(--playground-surface));
+				--export-fill: color-mix(in srgb, var(--playground-text) 5%, var(--playground-surface));
+				--export-panel: color-mix(in srgb, var(--playground-text) 3%, var(--playground-surface));
+				--export-gutter: clamp(1rem, 5vw, 1.5rem);
+				width: min(29rem, calc(100% - 2rem));
+				padding: 0;
+				border-color: var(--export-border);
+				border-radius: 1.125rem;
+				box-shadow: 0 20px 48px rgb(0 0 0 / 19%), 0 2px 8px rgb(0 0 0 / 8%);
+			}
+
+			.playground :global(.playground-export-body) {
+				display: grid;
+				gap: 1.125rem;
+				padding: 1.375rem var(--export-gutter) 1.25rem;
+			}
+
+			.playground :global(.playground-export-header) {
+				display: flex;
+				align-items: center;
+				gap: 0.75rem;
+			}
+
+			.playground :global(.playground-export-emblem) {
+				display: grid;
+				flex: none;
+				place-items: center;
+				inline-size: 2.375rem;
+				block-size: 2.375rem;
+				border: 1px solid var(--export-border);
+				border-radius: 0.75rem;
+				background: var(--export-fill);
+			}
+
+			.playground :global(.playground-export-header button),
+			.playground :global(.playground-export-actions button) {
+				border: 0;
+				border-radius: 0.625rem;
+				background: transparent;
+				color: var(--playground-muted);
+				font: inherit;
+				cursor: pointer;
+			}
+
+			.playground :global(.playground-export-header button) {
+				display: grid;
+				flex: none;
+				place-items: center;
+				inline-size: 2.25rem;
+				block-size: 2.25rem;
+				margin-inline-start: auto;
+				padding: 0;
+			}
+
+			.playground :global(.playground-export-dialog fieldset) {
+				min-inline-size: 0;
+				margin: 0;
+				padding: 0;
+				border: 0;
+			}
+
+			.playground :global(.playground-export-scopes) {
+				display: grid;
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+				gap: 0.25rem;
+				padding: 0.25rem;
+				border: 1px solid var(--export-border);
+				border-radius: 0.75rem;
+				background: var(--export-fill);
+				font-size: 0.875rem;
+			}
+
+			.playground :global(.playground-export-scopes label),
+			.playground :global(.playground-export-options label) {
+				position: relative;
+			}
+
+			.playground :global(.playground-export-scopes input),
+			.playground :global(.playground-export-options input) {
+				position: absolute;
+				inline-size: 1px;
+				block-size: 1px;
+				margin: 0;
+				opacity: 0;
+			}
+
+			.playground :global(.playground-export-scopes span) {
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				gap: 0.4375rem;
+				min-block-size: 2.5rem;
+				padding-inline: 0.25rem;
+				border-radius: 0.5rem;
+				color: var(--playground-muted);
+				text-align: center;
+				cursor: pointer;
+			}
+
+			.playground :global(.playground-export-scopes svg) {
+				flex: none;
+			}
+
+			.playground :global(.playground-export-scopes input:checked + span) {
+				background: var(--playground-export-selected, var(--playground-surface));
+				color: var(--playground-text);
+				box-shadow: 0 1px 4px rgb(0 0 0 / 13%);
+				font-weight: 600;
+			}
+
+			.playground :global(.playground-export-scopes input:focus-visible + span),
+			.playground :global(.playground-export-options input:focus-visible + span) {
+				outline: 2px solid var(--playground-focus, #1765d8);
+				outline-offset: 2px;
+			}
+
+			.playground :global(.playground-export-scopes input:disabled + span) {
+				opacity: 0.6;
+				cursor: default;
+			}
+
+			.playground :global(.playground-export-options) {
+				border: 1px solid var(--export-border);
+				border-radius: 0.75rem;
+				background: var(--export-panel);
+				font-size: 0.875rem;
+			}
+
+			.playground :global(.playground-export-options label) {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 1rem;
+				padding: 0.875rem;
+				cursor: pointer;
+			}
+
+			.playground :global(.playground-export-options label + label) {
+				border-block-start: 1px solid var(--export-border);
+			}
+
+			.playground :global(.playground-export-options strong) {
+				font-weight: 600;
+			}
+
+			.playground :global(.playground-export-options small) {
+				display: block;
+				margin-block-start: 0.125rem;
+				color: var(--playground-muted);
+				font-size: 0.75rem;
+			}
+
+			.playground :global(.playground-export-switch) {
+				box-sizing: border-box;
+				display: flex;
+				align-items: center;
+				flex: none;
+				inline-size: 2.25rem;
+				block-size: 1.375rem;
+				padding: 2px;
+				border: 1px solid color-mix(in srgb, var(--playground-text) 55%, var(--playground-surface));
+				border-radius: 1rem;
+				background: color-mix(in srgb, var(--playground-text) 38%, var(--playground-surface));
+			}
+
+			.playground :global(.playground-export-switch::before) {
+				content: "";
+				inline-size: 1rem;
+				block-size: 1rem;
+				border-radius: 50%;
+				background: #fff;
+			}
+
+			.playground :global(.playground-export-options input:checked + span) {
+				border-color: var(--playground-text);
+				background: var(--playground-text);
+			}
+
+			.playground :global(.playground-export-options input:checked + span::before) {
+				transform: translateX(0.875rem);
+				background: var(--playground-surface);
+			}
+
+			.playground :global(.playground-export-options input:disabled + span) {
+				opacity: 0.6;
+				cursor: default;
+			}
+
+			.playground :global(.playground-export-footer) {
+				display: flex;
+				align-items: center;
+				flex-wrap: wrap;
+				gap: 0.625rem;
+				padding: 0.875rem var(--export-gutter);
+				border-block-start: 1px solid var(--export-border);
+				background: var(--export-panel);
+				font-size: 0.875rem;
+			}
+
+			.playground :global(.playground-export-count) {
+				color: var(--playground-muted);
+				font-variant-numeric: tabular-nums;
+			}
+
+			.playground :global(.playground-export-actions) {
+				display: flex;
+				flex-wrap: wrap;
+				justify-content: end;
+				gap: 0.375rem;
+				margin-inline-start: auto;
+			}
+
+			.playground :global(.playground-export-actions button) {
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				gap: 0.5rem;
+				min-block-size: 2.375rem;
+				padding: 0.375rem 0.75rem;
+				font-weight: 600;
+			}
+
+			.playground :global(.playground-export-header button:hover:not(:disabled)),
+			.playground :global(.playground-export-actions button:hover:not(:disabled)) {
+				background: var(--export-fill);
+				color: var(--playground-text);
+			}
+
+			.playground :global(.playground-export-actions .playground-export-confirm) {
+				background: var(--playground-text);
+				color: var(--playground-surface);
+			}
+
+			.playground :global(.playground-export-actions .playground-export-confirm:hover:not(:disabled)) {
+				background: color-mix(in srgb, var(--playground-text) 87%, var(--playground-surface));
+				color: var(--playground-surface);
+			}
 
 			.playground :global(.playground-sidebar-empty) {
 				margin: 0;

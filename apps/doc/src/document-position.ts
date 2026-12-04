@@ -2,6 +2,21 @@ import type { DocumentPlacement, PlaygroundDocumentNode } from './api'
 
 export type DocumentMove = { id: number; targetId: number; placement: DocumentPlacement }
 
+export function findDocument(
+  nodes: PlaygroundDocumentNode[],
+  matches: (node: PlaygroundDocumentNode) => boolean,
+): PlaygroundDocumentNode | undefined {
+  for (const node of nodes) {
+    if (matches(node)) return node
+    const descendant = findDocument(node.children, matches)
+    if (descendant) return descendant
+  }
+}
+
+export function countDocuments(nodes: PlaygroundDocumentNode[]): number {
+  return nodes.reduce((total, node) => total + 1 + countDocuments(node.children), 0)
+}
+
 type BranchPosition = { siblings: PlaygroundDocumentNode[]; index: number; parentId: number | null }
 
 function findBranchPosition(nodes: PlaygroundDocumentNode[], id: number, parentId: number | null = null): BranchPosition | null {

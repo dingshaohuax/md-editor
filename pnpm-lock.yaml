@@ -236,6 +236,18 @@ importers:
       axios:
         specifier: 1.21.1
         version: 1.21.1(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
+      micromark:
+        specifier: 4.0.3
+        version: 4.0.3(supports-color@10.2.2)
+      micromark-util-decode-string:
+        specifier: 2.0.1
+        version: 2.0.1
+      micromark-util-normalize-identifier:
+        specifier: 2.0.1
+        version: 2.0.1
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -2812,6 +2824,9 @@ packages:
     peerDependenciesMeta:
       picomatch:
         optional: true
+
+  fflate@0.8.3:
+    resolution: {integrity: sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==}
 
   flattie@1.1.1:
     resolution: {integrity: sha512-9UbaD6XdAL97+k/n+N7JwX46K/M6Zc6KcFYskrYL8wbBV/Uyk0CTAMY0VT+qiK5PM7AIc9aTWYtq65U7T+aCNQ==}
@@ -6474,6 +6489,8 @@ snapshots:
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
       picomatch: 4.0.7
+
+  fflate@0.8.3: {}
 
   flattie@1.1.1: {}
 

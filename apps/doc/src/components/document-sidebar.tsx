@@ -1,7 +1,7 @@
 import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
 import { DragDropProvider, DragOverlay, useDraggable, useDroppable, type DragEndEvent, type DragMoveEvent } from '@dnd-kit/react'
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { LuEllipsisVertical, LuFilePlus, LuLink2, LuTrash2 } from 'react-icons/lu'
+import { LuEllipsisVertical, LuFilePlus, LuLink2, LuTrash2, LuUpload } from 'react-icons/lu'
 import Skeleton from 'react-loading-skeleton'
 import type { DocumentPlacement, PlaygroundDocumentNode } from '../api'
 
@@ -11,11 +11,12 @@ interface DocumentSidebarProps {
   loading: boolean
   selectedId: number | null
   editable: boolean
-  creatingChild: boolean
-  moveDisabled: boolean
+  treeActionsDisabled: boolean
+  importDisabled: boolean
   onSelect: (id: number) => void
   onMoveDocument: (id: number, targetId: number, placement: DocumentPlacement) => void
   onInsertChild: (parentId: number) => void
+  onImportChild: (parentId: number) => void
   onRequestDelete: (node: PlaygroundDocumentNode) => void
   onRequestSlugChange: (node: PlaygroundDocumentNode) => void
 }
@@ -50,11 +51,11 @@ function getDropTarget({ source, target }: DragMoveEvent['operation'], point: Po
 }
 
 function DocumentBranch({ node, ancestors, ...navigation }: DocumentBranchProps) {
-  const { selectedId, editable, creatingChild, moveDisabled, dropTarget, onMoveKey,
-    onSelect, onInsertChild, onRequestDelete, onRequestSlugChange } = navigation
+  const { selectedId, editable, treeActionsDisabled, importDisabled, dropTarget, onMoveKey,
+    onSelect, onInsertChild, onImportChild, onRequestDelete, onRequestSlugChange } = navigation
   const actionsId = useId()
   const hasChildren = node.children.length > 0
-  const disabled = !editable || moveDisabled
+  const disabled = !editable || treeActionsDisabled
   const { ref: entryRef, handleRef, isDragSource } = useDraggable({ id: node.id, data: { title: node.title }, disabled })
   const { ref: rowRef } = useDroppable({
     id: node.id,
@@ -100,7 +101,7 @@ function DocumentBranch({ node, ancestors, ...navigation }: DocumentBranchProps)
                 <button
                   type="button"
                   className="playground-sidebar-action"
-                  disabled={creatingChild}
+                  disabled={treeActionsDisabled}
                   onClick={(event) => {
                     event.currentTarget.parentElement?.hidePopover()
                     onInsertChild(node.id)
@@ -111,8 +112,20 @@ function DocumentBranch({ node, ancestors, ...navigation }: DocumentBranchProps)
                 </button>
                 <button
                   type="button"
+                  className="playground-sidebar-action"
+                  disabled={importDisabled}
+                  onClick={(event) => {
+                    event.currentTarget.parentElement?.hidePopover()
+                    onImportChild(node.id)
+                  }}
+                >
+                  <LuUpload size={15} aria-hidden="true" />
+                  导入子文档
+                </button>
+                <button
+                  type="button"
                   className="playground-sidebar-action playground-sidebar-action-danger"
-                  disabled={creatingChild}
+                  disabled={treeActionsDisabled}
                   onClick={(event) => {
                     event.currentTarget.parentElement?.hidePopover()
                     onRequestDelete(node)
@@ -124,6 +137,7 @@ function DocumentBranch({ node, ancestors, ...navigation }: DocumentBranchProps)
                 <button
                   type="button"
                   className="playground-sidebar-action"
+                  disabled={treeActionsDisabled}
                   onClick={(event) => {
                     event.currentTarget.parentElement?.hidePopover()
                     onRequestSlugChange(node)
@@ -153,7 +167,7 @@ export default function DocumentSidebar({ id, nodes, loading, onMoveDocument, ..
   const dragging = useRef(false)
   const keyboardFocus = useRef<{ id: number; button: HTMLButtonElement } | null>(null)
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
-  const canMove = navigation.editable && !navigation.moveDisabled
+  const canMove = navigation.editable && !navigation.treeActionsDisabled
 
   useLayoutEffect(() => {
     const focus = keyboardFocus.current

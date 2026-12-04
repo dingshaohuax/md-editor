@@ -1,13 +1,14 @@
 import Editor, { getEditorScrollTarget, scrollToAnchor, type EditorOutlineItem, type EditorTheme } from '@dingshaohuax/md-editor'
 import { isAxiosError } from 'axios'
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { createPortal } from 'react-dom'
-import { LuArrowUp, LuCheck, LuChevronDown, LuCloud, LuCloudOff, LuCodeXml, LuEye, LuMenu, LuMoon, LuPencil, LuSave, LuSun } from 'react-icons/lu'
+import { LuArrowUp, LuCheck, LuChevronDown, LuCloud, LuCloudOff, LuCodeXml, LuDownload, LuEye, LuMenu, LuMoon, LuPencil, LuSave, LuSun, LuUpload } from 'react-icons/lu'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
 import {
   createPlaygroundChild,
   deletePlaygroundDocument,
+  importPlaygroundDocuments,
   listPlaygroundDocuments,
   movePlaygroundDocument,
   readPlaygroundDocument,
@@ -16,7 +17,8 @@ import {
   type DocumentPlacement,
   type PlaygroundDocumentNode,
 } from '../api'
-import { moveDocumentBranch, type DocumentMove } from '../document-position'
+import { exportDocuments } from '../document-export'
+import { countDocuments, findDocument, moveDocumentBranch, type DocumentMove } from '../document-position'
 import { usePlaygroundAutosave, type PlaygroundSaveStatus } from '../hooks/use-playground-autosave'
 import { playgroundDocumentPath, readPlaygroundDocumentKey, restorePlaygroundPathFromFallback } from '../playground-path'
 import { uploadFile } from '../upload-file'
@@ -25,6 +27,8 @@ import DocumentNavigation from './document-navigation'
 import DocumentSidebar from './document-sidebar'
 import DocumentSlugDialog from './document-slug-dialog'
 import OutlineMenu, { OutlineProgress, withOutlineFragments, type PlaygroundOutlineItem } from './outline-menu'
+
+const DocumentExportDialog = lazy(() => import('./document-export-dialog'))
 
 type EditorCreate = NonNullable<ComponentProps<typeof Editor>['onCreate']>
 type EditorInstance = Parameters<EditorCreate>[0]['editor']
@@ -65,6 +69,16 @@ const moveErrorMessages: Partial<Record<number, string>> = {
   409: '不能将文档移动到自身或子文档下。',
 }
 
+const importErrorMessages: Partial<Record<number, string>> = {
+  400: '导入内容格式无效。',
+  401: '导入权限校验失败。',
+  403: '没有导入权限。',
+  404: '上级文档已不存在，请刷新后重试。',
+  405: '导入服务暂不可用。',
+  413: '导入内容过大，请拆分后重试。',
+  503: '导入服务暂不可用。',
+}
+
 const skeletonDelay = 180
 const minimumSkeletonTime = 120
 const editableStorageKey = 'md-editor:playground-editable'
@@ -79,17 +93,6 @@ function getSaveLabel(status: PlaygroundSaveStatus | undefined): string {
     case 'saved': return `已保存 ${savedTimeFormat.format(status.savedAt)}`
     case 'error': return status.mode === 'auto' ? '自动保存失败' : status.message
     default: return ''
-  }
-}
-
-function findDocument(
-  nodes: PlaygroundDocumentNode[],
-  matches: (node: PlaygroundDocumentNode) => boolean,
-): PlaygroundDocumentNode | undefined {
-  for (const node of nodes) {
-    if (matches(node)) return node
-    const descendant = findDocument(node.children, matches)
-    if (descendant) return descendant
   }
 }
 
@@ -195,9 +198,14 @@ export default function Demo() {
   const [pendingMoves, setPendingMoves] = useState<DocumentMove[]>([])
   const moveQueue = useRef<DocumentMove[]>([])
   const treeMutationInProgress = useRef<'move' | 'edit' | null>(null)
+  const importInput = useRef<HTMLInputElement>(null)
+  const importParentId = useRef<number | null>(null)
+  const importController = useRef<AbortController | null>(null)
+  const [importing, setImporting] = useState(false)
   const [childInsertion, setChildInsertion] = useState<ChildInsertion | null>(null)
   const [deletion, setDeletion] = useState<DocumentDeletion | null>(null)
   const [slugChange, setSlugChange] = useState<SlugChange | null>(null)
+  const [showExport, setShowExport] = useState(false)
   const [outline, setOutline] = useState<DocumentOutline | null>(null)
   const currentAnchor = useRef<string | null>(null)
   const [mobilePanel, setMobilePanel] = useState<MobilePanel | null>(null)
@@ -263,6 +271,8 @@ export default function Demo() {
   useLayoutEffect(() => {
     document.documentElement.dataset.vizelTheme = theme
   }, [theme])
+
+  useEffect(() => () => importController.current?.abort(), [])
 
   useEffect(() => {
     restorePlaygroundPathFromFallback()
@@ -399,7 +409,7 @@ export default function Demo() {
   }, [currentMarkdown, editable, editor, saveNow, selection])
 
   useEffect(() => {
-    if (!editable || !editor || deletion || slugChange) return
+    if (!editable || !editor || deletion || slugChange || showExport) return
 
     function handleSaveShortcut(event: KeyboardEvent) {
       if (
@@ -416,7 +426,7 @@ export default function Demo() {
 
     window.addEventListener('keydown', handleSaveShortcut)
     return () => window.removeEventListener('keydown', handleSaveShortcut)
-  }, [deletion, editable, editor, save, slugChange])
+  }, [deletion, editable, editor, save, showExport, slugChange])
 
   function handleOutlineChange(selection: DocumentSelection, items: EditorOutlineItem[]) {
     if (currentSelection.current !== selection) return
@@ -575,6 +585,54 @@ export default function Demo() {
     }
   }
 
+  function openImportPicker(parentId: number | null) {
+    if (!editable || importDisabled || treeMutationInProgress.current) return
+
+    importParentId.current = parentId
+    importInput.current?.click()
+  }
+
+  async function handleDocumentImport(file: File, parentId: number | null) {
+    if (!editable || importDisabled || treeMutationInProgress.current) return
+
+    const controller = new AbortController()
+    importController.current = controller
+    treeMutationInProgress.current = 'edit'
+    setImporting(true)
+    setOperationStatus('')
+    setChildInsertion(null)
+
+    try {
+      const { prepareDocumentImport } = await import('../document-import')
+      const imported = await prepareDocumentImport(file, controller.signal)
+      if (controller.signal.aborted) return
+
+      const { nodes, importedIds } = await importPlaygroundDocuments(parentId, imported)
+      if (controller.signal.aborted) return
+
+      setDocumentList({ nodes })
+      const [firstImportedId] = importedIds
+      if (firstImportedId !== undefined) handleDocumentSelect(firstImportedId)
+      setOperationStatus(`已导入 ${importedIds.length} 篇文档`)
+    } catch (error) {
+      if (controller.signal.aborted) return
+
+      let message = '导入失败，请重试。'
+      if (isAxiosError(error)) {
+        message = error.response
+          ? importErrorMessages[error.response.status] ?? message
+          : '未能确认导入结果，请刷新页面后查看。'
+      } else if (error instanceof Error && error.message) {
+        message = error.message
+      }
+      setOperationStatus(message)
+    } finally {
+      importController.current = null
+      treeMutationInProgress.current = null
+      if (!controller.signal.aborted) setImporting(false)
+    }
+  }
+
   useEffect(() => {
     if (childInsertion?.state !== 'created') return
 
@@ -664,13 +722,31 @@ export default function Demo() {
   const incomingArticle = article && article.selection === selection && article.markdown !== null && article !== displayedArticle ? article : null
   const feedbackMessage = listError ?? (unresolvedLink ? '未找到此链接对应的文档。' : articleError ? '无法加载这篇文档。' : '暂无文档。')
   const creatingChild = childInsertion !== null && childInsertion.state !== 'failed'
+  const treeActionsDisabled = creatingChild || importing || deletion !== null || slugChange !== null
+  const importDisabled = documents === null || treeActionsDisabled || pendingMoves.length > 0
   const childStatus = creatingChild ? '正在插入…' : childInsertion?.state === 'failed' ? childInsertion.message : ''
-  const toolbarFeedback = childStatus || operationStatus || (pendingMoves.length ? '正在保存目录…' : '')
+  const toolbarFeedback = importing ? '正在导入…' : childStatus || operationStatus || (pendingMoves.length ? '正在保存目录…' : '')
   const toolbarSaveStatus = editable && !toolbarFeedback ? saveStatus : undefined
   const toolbarStatus = toolbarFeedback || getSaveLabel(toolbarSaveStatus)
+  const currentDocument = showExport && documents && selection
+    ? findDocument(documents, (node) => node.id === selection.id)
+    : undefined
+  const exportMarkdown = displayedArticle?.selection === selection ? currentMarkdown
+    : article?.selection === selection ? article.markdown : null
 
   return (
     <>
+      <input
+        ref={importInput}
+        type="file"
+        accept=".md,.markdown,.zip"
+        hidden
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0]
+          event.currentTarget.value = ''
+          if (file) void handleDocumentImport(file, importParentId.current)
+        }}
+      />
       <nav className="playground-mobile-nav" aria-label="移动端导航">
         <button
           ref={documentToggle}
@@ -707,10 +783,11 @@ export default function Demo() {
           loading={documentList === null}
           selectedId={selection?.id ?? null}
           editable={editable}
-          creatingChild={creatingChild}
-          moveDisabled={creatingChild || deletion !== null || slugChange !== null}
+          treeActionsDisabled={treeActionsDisabled}
+          importDisabled={importDisabled}
           onSelect={handleDocumentSelect}
           onInsertChild={(id) => void handleInsertChild(id)}
+          onImportChild={openImportPicker}
           onRequestDelete={handleRequestDelete}
           onRequestSlugChange={handleRequestSlugChange}
           onMoveDocument={handleMoveDocument}
@@ -840,6 +917,25 @@ export default function Demo() {
           onSave={(slug) => void handleSaveSlug(slug)}
         />
       )}
+      {showExport && documents && (
+        <Suspense fallback={null}>
+          <DocumentExportDialog
+            currentDocumentCount={currentDocument ? countDocuments([currentDocument]) : 0}
+            totalDocumentCount={countDocuments(documents)}
+            currentMarkdown={exportMarkdown}
+            onClose={() => setShowExport(false)}
+            onExport={(exportSelection) => exportDocuments({
+              documents,
+              currentId: currentDocument?.id ?? null,
+              ...exportSelection,
+              readMarkdown: async (id) => {
+                if (id === currentDocument?.id && exportMarkdown !== null) return exportMarkdown
+                return getDraft(id) ?? readPlaygroundDocument(id)
+              },
+            })}
+          />
+        </Suspense>
+      )}
       {toolbarTarget && createPortal(
         <div className="playground-toolbar-controls">
           {(editable || toolbarFeedback) && (
@@ -896,6 +992,29 @@ export default function Demo() {
               <LuCodeXml aria-hidden="true" />
             </button>
           )}
+          {editable && (
+            <button
+              type="button"
+              className="playground-import-button"
+              aria-label="导入"
+              title="导入 Markdown 或 ZIP"
+              disabled={importDisabled}
+              onClick={() => openImportPicker(null)}
+            >
+              <LuUpload aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="playground-export-button"
+            aria-label="导出"
+            aria-haspopup="dialog"
+            title="导出"
+            disabled={!documents?.length}
+            onClick={() => setShowExport(true)}
+          >
+            <LuDownload aria-hidden="true" />
+          </button>
           <button
             type="button"
             className="playground-mode-button"

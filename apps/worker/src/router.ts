@@ -1,15 +1,18 @@
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
 import { createMiddleware } from 'hono/factory'
 import {
   createDocument,
   deleteDocument,
+  importDocuments,
   listDocuments,
   moveDocument,
   readDocument,
   updateDocument,
   updateDocumentSlug,
   type DocumentInput,
+  type ImportedDocument,
 } from './store'
 
 export type WorkerEnvironment = {
@@ -68,6 +71,9 @@ function authorizeWrite(allowPlayground: boolean) {
 
 const requireWriteToken = authorizeWrite(false)
 const requirePlaygroundOrWriteToken = authorizeWrite(true)
+const maxImportDocuments = 1_000
+const maxImportDocumentBytes = 1_900_000 // Leave room for D1's row metadata under its 2 MB limit.
+const maxImportContentBytes = 20 * 1024 * 1024
 
 function isInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value)
@@ -108,6 +114,57 @@ const readInput = createMiddleware<WorkerEnvironment>(async (c, next) => {
 })
 
 export const router = new Hono<WorkerEnvironment>()
+
+router.use('/import', allowMethods(['POST', 'OPTIONS']))
+router.options('/import', documentCors)
+router.post('/import', requirePlaygroundOrWriteToken, bodyLimit({
+  maxSize: 32 * 1024 * 1024,
+  onError: (c) => c.json({ error: 'Import request is too large' }, 413),
+}), async (c) => {
+  const body = await c.req.json<unknown>().catch(() => null)
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return c.json({ error: 'Expected a JSON object' }, 400)
+  }
+
+  const { parent_id, documents } = body as Record<string, unknown>
+  if (parent_id !== null && (!isInteger(parent_id) || parent_id < 1)) {
+    return c.json({ error: 'parent_id must be a positive integer or null' }, 400)
+  }
+  if (!Array.isArray(documents) || !documents.length) {
+    return c.json({ error: 'documents must be a non-empty array' }, 400)
+  }
+  if (documents.length > maxImportDocuments) {
+    return c.json({ error: 'Too many documents in the import' }, 413)
+  }
+
+  const encoder = new TextEncoder()
+  const imported: ImportedDocument[] = []
+  let contentBytes = 0
+  for (const [index, entry] of documents.entries()) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return c.json({ error: 'Each imported document must be an object' }, 400)
+    }
+    const { parent_index, title, content } = entry as Record<string, unknown>
+    if (parent_index !== null && (!isInteger(parent_index) || parent_index < 0 || parent_index >= index)) {
+      return c.json({ error: 'parent_index must be null or refer to an earlier document' }, 400)
+    }
+    if (typeof title !== 'string' || !title.trim() || typeof content !== 'string') {
+      return c.json({ error: 'Each document requires a non-empty title and string content' }, 400)
+    }
+    if (title.length + content.length > maxImportDocumentBytes) {
+      return c.json({ error: 'Import content is too large' }, 413)
+    }
+    const documentBytes = encoder.encode(title).byteLength + encoder.encode(content).byteLength
+    contentBytes += documentBytes
+    if (documentBytes > maxImportDocumentBytes || contentBytes > maxImportContentBytes) {
+      return c.json({ error: 'Import content is too large' }, 413)
+    }
+    imported.push({ parent_index, title, content })
+  }
+
+  const result = await importDocuments(c.env.DB, parent_id, imported)
+  return result ? c.json(result, 201) : c.json({ error: 'Parent document not found' }, 404)
+})
 
 router.use('/', allowMethods(['GET', 'POST', 'OPTIONS']))
 router.use('/:id', readId, allowMethods(['GET', 'PATCH', 'DELETE', 'OPTIONS']))

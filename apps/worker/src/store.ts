@@ -7,6 +7,12 @@ export type DocumentInput = {
 
 export type DocumentPlacement = 'before' | 'after' | 'inside'
 
+export type ImportedDocument = {
+  parent_index: number | null
+  title: string
+  content: string
+}
+
 type DocumentSummary = {
   id: number
   parent_id: number | null
@@ -67,6 +73,34 @@ export function createDocument(
     RETURNING ${documentColumns}
   `).bind(input.parent_id ?? null, input.title, input.content ?? null, input.sort_order ?? (appendToSiblings ? null : 0))
     .first<Document>()
+}
+
+export async function importDocuments(db: D1Database, parentId: number | null, documents: ImportedDocument[]) {
+  // Successful inserts in the batch advance the document ID by one. A child can
+  // locate its imported parent by counting back from the current ID high-water mark.
+  const insert = db.prepare(`
+    WITH target(parent_id) AS MATERIALIZED (
+      SELECT CASE WHEN ?2 IS NULL THEN ?1 ELSE MAX(
+        COALESCE((SELECT seq FROM sqlite_sequence WHERE name = '${documentsTable}'), 0),
+        COALESCE((SELECT MAX(id) FROM ${documentsTable}), 0)
+      ) - ?2 END
+      WHERE ?1 IS NULL OR EXISTS (SELECT 1 FROM ${documentsTable} WHERE id = ?1)
+    )
+    INSERT INTO ${documentsTable} (parent_id, title, content, sort_order)
+    SELECT target.parent_id, ?3, ?4, CASE WHEN ?2 IS NULL THEN COALESCE((
+      SELECT MAX(sort_order) FROM ${documentsTable} WHERE parent_id IS ?1
+    ), 0) ELSE 0 END
+    FROM target
+    RETURNING id
+  `)
+  const inserts = documents.map(({ parent_index, title, content }, index) => {
+    const parentOffset = parent_index === null ? null : index - parent_index - 1
+    return insert.bind(parentId, parentOffset, title, content)
+  })
+  const results = await db.batch<{ id: number }>([...inserts, db.prepare(listDocumentsQuery)])
+  const listed = results.pop() as D1Result<DocumentSummary>
+  const importedIds = results.flatMap(({ results }) => results.map(({ id }) => id))
+  return importedIds.length ? { documents: listed.results, imported_ids: importedIds } : null
 }
 
 export async function updateDocument(

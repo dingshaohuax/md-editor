@@ -15,9 +15,11 @@ export type PlaygroundDocumentNode = {
 }
 
 export type CreatedPlaygroundDocument = DocumentSummary & { content: string | null }
+export type ImportedDocument = { parent_index: number | null; title: string; content: string }
 export type DocumentPlacement = 'before' | 'after' | 'inside'
 
 type DocumentListResponse = { documents: DocumentSummary[] }
+type DocumentImportResponse = DocumentListResponse & { imported_ids: number[] }
 
 const api = axios.create({ timeout: 10_000 })
 const writeHeaders = { Authorization: 'Bearer md-editor-playground-save' }
@@ -69,6 +71,15 @@ export async function createPlaygroundChild(parentId: number): Promise<CreatedPl
     { headers: writeHeaders },
   )
   return data.document
+}
+
+export async function importPlaygroundDocuments(parentId: number | null, documents: ImportedDocument[]) {
+  const { data } = await api.post<DocumentImportResponse>(
+    `${collectionUrl()}/import`,
+    { parent_id: parentId, documents },
+    { headers: writeHeaders, timeout: 30_000 },
+  )
+  return { nodes: buildDocumentTree(data.documents), importedIds: data.imported_ids }
 }
 
 export async function savePlaygroundDocument(id: number, content: string): Promise<void> {
