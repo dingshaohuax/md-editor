@@ -13,8 +13,6 @@ import {
     createVizelLocale,
     createVizelNodeTypes,
     createVizelPopoverController,
-    getVizelTurnIntoOptions,
-    shouldFlipSubmenu,
     type VizelBlockMenuOpenDetail,
     type VizelNodeTypeOption,
 } from '@vizel/core'
@@ -309,21 +307,59 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage }: Pr
             return
         }
         if (opened.sheet) menu.scrollTop = 0
-        else setFlipSubmenu(shouldFlipSubmenu(menu.getBoundingClientRect(), 200))
         if (focusSubmenuOnOpen.current) {
             const page = opened.sheet ? menu : submenuRef.current
             page?.querySelector<HTMLElement>(enabledItem)?.focus({ preventScroll: true })
         }
         focusSubmenuOnOpen.current = false
+        if (opened.sheet) return
+
+        const panel = submenuRef.current
+        const trigger = menu.querySelector<HTMLElement>(`[data-block-submenu="${submenu}"]`)
+        const view = menu.ownerDocument.defaultView
+        if (!panel || !trigger || !view) return
+
+        const positionPanel = () => {
+            const { left, top } = menu.getBoundingClientRect()
+            const { clientWidth, clientHeight } = menu.ownerDocument.documentElement
+            const margin = 8
+            const gap = 4
+            // Use layout dimensions so the parent menu's entry scale doesn't shift the submenu.
+            const leftSpace = left - gap - margin
+            const rightSpace = clientWidth - left - menu.offsetWidth - gap - margin
+            panel.style.maxInlineSize = ''
+            const flip = panel.offsetWidth > rightSpace && leftSpace > rightSpace
+            setFlipSubmenu(flip)
+            panel.style.maxInlineSize = `${Math.max(0, flip ? leftSpace : rightSpace)}px`
+
+            const anchorTop = top + menu.clientTop + trigger.offsetTop
+            const panelTop = Math.max(margin, Math.min(anchorTop, clientHeight - margin - panel.offsetHeight))
+            panel.style.top = `${panelTop - top - menu.clientTop}px`
+        }
+        positionPanel()
+        let resizeFrame = 0
+        const onResize = () => {
+            view.cancelAnimationFrame(resizeFrame)
+            resizeFrame = view.requestAnimationFrame(positionPanel)
+        }
+        view.addEventListener('resize', onResize)
+        return () => {
+            view.removeEventListener('resize', onResize)
+            view.cancelAnimationFrame(resizeFrame)
+        }
     }, [opened, submenu])
 
     if (!opened) return null
     const { pos, node, tableTarget, sheet } = opened
     const closeMenu = sheet ? dismiss : closePopover
-    const turnIntoOptions = getVizelTurnIntoOptions(editor, sheet ? blockMenuNonHeadingTypes : blockMenuNodeTypes)
+    const turnIntoOptions = blockMenuNonHeadingTypes.filter((nodeType) => nodeType.name === 'paragraph' || !nodeType.isActive(editor))
     const spec = buildVizelBlockMenuSpec(blockMenuActions, turnIntoOptions, submenu === 'transform', blockMenuLocale)
     const submenuLabel = submenu === 'table' ? '表格操作' : submenu === 'insert' ? '插入' : spec.submenu.root['aria-label']
     const currentHeading = node.type.name === 'heading' ? `heading${node.attrs.level}` : null
+    const { doc } = editor.state
+    const parent = pos < doc.content.size ? doc.resolve(pos).parent : null
+    const tableRole = parent?.type.spec.tableRole
+    const currentParagraph = node.type.name === 'paragraph' && (parent === doc || tableRole === 'cell' || tableRole === 'header_cell')
 
     function openSubmenu(next: Submenu, focus: boolean) {
         if (submenu === next) {
@@ -496,7 +532,7 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage }: Pr
         </>
     )
 
-    const secondaryItems = submenu && (sheet || submenu !== 'transform' || spec.submenu.sections.length > 0) && (
+    const secondaryItems = submenu && (
         <>
             {submenu === 'insert' ? (
                 <>
@@ -552,27 +588,36 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage }: Pr
                 </>
             ) : (
                 <>
-                    {sheet && (
-                        <div className="md-editor-block-sheet-heading-options" role="group" aria-label="标题级别">
-                            {blockMenuHeadingTypes.map((nodeType) => {
-                                const current = nodeType.name === currentHeading
-                                return (
-                                    <MenuItem
-                                        key={nodeType.name}
-                                        icon={nodeType.icon}
-                                        label={nodeType.label}
-                                        iconOnly
-                                        aria-current={current || undefined}
-                                        disabled={current}
-                                        onClick={() => turnInto(nodeType)}
-                                    />
-                                )
-                            })}
-                        </div>
-                    )}
-                    {spec.submenu.sections.flatMap((section) => section.items.map(({ key, data: { nodeType } }) => (
-                        <MenuItem key={key} icon={nodeType.icon} label={nodeType.label} onClick={() => turnInto(nodeType)} />
-                    )))}
+                    <div className="md-editor-block-heading-options" role="group" aria-label="标题级别">
+                        {blockMenuHeadingTypes.map((nodeType) => {
+                            const current = nodeType.name === currentHeading
+                            return (
+                                <MenuItem
+                                    key={nodeType.name}
+                                    icon={nodeType.icon}
+                                    label={nodeType.label}
+                                    title={sheet ? undefined : nodeType.label}
+                                    iconOnly
+                                    aria-current={current || undefined}
+                                    disabled={current}
+                                    onClick={() => turnInto(nodeType)}
+                                />
+                            )
+                        })}
+                    </div>
+                    {spec.submenu.sections.flatMap((section) => section.items.map(({ key, data: { nodeType } }) => {
+                        const current = nodeType.name === 'paragraph' && currentParagraph
+                        return (
+                            <MenuItem
+                                key={key}
+                                icon={nodeType.icon}
+                                label={nodeType.label}
+                                aria-current={current || undefined}
+                                disabled={current}
+                                onClick={() => turnInto(nodeType)}
+                            />
+                        )
+                    }))}
                 </>
             )}
         </>
