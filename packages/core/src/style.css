@@ -26,8 +26,13 @@
   background-color: var(--vizel-background);
 }
 
-.md-editor-theme[data-vizel-theme='dark'] .md-editor-content a {
-  color: var(--vizel-primary);
+.md-editor-theme .md-editor-content a[href] {
+  color: color-mix(in oklab, var(--vizel-primary), var(--vizel-foreground) 16%);
+  text-decoration: none;
+}
+
+.md-editor-theme .md-editor-content a[href]:is(:hover, :focus-visible) {
+  color: var(--vizel-primary-hover);
 }
 
 .md-editor-theme[data-vizel-theme='dark'] .md-editor-content blockquote {
@@ -1133,6 +1138,139 @@
   background: var(--vizel-primary);
 }
 
+.md-editor-link-dialog {
+  box-sizing: border-box;
+  container-type: inline-size;
+  inline-size: min(24rem, calc(100% - 1.5rem));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--vizel-border);
+  border-radius: var(--vizel-radius-2xl);
+  background: var(--vizel-background);
+  color: var(--vizel-foreground);
+  box-shadow: var(--vizel-shadow-2xl);
+  font: 0.875rem/1.45 var(--vizel-font-sans, system-ui, sans-serif);
+}
+
+.md-editor-link-dialog::backdrop {
+  background: rgb(15 23 42 / 32%);
+  backdrop-filter: blur(2px);
+}
+
+.md-editor-link-dialog form {
+  margin: 0;
+}
+
+.md-editor-link-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.75rem clamp(0.75rem, 4vw, 1.125rem);
+}
+
+.md-editor-link-field {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0 clamp(0.75rem, 4vw, 1.125rem) 1rem;
+}
+
+.md-editor-link-field input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 2.625rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--vizel-border);
+  border-radius: var(--vizel-radius-lg);
+  background: var(--vizel-background);
+  color: var(--vizel-foreground);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.md-editor-link-field input:focus {
+  border-color: var(--vizel-primary);
+  outline: 0;
+  box-shadow: 0 0 0 3px var(--vizel-primary-bg);
+}
+
+.md-editor-link-field input[aria-invalid='true'] {
+  border-color: var(--vizel-destructive);
+  box-shadow: 0 0 0 3px var(--vizel-destructive-bg);
+}
+
+.md-editor-link-field p {
+  margin: 0;
+  color: var(--vizel-destructive);
+  font-size: 0.8125rem;
+}
+
+.md-editor-link-dialog :is(.md-editor-link-action, .md-editor-link-close, .md-editor-link-save) {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-block-size: 2.25rem;
+  min-inline-size: 2.25rem;
+  padding-inline: 0.375rem;
+  border: 0;
+  border-radius: var(--vizel-radius-lg);
+  background: transparent;
+  color: var(--vizel-foreground-secondary);
+  font: inherit;
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.md-editor-link-dialog svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.md-editor-link-close {
+  margin-inline-start: auto;
+}
+
+.md-editor-link-dialog :is(.md-editor-link-action, .md-editor-link-close):hover {
+  background: var(--vizel-hover-bg);
+  color: var(--vizel-foreground);
+}
+
+.md-editor-link-dialog .md-editor-link-remove:hover {
+  background: var(--vizel-destructive-bg);
+  color: var(--vizel-destructive);
+}
+
+.md-editor-link-dialog .md-editor-link-save {
+  min-inline-size: 2.5rem;
+  min-block-size: 2.5rem;
+  padding: 0;
+  color: color-mix(in oklab, var(--vizel-success), var(--vizel-foreground) 22%);
+}
+
+.md-editor-link-dialog :is(a, button):focus-visible {
+  outline: 2px solid var(--vizel-primary);
+  outline-offset: 2px;
+}
+
+@container (max-width: 15rem) {
+  .md-editor-link-action span {
+    display: none;
+  }
+}
+
+@media (any-pointer: coarse) {
+  .md-editor-link-dialog :is(.md-editor-link-action, .md-editor-link-close, .md-editor-link-save) {
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+  }
+}
+
 .md-editor-math-dialog[open] {
   display: flex;
   flex-direction: column;
@@ -1163,7 +1301,8 @@
   color: var(--vizel-primary);
 }
 
-.md-editor-math-actions svg {
+.md-editor-math-actions svg,
+.md-editor-link-dialog .md-editor-link-save svg {
   inline-size: 1.125rem;
   block-size: 1.125rem;
 }

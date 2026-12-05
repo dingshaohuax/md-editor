@@ -1,11 +1,12 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { NodeSelection, type Selection } from '@tiptap/pm/state'
-import { useEditorState, type Editor } from '@tiptap/react'
+import { NodeSelection, TextSelection, type Selection } from '@tiptap/pm/state'
+import { getMarkRange, useEditorState, type Editor } from '@tiptap/react'
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus'
 import type {} from '@tiptap/starter-kit' // Load the extension command declarations.
-import { useId, useRef, type FormEvent, type ReactElement } from 'react'
-import { LuArrowRightLeft, LuBold, LuImagePlus, LuItalic, LuMoveHorizontal, LuPencil, LuRotateCcw, LuStrikethrough, LuTrash2, LuUnderline } from 'react-icons/lu'
+import { useId, useRef, useState, type FormEvent, type ReactElement } from 'react'
+import { LuArrowRightLeft, LuBold, LuImagePlus, LuItalic, LuLink, LuMoveHorizontal, LuPencil, LuRotateCcw, LuStrikethrough, LuTrash2, LuUnderline } from 'react-icons/lu'
 import { canUseInlineMath } from './inline-math'
+import LinkDialog, { type LinkDraft } from './link-dialog'
 import { applyMathEdit, canPlaceMath, isMathSelection, type MathKind } from './math-edit'
 
 interface Props {
@@ -23,6 +24,18 @@ function hasMenuFocus({ editor, element, view }: Parameters<NonNullable<BubbleMe
     return editor.isEditable && (view.hasFocus() || element.contains(element.ownerDocument.activeElement))
 }
 
+function getSelectedLink(editor: Editor) {
+    const { doc, schema, selection } = editor.state
+    if (!(selection instanceof TextSelection)) return null
+
+    const type = schema.marks.link
+    const range = getMarkRange(selection.$from, type)
+    if (!range || range.to < selection.to) return null
+
+    const href = doc.resolve(range.from).nodeAfter?.marks.find((mark) => mark.type === type)?.attrs.href
+    return typeof href === 'string' && href ? { range, href } : null
+}
+
 function getMathConversion(doc: ProseMirrorNode, selection: NodeSelection) {
     const kind: MathKind = selection.node.isInline ? 'block' : 'inline'
     const latex: string = selection.node.attrs.latex
@@ -33,7 +46,7 @@ function getMathConversion(doc: ProseMirrorNode, selection: NodeSelection) {
 }
 
 export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMath }: Props): ReactElement {
-    const { bold, italic, strike, underline, canResetImageSize, mathConversion } = useEditorState({
+    const { bold, italic, strike, underline, linkActive, canSetLink, canResetImageSize, mathConversion } = useEditorState({
         editor,
         selector: ({ editor }) => {
             const { selection } = editor.state
@@ -43,15 +56,30 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMa
                 italic: editor.isActive('italic'),
                 strike: editor.isActive('strike'),
                 underline: editor.isActive('underline'),
+                linkActive: !!getSelectedLink(editor),
+                canSetLink: selection instanceof TextSelection && !selection.empty && editor.can().setLink({ href: '#' }),
                 canResetImageSize: image?.node.attrs.width != null || image?.node.attrs.height != null,
                 mathConversion: isMathSelection(selection) ? getMathConversion(editor.state.doc, selection) : null,
             }
         },
     })
+    const [linkDraft, setLinkDraft] = useState<LinkDraft | null>(null)
     const widthDialog = useRef<HTMLDialogElement>(null)
     const widthInput = useRef<HTMLInputElement>(null)
     const widthTarget = useRef<NodeSelection | null>(null)
     const widthLabelId = useId()
+
+    function openLinkDialog() {
+        const { doc, selection } = editor.state
+        if (!editor.isEditable || !(selection instanceof TextSelection) || selection.empty) return
+
+        const link = getSelectedLink(editor)
+        setLinkDraft({
+            doc,
+            range: link?.range ?? { from: selection.from, to: selection.to },
+            href: link?.href,
+        })
+    }
 
     function openWidthDialog() {
         const { selection } = editor.state
@@ -144,6 +172,17 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMa
                 >
                     <LuUnderline aria-hidden="true" />
                 </button>
+                {canSetLink && (
+                    <button
+                        type="button"
+                        aria-label={linkActive ? '编辑链接' : '添加链接'}
+                        title={linkActive ? '编辑链接' : '添加链接'}
+                        aria-pressed={linkActive}
+                        onClick={openLinkDialog}
+                    >
+                        <LuLink aria-hidden="true" />
+                    </button>
+                )}
             </BubbleMenu>
             <BubbleMenu
                 editor={editor}
@@ -223,6 +262,7 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMa
                     {mathConversion?.kind === 'block' ? '转公式块' : '转行内'}
                 </button>
             </BubbleMenu>
+            {linkDraft && <LinkDialog editor={editor} draft={linkDraft} onClose={() => setLinkDraft(null)} />}
             <dialog
                 ref={widthDialog}
                 className="md-editor-image-width-dialog"
