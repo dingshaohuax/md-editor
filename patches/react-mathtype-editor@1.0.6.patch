@@ -1,0 +1,161 @@
+diff --git a/dist/index.esm.js b/dist/index.esm.js
+index 3b8c5c5787d179c10c1ffe1a462dc9d10aaf8bbd..d62ba3a31cac0c590a4d5bfe396fb945c4e7c839 100644
+--- a/dist/index.esm.js
++++ b/dist/index.esm.js
+@@ -340,7 +340,7 @@ const X = [
+       "\\Delta H=-\\text{Q kJ/mol}"
+     ]
+   }
+-], ae = ({ defaultValue: C, onChange: B, className: U, style: V }) => {
++], ae = ({ defaultValue: C, onChange: B, className: U, style: V, toolbarActions, editorControls }) => {
+   var H, K;
+   const [N, z] = k(((H = X[0]) == null ? void 0 : H.name) || "1"), [_, Q] = k("mathlive"), [$, E] = k(C || ""), d = F(null), T = F(null), [A, G] = k({ previous: !1, next: !1 });
+   L(() => {
+@@ -367,23 +367,13 @@ const X = [
+     const t = M.current.querySelectorAll(".segmented-item")[_ === "mathlive" ? 0 : 1];
+     t && Y({ width: t.offsetWidth, transform: `translateX(${t.offsetLeft}px)` });
+   }, [_]), L(() => {
+-    const e = C || "";
+-    E(e), setTimeout(() => {
+-      if (d.current && d.current.value !== e) {
+-        let t = e.trim();
+-        t.startsWith("$") && t.endsWith("$") && t.length > 2 && (t = t.slice(1, -1)), d.current.value = t;
+-      }
+-    }, 100);
++    E(C || "");
+   }, [C]), L(() => {
+     B && B($);
+   }, [$]);
+   const j = (e) => {
+-    Q(e), e === "mathlive" ? setTimeout(() => {
+-      if (d.current) {
+-        let t = $.trim();
+-        t.startsWith("$") && t.endsWith("$") && t.length > 2 && (t = t.slice(1, -1)), d.current.value = t;
+-      }
+-    }, 0) : d.current && E(d.current.getValue());
++    if (e === "latex") window.mathVirtualKeyboard?.hide();
++    Q(e);
+   };
+   L(() => {
+     let e = !0, t;
+@@ -392,6 +382,12 @@ const X = [
+         return;
+       const l = d.current;
+       if (l) {
++        l.macros = {
++          ...l.macros,
++          href: { args: 2, def: "#2" },
++          htmlData: { args: 2, def: "#2" },
++          htmlStyle: { args: 2, def: "#2" },
++        };
+         if (l.shadowRoot) {
+           const a = document.createElement("style");
+           a.textContent = `
+@@ -513,66 +509,46 @@ const X = [
+     return customElements.get("math-field") ? f() : customElements.whenDefined("math-field").then(f), () => {
+       e = !1, t && t();
+     };
+-  }, []);
++  }, [_]);
++  L(() => {
++    const field = d.current;
++    if (field && field.getValue() !== $) field.setValue($, { silenceNotifications: true });
++  }, [_, $]);
+   const Z = (e) => {
+     _ === "mathlive" ? d.current && (d.current.focus(), d.current.executeCommand(["insert", e])) : E((t) => t + e);
+   }, P = (e) => {
+     E(e.target.value);
+   }, ee = (e) => {
+-    if (!e)
+-      return "";
+-    const t = /(\\\[[\s\S]*?\\\])|(\$\$[\s\S]*?\$\$)|(\\\([\s\S]*?\\\))|(\$[^$]+\$)/g;
+-    if (!e.match(t)) {
+-      if (e.includes("\\") || e.includes("$"))
+-        try {
+-          return O.renderToString(e, { throwOnError: !0, strict: !1, trust: !0 });
+-        } catch {
+-          return e.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+-        }
+-      return e.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+-    }
+-    let f = 0, l = "", b = t.exec(e);
+-    for (; b !== null; ) {
+-      const W = e.slice(f, b.index);
+-      l += W.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+-      const o = b[0];
+-      let a = "", i = !1;
+-      o.startsWith("\\[") || o.startsWith("$$") ? (a = o.slice(2, -2), i = !0) : o.startsWith("\\(") ? (a = o.slice(2, -2), i = !1) : o.startsWith("$") && (a = o.slice(1, -1), i = !1);
+-      let h = !0;
+-      for (; h; )
+-        h = !1, a = a.trim(), (a.startsWith("\\(") && a.endsWith("\\)") || a.startsWith("\\[") && a.endsWith("\\]") || a.startsWith("$$") && a.endsWith("$$")) && (a = a.slice(2, -2), h = !0);
+-      try {
+-        l += O.renderToString(a, {
+-          throwOnError: !1,
+-          displayMode: i,
+-          strict: !1,
+-          trust: !0
+-        });
+-      } catch {
+-        l += `<span style="color: red;">${o}</span>`;
+-      }
+-      f = t.lastIndex, b = t.exec(e);
++    if (!e) return "";
++    try {
++      return O.renderToString(e, { throwOnError: false, displayMode: true, trust: false });
++    } catch {
++      return e.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+     }
+-    return l += e.slice(f).replace(/</g, "&lt;").replace(/>/g, "&gt;"), l;
+   };
+-  return /* @__PURE__ */ r.createElement("div", { className: ["MathEditor", "react-mathtype-editor", U].filter(Boolean).join(" "), style: V }, /* @__PURE__ */ r.createElement("div", { className: "mathBody" }, /* @__PURE__ */ r.createElement("div", { className: "modeSegmented" }, /* @__PURE__ */ r.createElement("div", { className: "segmented", ref: M }, /* @__PURE__ */ r.createElement("div", { className: "segmented-thumb", style: J }), /* @__PURE__ */ r.createElement(
++  return /* @__PURE__ */ r.createElement("div", { className: ["MathEditor", "react-mathtype-editor", U].filter(Boolean).join(" "), style: V }, /* @__PURE__ */ r.createElement("div", { className: "modeSegmented" }, /* @__PURE__ */ r.createElement("div", { className: "segmented", ref: M }, /* @__PURE__ */ r.createElement("div", { className: "segmented-thumb", style: J }), /* @__PURE__ */ r.createElement(
+     "button",
+     {
++      type: "button",
+       className: `segmented-item${_ === "mathlive" ? " active" : ""}`,
++      "aria-label": "MathType 编辑",
+       onClick: () => j("mathlive")
+     },
+-    "MathType 编辑"
++    "MathType", /* @__PURE__ */ r.createElement("span", { className: "mode-label-suffix" }, " 编辑")
+   ), /* @__PURE__ */ r.createElement(
+     "button",
+     {
++      type: "button",
+       className: `segmented-item${_ === "latex" ? " active" : ""}`,
++      "aria-label": "LaTeX 编辑",
+       onClick: () => j("latex")
+     },
+-    "LaTex 编辑"
+-  ))), /* @__PURE__ */ r.createElement("div", { className: "editContent" }, _ === "mathlive" ? /* @__PURE__ */ r.createElement("div", { className: "editKatax" }, /* @__PURE__ */ r.createElement("p", { className: "title" }, "公式编辑区域（支持直接粘贴公式）："), /* @__PURE__ */ r.createElement("math-field", { ref: d, className: "mathField" })) : /* @__PURE__ */ r.createElement(r.Fragment, null, /* @__PURE__ */ r.createElement("div", { className: "editKatax" }, /* @__PURE__ */ r.createElement("p", { className: "title" }, "latex编辑区域："), /* @__PURE__ */ r.createElement(
++    "LaTeX", /* @__PURE__ */ r.createElement("span", { className: "mode-label-suffix" }, " 编辑")
++  )), editorControls, toolbarActions), /* @__PURE__ */ r.createElement("div", { className: "mathBody" }, /* @__PURE__ */ r.createElement("div", { className: "editContent" }, _ === "mathlive" ? /* @__PURE__ */ r.createElement("div", { className: "editKatax" }, /* @__PURE__ */ r.createElement("math-field", { ref: d, className: "mathField", "aria-label": "公式", "math-virtual-keyboard-policy": "manual" })) : /* @__PURE__ */ r.createElement(r.Fragment, null, /* @__PURE__ */ r.createElement("div", { className: "editKatax" }, /* @__PURE__ */ r.createElement(
+     "textarea",
+     {
+       className: "latex-textarea",
++      "aria-label": "LaTeX",
+       value: $,
+       onChange: P,
+       style: { height: "60px" }
+@@ -599,7 +575,7 @@ const X = [
+       key: `${N}-${t}`,
+       onClick: () => Z(e),
+       dangerouslySetInnerHTML: {
+-        __html: O.renderToString(e)
++        __html: O.renderToString(e, { throwOnError: false, trust: false })
+       }
+     }
+   )))));
+diff --git a/dist/types/MathTypeEditor.d.ts b/dist/types/MathTypeEditor.d.ts
+index d9e2dd3d7853b3fed4662267e11242ca94d016ab..cac28b3173dbf738ec7bf165822d3ed1730652fa 100644
+--- a/dist/types/MathTypeEditor.d.ts
++++ b/dist/types/MathTypeEditor.d.ts
+@@ -9,6 +9,8 @@ export interface MathTypeEditorProps {
+     onChange?: (value: string) => void;
+     className?: string;
+     style?: MathTypeEditorStyle;
++    toolbarActions?: React.ReactNode;
++    editorControls?: React.ReactNode;
+ }
+ declare const MathTypeEditor: React.FC<MathTypeEditorProps>;
+ export default MathTypeEditor;

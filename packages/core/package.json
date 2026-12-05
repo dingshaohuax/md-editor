@@ -9,7 +9,8 @@
     "directory": "packages/core"
   },
   "files": [
-    "dist"
+    "dist",
+    "THIRD_PARTY_NOTICES.txt"
   ],
   "scripts": {
     "build": "tsdown",
@@ -19,6 +20,7 @@
   "devDependencies": {
     "@tsdown/css": "^0.23.7",
     "@types/react": "^19.3.0",
+    "react-mathtype-editor": "1.0.6",
     "tsdown": "^0.23.7"
   },
   "peerDependencies": {
@@ -29,6 +31,9 @@
       "generator": "oxc"
     },
     "platform": "neutral",
+    "deps": {
+      "alwaysBundle": ["react-mathtype-editor"]
+    },
     "css": {
       "inject": true
     }
@@ -41,6 +46,7 @@
     "@base-ui/react": "1.9.0",
     "@tiptap/extension-code-block-lowlight": "3.35.0",
     "@tiptap/extension-drag-handle": "3.35.0",
+    "@tiptap/extension-mathematics": "3.35.0",
     "@tiptap/extension-paragraph": "3.35.0",
     "@tiptap/extension-table-of-contents": "3.35.0",
     "@tiptap/markdown": "3.35.0",
@@ -51,8 +57,10 @@
     "@visimer/dom": "1.2.0",
     "@vizel/core": "2.0.2",
     "@vizel/react": "2.0.2",
+    "katex": "0.17.0",
     "lowlight": "3.3.0",
     "marked": "17.0.6",
+    "mathlive": "0.111.4",
     "mermaid": "^11.17.2",
     "react-icons": "^5.7.0"
   }

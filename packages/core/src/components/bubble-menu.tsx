@@ -1,14 +1,19 @@
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { NodeSelection, type Selection } from '@tiptap/pm/state'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus'
 import type {} from '@tiptap/starter-kit' // Load the extension command declarations.
 import { useId, useRef, type FormEvent, type ReactElement } from 'react'
-import { LuBold, LuImagePlus, LuItalic, LuMoveHorizontal, LuRotateCcw, LuStrikethrough, LuTrash2, LuUnderline } from 'react-icons/lu'
+import { LuArrowRightLeft, LuBold, LuImagePlus, LuItalic, LuMoveHorizontal, LuPencil, LuRotateCcw, LuSigma, LuStrikethrough, LuTrash2, LuUnderline } from 'react-icons/lu'
+import { canUseInlineMath } from './inline-math'
+import { applyMathEdit, canPlaceMath, inlineInsertionRange, isMathSelection, type MathKind } from './math-edit'
 
 interface Props {
     editor: Editor
     options?: BubbleMenuProps['options']
     onReplaceImage?: (position: number) => void
+    onInsertInlineMath: () => void
+    onEditMath: (node: ProseMirrorNode, pos: number) => void
 }
 
 function isImageSelection(selection: Selection): selection is NodeSelection {
@@ -19,18 +24,30 @@ function hasMenuFocus({ editor, element, view }: Parameters<NonNullable<BubbleMe
     return editor.isEditable && (view.hasFocus() || element.contains(element.ownerDocument.activeElement))
 }
 
-export default function MyBubbleMenu({ editor, options, onReplaceImage }: Props): ReactElement {
-    const { bold, italic, strike, underline, canResetImageSize } = useEditorState({
+function getMathConversion(doc: ProseMirrorNode, selection: NodeSelection) {
+    const kind: MathKind = selection.node.isInline ? 'block' : 'inline'
+    const latex: string = selection.node.attrs.latex
+    let disabledReason: string | undefined
+    if (kind === 'inline' && !canUseInlineMath(latex)) disabledReason = '此公式的 LaTeX 无法保存为行内格式'
+    else if (!canPlaceMath(doc, selection, kind)) disabledReason = '当前位置无法转换公式类型'
+    return { kind, latex, disabledReason }
+}
+
+export default function MyBubbleMenu({ editor, options, onReplaceImage, onInsertInlineMath, onEditMath }: Props): ReactElement {
+    const { bold, italic, strike, underline, canResetImageSize, canInsertInlineMath, mathConversion } = useEditorState({
         editor,
         selector: ({ editor }) => {
             const { selection } = editor.state
             const image = isImageSelection(selection) ? selection : null
+            const inlineRange = inlineInsertionRange(selection)
             return {
                 bold: editor.isActive('bold'),
                 italic: editor.isActive('italic'),
                 strike: editor.isActive('strike'),
                 underline: editor.isActive('underline'),
                 canResetImageSize: image?.node.attrs.width != null || image?.node.attrs.height != null,
+                canInsertInlineMath: !!inlineRange && canPlaceMath(editor.state.doc, inlineRange, 'inline'),
+                mathConversion: isMathSelection(selection) ? getMathConversion(editor.state.doc, selection) : null,
             }
         },
     })
@@ -66,6 +83,16 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage }: Props)
             .setNodeAttribute(target.from, 'width', width)
             .setNodeAttribute(target.from, 'height', null)
         editor.view.dispatch(transaction)
+    }
+
+    function convertMath() {
+        const { doc, selection } = editor.state
+        if (!editor.isEditable || !isMathSelection(selection)) return
+
+        const { kind, latex, disabledReason } = getMathConversion(doc, selection)
+        if (!disabledReason) {
+            editor.chain().focus().command(({ tr }) => applyMathEdit(tr, selection, kind, latex)).scrollIntoView().run()
+        }
     }
 
     return (
@@ -120,6 +147,11 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage }: Props)
                 >
                     <LuUnderline aria-hidden="true" />
                 </button>
+                {canInsertInlineMath && (
+                    <button type="button" aria-label="公式" title="公式" onClick={onInsertInlineMath}>
+                        <LuSigma aria-hidden="true" />
+                    </button>
+                )}
             </BubbleMenu>
             <BubbleMenu
                 editor={editor}
@@ -170,6 +202,33 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage }: Props)
                 >
                     <LuTrash2 aria-hidden="true" />
                     删除
+                </button>
+            </BubbleMenu>
+            <BubbleMenu
+                editor={editor}
+                options={options}
+                updateDelay={0}
+                className="md-editor-bubble-menu md-editor-math-menu"
+                role="group"
+                aria-label="公式操作"
+                shouldShow={(context) => hasMenuFocus(context) && isMathSelection(context.state.selection)}
+            >
+                <button type="button" onClick={() => {
+                    if (editor.isEditable && isMathSelection(editor.state.selection)) editor.chain().focus().deleteSelection().run()
+                }}>
+                    <LuTrash2 aria-hidden="true" />
+                    删除
+                </button>
+                <button type="button" onClick={() => {
+                    const { selection } = editor.state
+                    if (isMathSelection(selection)) onEditMath(selection.node, selection.from)
+                }}>
+                    <LuPencil aria-hidden="true" />
+                    编辑
+                </button>
+                <button type="button" disabled={!mathConversion || !!mathConversion.disabledReason} title={mathConversion?.disabledReason} onClick={convertMath}>
+                    <LuArrowRightLeft aria-hidden="true" />
+                    {mathConversion?.kind === 'block' ? '转公式块' : '转行内'}
                 </button>
             </BubbleMenu>
             <dialog

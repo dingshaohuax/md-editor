@@ -1,6 +1,7 @@
 /// <reference path="../assets.d.ts" />
 export type {} from '@tiptap/markdown' // Expose Tiptap's Markdown command types to consumers.
 import "@vizel/core/styles.css"
+import 'katex/dist/katex.min.css'
 import "./style.css"
 
 export { default, type EditorTheme } from './components/editor'

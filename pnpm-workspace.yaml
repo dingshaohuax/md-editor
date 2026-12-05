@@ -5,3 +5,8 @@ minimumReleaseAge: 0
 allowBuilds:
   esbuild: true
   workerd: true
+patchedDependencies:
+  react-mathtype-editor@1.0.6: patches/react-mathtype-editor@1.0.6.patch
+overrides:
+  react-mathtype-editor@1.0.6>katex: 0.17.0
+  react-mathtype-editor@1.0.6>mathlive: 0.111.4

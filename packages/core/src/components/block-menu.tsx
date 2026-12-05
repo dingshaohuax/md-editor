@@ -22,14 +22,16 @@ import type { IconType } from 'react-icons'
 import {
     LuArrowDown, LuArrowLeft, LuArrowRight, LuArrowRightLeft, LuClipboard, LuCode, LuCopyPlus, LuGitGraph,
     LuHeading1, LuHeading2, LuHeading3, LuHeading4, LuHeading5, LuHeading6, LuImage, LuList, LuListOrdered,
-    LuMessageSquareWarning, LuPilcrow, LuPlus, LuQuote, LuScissors, LuTable, LuTrash2, LuX,
+    LuMessageSquareWarning, LuPilcrow, LuPlus, LuQuote, LuScissors, LuSigma, LuTable, LuTrash2, LuX,
 } from 'react-icons/lu'
 import { defaultDiagramCode } from './diagram'
+import { canPlaceMath, inlineInsertionRange, type MathRange, type MathRanges } from './math-edit'
 
 interface Props {
     editor: Editor
     portalContainer: RefObject<HTMLDivElement | null>
     onInsertImage?: (position: number) => void
+    onInsertMath: (ranges: MathRanges) => void
 }
 
 type Submenu = 'transform' | 'insert' | 'table'
@@ -141,6 +143,7 @@ const blockMenuIcons: Partial<Record<VizelIconProps['name'], IconType>> = {
     heading5: LuHeading5,
     heading6: LuHeading6,
     image: LuImage,
+    mathBlock: LuSigma,
     mermaid: LuGitGraph,
     orderedList: LuListOrdered,
     paragraph: LuPilcrow,
@@ -170,7 +173,7 @@ function MenuItem({ icon, label, shortcut, iconOnly, className = '', ...props }:
     )
 }
 
-export default function BlockMenu({ editor, portalContainer, onInsertImage }: Props): ReactElement | null {
+export default function BlockMenu({ editor, portalContainer, onInsertImage, onInsertMath }: Props): ReactElement | null {
     const [opened, setOpened] = useState<OpenedBlock | null>(null)
     const [submenu, setSubmenu] = useState<Submenu | null>(null)
     const [flipSubmenu, setFlipSubmenu] = useState(false)
@@ -382,20 +385,47 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage }: Pr
         closeMenu()
     }
 
-    function insertBlock(content: JSONContent, cursorOffset?: number) {
-        closeMenu()
-        if (!editor.isEditable || editor.state.doc.nodeAt(pos) !== node) return
+    function blockInsertionRange(): MathRange | null {
+        if (editor.isDestroyed || !editor.isEditable) return null
+        const { doc } = editor.state
+        if (pos >= doc.content.size || doc.nodeAt(pos) !== node) return null
 
-        const block = editor.state.doc.resolve(pos)
+        const block = doc.resolve(pos)
         const end = block.depth === 0 ? pos + node.nodeSize : block.after(1)
         const replaceEmptyParagraph = block.depth === 0 && node.type.name === 'paragraph' && node.childCount === 0
-        const from = replaceEmptyParagraph ? pos : end
+        return { from: replaceEmptyParagraph ? pos : end, to: end }
+    }
+
+    function insertBlock(content: JSONContent, cursorOffset?: number): boolean {
+        const range = blockInsertionRange()
+        if (!range) return false
+        const { from } = range
 
         const chain = editor.chain()
             .focus()
-            .insertContentAt({ from, to: end }, content, { updateSelection: false })
+            .insertContentAt(range, content, { updateSelection: false })
         const selection = cursorOffset === undefined ? chain.setNodeSelection(from) : chain.setTextSelection(from + cursorOffset)
-        selection.scrollIntoView().run()
+        return selection.scrollIntoView().run()
+    }
+
+    function insertAndClose(content: JSONContent, cursorOffset?: number) {
+        closeMenu()
+        insertBlock(content, cursorOffset)
+    }
+
+    function startMathInsertion() {
+        const block = blockInsertionRange()
+        const { doc, selection } = editor.state
+        closeMenu()
+        if (!block) return
+
+        const caret = inlineInsertionRange(selection)
+        const end = pos + node.nodeSize - 1
+        const inlineRange = caret && caret.from > pos && caret.from <= end ? caret : { from: end, to: end }
+        const inline = (node.inlineContent || inlineRange === caret) && canPlaceMath(doc, inlineRange, 'inline')
+            ? inlineRange
+            : block
+        onInsertMath({ inline, block })
     }
 
     function insertTable() {
@@ -536,12 +566,13 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage }: Pr
         <>
             {submenu === 'insert' ? (
                 <>
-                    <MenuItem icon="codeBlock" label="代码块" onClick={() => insertBlock({ type: 'codeBlock' }, 1)} />
-                    <MenuItem icon="mermaid" label="流程图" onClick={() => insertBlock({
+                    <MenuItem icon="codeBlock" label="代码块" onClick={() => insertAndClose({ type: 'codeBlock' }, 1)} />
+                    <MenuItem icon="mermaid" label="流程图" onClick={() => insertAndClose({
                         type: 'diagram',
                         attrs: { type: 'mermaid', code: defaultDiagramCode },
                     })} />
-                    <MenuItem icon="callout" label="提示块" onClick={() => insertBlock({
+                    <MenuItem icon="mathBlock" label="公式" onClick={startMathInsertion} />
+                    <MenuItem icon="callout" label="提示块" onClick={() => insertAndClose({
                         type: 'callout',
                         attrs: { kind: 'tip', syntax: 'github' },
                         content: [{ type: 'paragraph' }],

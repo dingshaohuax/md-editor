@@ -1,5 +1,6 @@
 import { Markdown, type MarkdownExtensionOptions } from '@tiptap/markdown'
 import { Marked, Tokenizer } from 'marked'
+import { serializeInlineMathMarkdown } from './inline-math.ts'
 
 const EditorMarkdown = Markdown.extend({
     addOptions() {
@@ -26,6 +27,14 @@ const EditorMarkdown = Markdown.extend({
             ...this.parent?.(),
             marked: marked as unknown as NonNullable<MarkdownExtensionOptions['marked']>,
         }
+    },
+    onBeforeCreate(props) {
+        this.parent?.(props)
+        if (!this.editor.schema.nodes.inlineMath) return
+
+        const { manager } = this.storage
+        const serialize = manager.serialize.bind(manager)
+        manager.serialize = (doc) => doc ? serializeInlineMathMarkdown(doc, serialize) : serialize(doc)
     },
 })
 

@@ -1,5 +1,6 @@
-import { Tiptap, useEditor, type UseEditorOptions } from '@tiptap/react'
+import { Tiptap, useEditor, type Editor as TiptapEditor, type UseEditorOptions } from '@tiptap/react'
 import Paragraph from '@tiptap/extension-paragraph'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import StarterKit from '@tiptap/starter-kit'
 import { VizelImage, createVizelTableExtensions, handleVizelImageDrop, handleVizelImagePaste, type VizelUploadImageFn } from '@vizel/core'
 import { useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
@@ -13,6 +14,10 @@ import MarkdownCodeBlock from './code-block'
 import EditableDiagram from './editable-diagram'
 import { EditorControlsContext } from './editor-controls'
 import EditorMarkdown from './editor-markdown'
+import MarkdownInlineMath from './inline-math'
+import MarkdownMathBlock from './math-block'
+import MathBlockDialog, { type MathDraft } from './math-block-dialog'
+import { applyMathEdit, canPlaceMath, inlineInsertionRange, isMathSelection, type MathKind, type MathRanges } from './math-edit'
 import { resolveEditorScrollTarget, type EditorScrollMode } from '../scroll-target'
 
 const MarkdownParagraph = Paragraph.extend({
@@ -125,9 +130,56 @@ function Editor({
     onReplaceImage,
 }: EditorProps): ReactElement | null {
     const [dragHandle] = useState(createBlockMenuDragHandle)
+    const editorRef = useRef<TiptapEditor | null>(null)
+    const [mathDraft, setMathDraft] = useState<MathDraft | null>(null)
+    const [mathExtensions] = useState(() => [
+        MarkdownMathBlock.configure({ onClick: selectMath }),
+        MarkdownInlineMath.configure({ onClick: selectMath }),
+    ])
     const portalContainer = useRef<HTMLDivElement>(null)
     const editorControls = useMemo(() => ({ editable, portalContainer }), [editable])
     const tableOfContents = useEditorOutline(onOutlineChange)
+
+    function openMath(kind: MathKind, ranges: MathRanges, node?: ProseMirrorNode): boolean {
+        const instance = editorRef.current
+        if (!instance?.isEditable || instance.isDestroyed) return false
+        const { doc } = instance.state
+        if (!canPlaceMath(doc, ranges[kind], kind)) return false
+
+        setMathDraft({
+            kind,
+            latex: node?.attrs.latex,
+            blockAllowed: canPlaceMath(doc, ranges.block, 'block'),
+            apply(latex, nextKind) {
+                if (!instance.isEditable || instance.isDestroyed || instance.state.doc !== doc) return false
+                if (node && nextKind === kind && latex === node.attrs.latex) return true
+
+                return instance.chain().focus().command(({ tr }) => applyMathEdit(tr, ranges[nextKind], nextKind, latex)).scrollIntoView().run()
+            },
+        })
+        return true
+    }
+
+    function editMath(node: ProseMirrorNode, pos: number): boolean {
+        const kind = node.type.name === 'inlineMath' ? 'inline' : 'block'
+        const range = { from: pos, to: pos + node.nodeSize }
+        return openMath(kind, { inline: range, block: range }, node)
+    }
+
+    function selectMath(node: ProseMirrorNode, pos: number) {
+        const instance = editorRef.current
+        if (!instance?.isEditable || instance.isDestroyed || instance.state.doc.nodeAt(pos) !== node) return
+
+        instance.view.focus()
+        instance.commands.setNodeSelection(pos)
+    }
+
+    function insertInlineMath() {
+        const instance = editorRef.current
+        if (!instance) return
+        const range = inlineInsertionRange(instance.state.selection)
+        if (range) openMath('inline', { inline: range, block: range })
+    }
 
     function receiveImageFiles(handle: (collect: VizelUploadImageFn) => boolean): boolean {
         if (!editable || (!onImageFiles && !onUpload)) return false
@@ -143,13 +195,17 @@ function Editor({
     }
 
     const editor = useEditor({
-        extensions: [StarterKit.configure({ paragraph: false, codeBlock: false }), MarkdownParagraph, MarkdownCodeBlock, EditableDiagram, MarkdownImage, EditableCallout, ...markdownTables, EditorMarkdown, dragHandle, tableOfContents],
+        extensions: [StarterKit.configure({ paragraph: false, codeBlock: false }), MarkdownParagraph, MarkdownCodeBlock, EditableDiagram, ...mathExtensions, MarkdownImage, EditableCallout, ...markdownTables, EditorMarkdown, dragHandle, tableOfContents],
         content: initialMarkdown,
         contentType: 'markdown',
         editable,
         onCreate,
         onUpdate,
         editorProps: {
+            handleKeyDown: (view, event) => {
+                const { selection } = view.state
+                return event.key === 'Enter' && !event.isComposing && isMathSelection(selection) && editMath(selection.node, selection.from)
+            },
             handleDOMEvents: {
                 contextmenu: (view, event) => {
                     if (!view.editable || view.composing || event.button === 2) return false
@@ -179,11 +235,17 @@ function Editor({
     const imageUpload = useImageUpload(editor, editable, onUpload)
 
     useLayoutEffect(() => {
+        editorRef.current = editor
+        return () => { editorRef.current = null }
+    }, [editor])
+
+    useLayoutEffect(() => {
         if (!editor || editor.isEditable === editable) return
 
         editor.setEditable(editable, false)
         // Resizable image views remove their handles in read-only mode.
         if (editable) editor.createNodeViews()
+        else setMathDraft(null)
         // Start with a fresh hover target when editing resumes.
         editor.commands.setMeta('hideDragHandle', true)
     }, [editor, editable])
@@ -202,8 +264,20 @@ function Editor({
                 </EditorControlsContext.Provider>
                 {editable && (
                     <>
-                        <BlockMenu editor={editor} portalContainer={portalContainer} onInsertImage={onInsertImage ?? (onUpload ? imageUpload.onInsertImage : undefined)} />
-                        <BubbleMenu editor={editor} options={menuOptions} onReplaceImage={onReplaceImage ?? (onUpload ? imageUpload.onReplaceImage : undefined)} />
+                        <BlockMenu
+                            editor={editor}
+                            portalContainer={portalContainer}
+                            onInsertImage={onInsertImage ?? (onUpload ? imageUpload.onInsertImage : undefined)}
+                            onInsertMath={(ranges) => openMath('block', ranges)}
+                        />
+                        <BubbleMenu
+                            editor={editor}
+                            options={menuOptions}
+                            onInsertInlineMath={insertInlineMath}
+                            onEditMath={editMath}
+                            onReplaceImage={onReplaceImage ?? (onUpload ? imageUpload.onReplaceImage : undefined)}
+                        />
+                        {mathDraft && <MathBlockDialog draft={mathDraft} onClose={() => setMathDraft(null)} />}
                         {onUpload && (
                             <input ref={imageUpload.inputRef} type="file" accept="image/*" hidden onChange={imageUpload.onFileChange} />
                         )}
