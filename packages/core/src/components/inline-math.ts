@@ -33,7 +33,7 @@ function isPlainText(node: JSONContent): boolean {
     return node.type === 'text' && !node.marks?.some(({ type }) => type === 'code')
 }
 
-export function serializeInlineMathMarkdown(doc: JSONContent, serialize: (doc: JSONContent) => string): string {
+export function serializeEditorInlineMarkdown(doc: JSONContent, serialize: (doc: JSONContent) => string, hasInlineMath: boolean): string {
     let prefix = '\uE000'
     const replacements: string[] = []
 
@@ -51,8 +51,8 @@ export function serializeInlineMathMarkdown(doc: JSONContent, serialize: (doc: J
         if (!node.content?.length || node.type === 'codeBlock') return node
 
         const containsFormula = node.content.some(({ type }) => type === 'inlineMath')
-        const plainText = node.content.filter(isPlainText).map(({ text }) => text).join('')
-        const protectDollars = containsFormula || hasFormulaSyntax(plainText) || blockDelimiter.test(plainText)
+        const plainText = hasInlineMath ? node.content.filter(isPlainText).map(({ text }) => text).join('') : ''
+        const protectDollars = hasInlineMath && (containsFormula || hasFormulaSyntax(plainText) || blockDelimiter.test(plainText))
         const content = node.content.flatMap((child, index, siblings) => {
             const previous = siblings[index - 1]
             const afterFormula = previous?.type === 'inlineMath'
@@ -65,6 +65,11 @@ export function serializeInlineMathMarkdown(doc: JSONContent, serialize: (doc: J
             let text = child.text
             if (protectDollars && text.includes('$')) text = text.replaceAll('$', () => protect('\\$'))
             if (afterFormula) text = text.replace(/^\d/, (digit) => protect('&#' + digit.charCodeAt(0) + ';'))
+            if (child.marks?.some(({ type }) => type === 'textStyle' || type === 'highlight')) {
+                // Tiptap moves edge whitespace outside marks to keep Markdown delimiters valid.
+                text = text.replace(/^[ \t]+|[ \t]+$/g, (spaces) =>
+                    protect(Array.from(spaces, (space) => space === '\t' ? '&#9;' : '&#32;').join('')))
+            }
             return [text === child.text ? child : { ...child, text }]
         })
         return { ...node, content }

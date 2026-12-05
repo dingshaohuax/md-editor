@@ -8,6 +8,7 @@ import { LuArrowRightLeft, LuBold, LuImagePlus, LuItalic, LuLink, LuMoveHorizont
 import { canUseInlineMath } from './inline-math'
 import LinkDialog, { type LinkDraft } from './link-dialog'
 import { applyMathEdit, canPlaceMath, isMathSelection, type MathKind } from './math-edit'
+import TextColorPicker, { type TextColorKind } from './text-color-picker'
 
 interface Props {
     editor: Editor
@@ -46,28 +47,42 @@ function getMathConversion(doc: ProseMirrorNode, selection: NodeSelection) {
 }
 
 export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMath }: Props): ReactElement {
-    const { bold, italic, strike, underline, linkActive, canSetLink, canResetImageSize, mathConversion } = useEditorState({
+    const { bold, italic, strike, underline, linkActive, canSetLink, canSetTextColor, canSetHighlight, textColor, highlight, canResetImageSize, mathConversion } = useEditorState({
         editor,
         selector: ({ editor }) => {
             const { selection } = editor.state
             const image = isImageSelection(selection) ? selection : null
+            const hasTextSelection = selection instanceof TextSelection && !selection.empty
+            const textColor: string | null = editor.getAttributes('textStyle').color
+            const highlight: string | null = editor.getAttributes('highlight').color
             return {
                 bold: editor.isActive('bold'),
                 italic: editor.isActive('italic'),
                 strike: editor.isActive('strike'),
                 underline: editor.isActive('underline'),
                 linkActive: !!getSelectedLink(editor),
-                canSetLink: selection instanceof TextSelection && !selection.empty && editor.can().setLink({ href: '#' }),
+                canSetLink: hasTextSelection && editor.can().setLink({ href: '#' }),
+                canSetTextColor: hasTextSelection && editor.can().setMark('textStyle'),
+                canSetHighlight: hasTextSelection && editor.can().setMark('highlight'),
+                textColor: textColor && editor.isActive('textStyle', { color: textColor }) ? textColor : undefined,
+                highlight: highlight && editor.isActive('highlight', { color: highlight }) ? highlight : undefined,
                 canResetImageSize: image?.node.attrs.width != null || image?.node.attrs.height != null,
                 mathConversion: isMathSelection(selection) ? getMathConversion(editor.state.doc, selection) : null,
             }
         },
     })
+    const textMenu = useRef<HTMLDivElement>(null)
+    const [openColor, setOpenColor] = useState<TextColorKind | null>(null)
     const [linkDraft, setLinkDraft] = useState<LinkDraft | null>(null)
     const widthDialog = useRef<HTMLDialogElement>(null)
     const widthInput = useRef<HTMLInputElement>(null)
     const widthTarget = useRef<NodeSelection | null>(null)
     const widthLabelId = useId()
+
+    function updateColorPicker(kind: TextColorKind, open: boolean) {
+        if (open) setOpenColor(kind)
+        else setOpenColor((current) => current === kind ? null : current)
+    }
 
     function openLinkDialog() {
         const { doc, selection } = editor.state
@@ -123,8 +138,15 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMa
     return (
         <>
             <BubbleMenu
+                ref={textMenu}
                 editor={editor}
-                options={options}
+                options={{
+                    ...options,
+                    onHide() {
+                        setOpenColor(null)
+                        options?.onHide?.()
+                    },
+                }}
                 updateDelay={0}
                 className="md-editor-bubble-menu"
                 role="group"
@@ -182,6 +204,26 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMa
                     >
                         <LuLink aria-hidden="true" />
                     </button>
+                )}
+                {canSetTextColor && (
+                    <TextColorPicker
+                        editor={editor}
+                        container={textMenu}
+                        kind="textColor"
+                        value={textColor}
+                        open={openColor === 'textColor'}
+                        onOpenChange={(open) => updateColorPicker('textColor', open)}
+                    />
+                )}
+                {canSetHighlight && (
+                    <TextColorPicker
+                        editor={editor}
+                        container={textMenu}
+                        kind="highlight"
+                        value={highlight}
+                        open={openColor === 'highlight'}
+                        onOpenChange={(open) => updateColorPicker('highlight', open)}
+                    />
                 )}
             </BubbleMenu>
             <BubbleMenu

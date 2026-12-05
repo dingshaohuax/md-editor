@@ -19,6 +19,7 @@ import MarkdownLink from './link'
 import MarkdownMathBlock from './math-block'
 import MathBlockDialog, { type MathDraft } from './math-block-dialog'
 import { applyMathEdit, canPlaceMath, isMathSelection, type MathKind, type MathRanges } from './math-edit'
+import { textColorExtensions } from './text-colors'
 import { resolveEditorScrollTarget, type EditorScrollMode } from '../scroll-target'
 
 const MarkdownParagraph = Paragraph.extend({
@@ -189,7 +190,7 @@ function Editor({
     }
 
     const editor = useEditor({
-        extensions: [StarterKit.configure({ paragraph: false, codeBlock: false, link: false }), MarkdownParagraph, MarkdownCodeBlock, MarkdownLink, EditableDiagram, ...mathExtensions, MarkdownImage, EditableCallout, ...markdownTables, EditorMarkdown, dragHandle, tableOfContents],
+        extensions: [StarterKit.configure({ paragraph: false, codeBlock: false, link: false }), ...textColorExtensions, MarkdownParagraph, MarkdownCodeBlock, MarkdownLink, EditableDiagram, ...mathExtensions, MarkdownImage, EditableCallout, ...markdownTables, EditorMarkdown, dragHandle, tableOfContents],
         content: initialMarkdown,
         contentType: 'markdown',
         editable,

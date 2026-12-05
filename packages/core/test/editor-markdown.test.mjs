@@ -3,11 +3,12 @@ import { test } from 'node:test'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import EditorMarkdown from '../src/components/editor-markdown.ts'
+import { textColorExtensions } from '../src/components/text-colors.ts'
 
 function createEditor(t, content) {
   const editor = new Editor({
     element: null,
-    extensions: [StarterKit, EditorMarkdown],
+    extensions: [StarterKit, ...textColorExtensions, EditorMarkdown],
     content,
     contentType: 'markdown',
   })
@@ -39,4 +40,78 @@ test('escaped tildes and code spans retain their literal text', (t) => {
 
   assert.equal(editor.getText(), '保留~~（字面）~~符号和 ~~代码~~。')
   assert.equal(editor.getMarkdown(), source)
+})
+
+test('text and background colors round-trip and can be cleared independently', (t) => {
+  const editor = createEditor(t, '之前（重点）之后')
+  editor.chain()
+    .setTextSelection({ from: 3, to: 7 })
+    .setColor('#b91c1c')
+    .setTextSelection({ from: 4, to: 8 })
+    .setHighlight({ color: '#fef3c7' })
+    .run()
+
+  const markdown = editor.getMarkdown()
+  assert.match(markdown, /<span style="color: #b91c1c">/)
+  assert.match(markdown, /<mark style="background-color: #fef3c7; color: inherit">/)
+
+  const reopened = createEditor(t, markdown)
+  assert.deepEqual(reopened.getJSON(), editor.getJSON())
+  assert.equal(reopened.getMarkdown(), markdown)
+
+  reopened.chain().setTextSelection({ from: 3, to: 7 }).unsetColor().run()
+  assert.equal(reopened.getMarkdown(), '之前（<mark style="background-color: #fef3c7; color: inherit">重点）之</mark>后')
+
+  editor.commands.unsetHighlight()
+  assert.equal(editor.getMarkdown(), '之前<span style="color: #b91c1c">（重点）</span>之后')
+})
+
+test('manually authored colors retain nested Markdown when reopened', (t) => {
+  const source = '之前<span style="color: #f00; background-color: #aaf">**（粗体）**，和'
+    + '<mark style="background-color: #def; color: inherit">[链接](https://example.com)</mark></span>之后'
+  const editor = createEditor(t, source)
+  assert.equal(editor.getText(), '之前（粗体），和链接之后')
+
+  const [{ content }] = editor.getJSON().content
+  const bold = content.find(({ text }) => text === '（粗体）')
+  const link = content.find(({ text }) => text === '链接')
+  assert.deepEqual(bold.marks.map(({ type }) => type).sort(), ['bold', 'highlight', 'textStyle'])
+  assert.deepEqual(link.marks.map(({ type }) => type).sort(), ['highlight', 'link', 'textStyle'])
+  assert.equal(bold.marks.find(({ type }) => type === 'textStyle').attrs.color, '#f00')
+  assert.equal(bold.marks.find(({ type }) => type === 'highlight').attrs.color, '#aaf')
+  assert.equal(link.marks.find(({ type }) => type === 'textStyle').attrs.color, '#f00')
+  assert.equal(link.marks.find(({ type }) => type === 'highlight').attrs.color, '#def')
+
+  const saved = editor.getMarkdown()
+  const reopened = createEditor(t, saved)
+  assert.deepEqual(reopened.getJSON(), editor.getJSON())
+  assert.equal(reopened.getMarkdown(), saved)
+})
+
+test('background color survives on leading and trailing spaces', (t) => {
+  const editor = createEditor(t, 'A <mark style="background-color: #abc">  重点  </mark> B')
+  const [{ content }] = editor.getJSON().content
+  assert.equal(content[1].text, '  重点  ')
+  assert.equal(content[1].marks[0].type, 'highlight')
+  assert.equal(content[1].marks[0].attrs.color, '#abc')
+
+  const saved = editor.getMarkdown()
+  const reopened = createEditor(t, saved)
+  assert.deepEqual(reopened.getJSON(), editor.getJSON())
+  assert.equal(reopened.getMarkdown(), saved)
+})
+
+test('literal double equals remain ordinary text', (t) => {
+  const source = '保留 ==原样== 和已有文本'
+  const editor = createEditor(t, source)
+  assert.deepEqual(editor.getJSON().content[0].content, [{ type: 'text', text: source }])
+  assert.equal(editor.getMarkdown(), source)
+})
+
+test('invalid styles cannot add HTML attributes to Markdown output', (t) => {
+  const editor = createEditor(t, '重点')
+  const invalidColor = 'red" data-extra="unexpected'
+  editor.chain().setTextSelection({ from: 1, to: 3 }).setColor(invalidColor).setHighlight({ color: invalidColor }).run()
+
+  assert.equal(editor.getMarkdown(), '重点')
 })
