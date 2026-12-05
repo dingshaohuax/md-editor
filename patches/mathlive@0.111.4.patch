@@ -1,0 +1,187 @@
+diff --git a/mathlive.mjs b/mathlive.mjs
+index 7557e3763cb20c0b4da278b786f0a078debee879..5841d55591cbdd13fa36ddb3c326e10864db3546 100644
+--- a/mathlive.mjs
++++ b/mathlive.mjs
+@@ -10724,6 +10724,13 @@ function isNamedBranch(branch) {
+ function isCellBranch(branch) {
+   return branch !== void 0 && Array.isArray(branch) && branch.length === 2;
+ }
++var editableGroupTypes = new Set(["accent", "overunder", "genfrac", "surd", "array"]);
++function isEditableGroup(atom) {
++  return editableGroupTypes.has(atom.type) || atom.command === "\\overline" || atom.command === "\\underline";
++}
++function topLevelEditableGroup(atom) {
++  return atom?.parent?.type === "root" && isEditableGroup(atom) ? atom : null;
++}
+ var Atom = class _Atom {
+   constructor(options) {
+     // If `true`, the atom is the root of the tree. That's the case for
+@@ -11379,6 +11386,12 @@ var Atom = class _Atom {
+     if (parent == null ? void 0 : parent.captureSelection) return box;
+     if (!this.id) this.id = context.makeID();
+     box.atomID = this.id;
++    if (this.parent?.type === "root" && isEditableGroup(this)) {
++      box.classes += " ML__editor-group";
++      // The caret can insert a rendered sibling without changing the adjacent atoms.
++      const previous = this.leftSibling;
++      if (previous && isEditableGroup(previous)) box.classes += " ML__editor-group-spaced";
++    }
+     return box;
+   }
+   /**
+@@ -14739,8 +14752,7 @@ var AccentAtom = class _AccentAtom extends Atom {
+     super(__spreadProps(__spreadValues({}, options), { type: "accent", body: (_a3 = options.body) != null ? _a3 : void 0 }));
+     if (options.accentChar) this.accent = options.accentChar;
+     else this.svgAccent = options == null ? void 0 : options.svgAccent;
+-    this.skipBoundary = true;
+-    this.captureSelection = true;
++    this.displayContainsHighlight = true;
+   }
+   static fromJson(json) {
+     return new _AccentAtom(json);
+@@ -23735,7 +23747,7 @@ defineFunction("rule", "[raise:value]{width:value}{thickness:value}", {
+   )}}`
+ });
+ defineFunction(["overline", "underline"], "{:auto}", {
+-  createAtom: (options) => new Atom(__spreadProps(__spreadValues({}, options), { body: argAtoms(options.args[0]) })),
++  createAtom: (options) => new Atom({ ...options, body: argAtoms(options.args[0]), displayContainsHighlight: true }),
+   render: (atom, parentContext) => {
+     const position = atom.command.substring(1);
+     const context = new Context(
+@@ -23770,8 +23782,9 @@ defineFunction(["overline", "underline"], "{:auto}", {
+         ]
+       });
+     }
+-    if (atom.caret) stack.caret = atom.caret;
+-    return new Box(stack, { classes: position, type: "ignore" });
++    const box = new Box(stack, { classes: position, type: "ignore" });
++    if (atom.caret) box.caret = atom.caret;
++    return atom.bind(parentContext, box);
+   }
+ });
+ defineFunction("overset", "{:auto}{base:auto}", {
+@@ -26593,6 +26606,15 @@ function render(mathfield, renderOptions) {
+     keyboardToggle.style.display = mathfield.hasEditableContent ? "" : "none";
+   const field = mathfield.field;
+   if (!field) return;
++  const model = mathfield.model;
++  const leadingGroup = topLevelEditableGroup(model.root.body?.[1]);
++  const trailingGroup = topLevelEditableGroup(model.at(model.lastOffset));
++  field.classList.toggle("ML__leading-group", leadingGroup !== null);
++  field.classList.toggle("ML__trailing-group", trailingGroup !== null);
++  field.classList.toggle("ML__before-group-caret",
++    leadingGroup !== null && model.selectionIsCollapsed && model.position === 0);
++  field.classList.toggle("ML__outside-group-caret",
++    trailingGroup !== null && model.selectionIsCollapsed && model.position === model.lastOffset);
+   const hasFocus = mathfield.isSelectionEditable && mathfield.hasFocus();
+   const isFocused = field.classList.contains("ML__focused");
+   if (isFocused && !hasFocus) field.classList.remove("ML__focused");
+@@ -34798,7 +34820,8 @@ function nearestAtomFromPointRecursive(mathfield, cache, atom, x, y) {
+         if (r[0] <= result[0]) result = r;
+       }
+     }
+-  } else if (atom.hasChildren && !atom.captureSelection && x >= bounds.left && x <= bounds.right) {
++  } else if (atom.hasChildren && !atom.captureSelection && x >= bounds.left &&
++             (x <= bounds.right || (isEditableGroup(atom) && x < bounds.right + 1))) {
+     const children = atom.children;
+     for (const child of children) {
+       const r = nearestAtomFromPointRecursive(mathfield, cache, child, x, y);
+@@ -34834,6 +34857,23 @@ function nearestAtomFromPoint(mathfield, x, y) {
+   );
+   return atom;
+ }
++function groupBoundaryFromPoint(mathfield, x, y) {
++  const model = mathfield.model;
++  const atoms = model.root.body;
++  if (!atoms) return null;
++  for (let i = 2; i < atoms.length; i++) {
++    const left = atoms[i - 1];
++    const right = atoms[i];
++    if (!isEditableGroup(left) || !isEditableGroup(right)) continue;
++    const leftBounds = getAtomBounds(mathfield, left);
++    const rightBounds = getAtomBounds(mathfield, right);
++    if (leftBounds && rightBounds && x >= leftBounds.right + 1 && x <= rightBounds.left &&
++        y >= Math.max(leftBounds.top, rightBounds.top) && y <= Math.min(leftBounds.bottom, rightBounds.bottom)) {
++      return model.offsetOf(left);
++    }
++  }
++  return null;
++}
+ function offsetFromPoint(mathfield, x, y, options) {
+   var _a3;
+   const bounds = mathfield.field.querySelector(".ML__latex").getBoundingClientRect();
+@@ -34843,6 +34883,24 @@ function offsetFromPoint(mathfield, x, y, options) {
+   if (x < bounds.left || y < bounds.top - 8) return 0;
+   options = options != null ? options : {};
+   options.bias = (_a3 = options.bias) != null ? _a3 : 0;
++  if (options.bias === 0) {
++    const model = mathfield.model;
++    const leadingGroup = topLevelEditableGroup(model.root.body?.[1]);
++    const leadingBounds = leadingGroup && getAtomBounds(mathfield, leadingGroup);
++    if (leadingBounds && y >= leadingBounds.top && y <= leadingBounds.bottom) {
++      if (x < leadingBounds.left) return 0;
++      x = Math.max(x, leadingBounds.left + 0.5);
++    }
++    const trailingGroup = topLevelEditableGroup(model.at(model.lastOffset));
++    const trailingBounds = trailingGroup && getAtomBounds(mathfield, trailingGroup);
++    if (trailingBounds && y >= trailingBounds.top && y <= trailingBounds.bottom) {
++      if (x >= trailingBounds.right + 1) return mathfield.model.lastOffset;
++      // MathLive insets the right edge by one pixel for hit testing.
++      x = Math.min(x, trailingBounds.right - 0.5);
++    }
++    const boundary = groupBoundaryFromPoint(mathfield, x, y);
++    if (boundary !== null) return boundary;
++  }
+   let atom = nearestAtomFromPoint(mathfield, x, y);
+   const parents = [];
+   let parent = atom;
+@@ -34867,6 +34925,18 @@ function offsetFromPoint(mathfield, x, y, options) {
+     } else if (options.bias < 0)
+       result = mathfield.model.offsetOf(atom.leftSibling);
+   }
++  // A click between top-level items should stay outside the following group.
++  const caret = options.bias === 0 ? mathfield.model.at(result) : undefined;
++  const group = caret?.type === "first" ? caret.parent : undefined;
++  if (group?.parent?.type === "root") {
++    const previous = group.leftSibling;
++    const groupBounds = getAtomBounds(mathfield, group);
++    const previousBounds = previous && previous.type !== "first" && getAtomBounds(mathfield, previous);
++    if (groupBounds && previousBounds && x >= previousBounds.right && x <= groupBounds.left &&
++        y >= Math.max(previousBounds.top, groupBounds.top) && y <= Math.min(previousBounds.bottom, groupBounds.bottom)) {
++      return mathfield.model.offsetOf(previous);
++    }
++  }
+   return result;
+ }
+ 
+diff --git a/package.json b/package.json
+index 096f01d4099807e39d3755d3c5bd30909e50df01..cf1808cb2cedeef93312fa766956287419ad203b 100644
+--- a/package.json
++++ b/package.json
+@@ -29,7 +29,7 @@
+     "mathquill"
+   ],
+   "main": "./mathlive.min.js",
+-  "module": "./mathlive.min.mjs",
++  "module": "./mathlive.mjs",
+   "types": "./types/mathlive.d.ts",
+   "exports": {
+     "./vue": "./vue-mathlive.mjs",
+@@ -39,7 +39,7 @@
+       "browser": {
+         "production": {
+           "types": "./types/mathlive.d.ts",
+-          "import": "./mathlive.min.mjs",
++          "import": "./mathlive.mjs",
+           "require": "./mathlive.min.js"
+         },
+         "development": {
+@@ -54,7 +54,7 @@
+       },
+       "default": {
+         "types": "./types/mathlive.d.ts",
+-        "import": "./mathlive.min.mjs",
++        "import": "./mathlive.mjs",
+         "require": "./mathlive.min.js"
+       }
+     },

@@ -208,7 +208,8 @@ overrides:
   react-mathtype-editor@1.0.6>mathlive: 0.111.4
 
 patchedDependencies:
-  react-mathtype-editor@1.0.6: 5afff71620cc9f82dc96bcae033fd084def520386a12d96549538768e6da3579
+  mathlive@0.111.4: 5fbc4804b9646ecc00251e782c7f3b20f18e2f0d1652caf2597176b1d5a2d366
+  react-mathtype-editor@1.0.6: cccb01ae77803156798878a43adb8c31c1f7bce3f1ebd65a547f4eca99229fee
 
 importers:
 
@@ -345,7 +346,7 @@ importers:
         version: 17.0.6
       mathlive:
         specifier: 0.111.4
-        version: 0.111.4
+        version: 0.111.4(patch_hash=5fbc4804b9646ecc00251e782c7f3b20f18e2f0d1652caf2597176b1d5a2d366)
       mermaid:
         specifier: ^11.17.2
         version: 11.17.2
@@ -364,7 +365,7 @@ importers:
         version: 19.3.0
       react-mathtype-editor:
         specifier: 1.0.6
-        version: 1.0.6(patch_hash=5afff71620cc9f82dc96bcae033fd084def520386a12d96549538768e6da3579)(katex@0.17.0)(mathlive@0.111.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 1.0.6(patch_hash=cccb01ae77803156798878a43adb8c31c1f7bce3f1ebd65a547f4eca99229fee)(katex@0.17.0)(mathlive@0.111.4(patch_hash=5fbc4804b9646ecc00251e782c7f3b20f18e2f0d1652caf2597176b1d5a2d366))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(@tsdown/css@0.23.7)(typescript@7.0.2)
@@ -6935,7 +6936,7 @@ snapshots:
 
   math-intrinsics@1.1.0: {}
 
-  mathlive@0.111.4: {}
+  mathlive@0.111.4(patch_hash=5fbc4804b9646ecc00251e782c7f3b20f18e2f0d1652caf2597176b1d5a2d366): {}
 
   mdast-util-directive@3.2.1(supports-color@10.2.2):
     dependencies:
@@ -7431,10 +7432,10 @@ snapshots:
     dependencies:
       react: 19.3.1
 
-  react-mathtype-editor@1.0.6(patch_hash=5afff71620cc9f82dc96bcae033fd084def520386a12d96549538768e6da3579)(katex@0.17.0)(mathlive@0.111.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  react-mathtype-editor@1.0.6(patch_hash=cccb01ae77803156798878a43adb8c31c1f7bce3f1ebd65a547f4eca99229fee)(katex@0.17.0)(mathlive@0.111.4(patch_hash=5fbc4804b9646ecc00251e782c7f3b20f18e2f0d1652caf2597176b1d5a2d366))(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       katex: 0.17.0
-      mathlive: 0.111.4
+      mathlive: 0.111.4(patch_hash=5fbc4804b9646ecc00251e782c7f3b20f18e2f0d1652caf2597176b1d5a2d366)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 

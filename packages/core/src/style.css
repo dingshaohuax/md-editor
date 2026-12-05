@@ -1308,17 +1308,35 @@
   inline-size: 100%;
   min-inline-size: 0;
   min-block-size: 0;
-  padding: 0.5rem;
   border-radius: 0.5rem;
 }
 
 .md-editor-math-dialog .react-mathtype-editor math-field {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   block-size: 100%;
+  padding: 0;
+  cursor: text;
 }
 
 .md-editor-math-dialog .react-mathtype-editor .latex-textarea {
   min-block-size: 100%;
   max-block-size: 100%;
+  padding: 0.5rem;
+}
+
+/* 让 MathLive 接收点击的容器占满输入框，公式和键盘按钮仍排在顶部。 */
+.md-editor-math-dialog .react-mathtype-editor math-field::part(container) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  block-size: 100%;
+  padding: 0.75rem;
+  pointer-events: auto;
+}
+
+.md-editor-math-dialog .react-mathtype-editor math-field::part(content) {
+  box-sizing: border-box;
 }
 
 .md-editor-math-dialog .react-mathtype-editor math-field::part(virtual-keyboard-toggle) {
