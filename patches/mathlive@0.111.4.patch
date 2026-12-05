@@ -1,5 +1,5 @@
 diff --git a/mathlive.mjs b/mathlive.mjs
-index 7557e3763cb20c0b4da278b786f0a078debee879..5841d55591cbdd13fa36ddb3c326e10864db3546 100644
+index 7557e3763cb20c0b4da278b786f0a078debee879..4d81b39b4e7d1ac544b1803999afe45e783381df 100644
 --- a/mathlive.mjs
 +++ b/mathlive.mjs
 @@ -10724,6 +10724,13 @@ function isNamedBranch(branch) {
@@ -86,7 +86,7 @@ index 7557e3763cb20c0b4da278b786f0a078debee879..5841d55591cbdd13fa36ddb3c326e108
      const children = atom.children;
      for (const child of children) {
        const r = nearestAtomFromPointRecursive(mathfield, cache, child, x, y);
-@@ -34834,6 +34857,23 @@ function nearestAtomFromPoint(mathfield, x, y) {
+@@ -34834,15 +34857,57 @@ function nearestAtomFromPoint(mathfield, x, y) {
    );
    return atom;
  }
@@ -109,8 +109,16 @@ index 7557e3763cb20c0b4da278b786f0a078debee879..5841d55591cbdd13fa36ddb3c326e108
 +}
  function offsetFromPoint(mathfield, x, y, options) {
    var _a3;
-   const bounds = mathfield.field.querySelector(".ML__latex").getBoundingClientRect();
-@@ -34843,6 +34883,24 @@ function offsetFromPoint(mathfield, x, y, options) {
+-  const bounds = mathfield.field.querySelector(".ML__latex").getBoundingClientRect();
+-  if (!bounds) return 0;
+-  if (x > bounds.right || y > bounds.bottom + 8)
++  const latex = mathfield.field.querySelector(".ML__latex");
++  if (!latex) return 0;
++  const bounds = latex.getBoundingClientRect();
++  const base = latex.querySelector(":scope > .ML__base");
++  const caretPadding = base ? parseFloat(getComputedStyle(base).paddingRight) : 0;
++  if (x >= bounds.right - caretPadding || y > bounds.bottom + 8)
+     return mathfield.model.lastOffset;
    if (x < bounds.left || y < bounds.top - 8) return 0;
    options = options != null ? options : {};
    options.bias = (_a3 = options.bias) != null ? _a3 : 0;
@@ -122,12 +130,16 @@ index 7557e3763cb20c0b4da278b786f0a078debee879..5841d55591cbdd13fa36ddb3c326e108
 +      if (x < leadingBounds.left) return 0;
 +      x = Math.max(x, leadingBounds.left + 0.5);
 +    }
-+    const trailingGroup = topLevelEditableGroup(model.at(model.lastOffset));
-+    const trailingBounds = trailingGroup && getAtomBounds(mathfield, trailingGroup);
++    const trailingAtom = model.at(model.lastOffset);
++    const trailingBounds = trailingAtom?.parent?.type === "root" && getAtomBounds(mathfield, trailingAtom);
 +    if (trailingBounds && y >= trailingBounds.top && y <= trailingBounds.bottom) {
 +      if (x >= trailingBounds.right + 1) return mathfield.model.lastOffset;
-+      // MathLive insets the right edge by one pixel for hit testing.
-+      x = Math.min(x, trailingBounds.right - 0.5);
++      if (trailingAtom.hasChildren) {
++        // MathLive insets the right edge by one pixel for hit testing.
++        x = Math.min(x, trailingBounds.right - 0.5);
++      } else if (x >= (trailingBounds.left + trailingBounds.right + 1) / 2) {
++        return mathfield.model.lastOffset;
++      }
 +    }
 +    const boundary = groupBoundaryFromPoint(mathfield, x, y);
 +    if (boundary !== null) return boundary;
@@ -135,7 +147,7 @@ index 7557e3763cb20c0b4da278b786f0a078debee879..5841d55591cbdd13fa36ddb3c326e108
    let atom = nearestAtomFromPoint(mathfield, x, y);
    const parents = [];
    let parent = atom;
-@@ -34867,6 +34925,18 @@ function offsetFromPoint(mathfield, x, y, options) {
+@@ -34867,6 +34932,18 @@ function offsetFromPoint(mathfield, x, y, options) {
      } else if (options.bias < 0)
        result = mathfield.model.offsetOf(atom.leftSibling);
    }

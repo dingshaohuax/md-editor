@@ -17,7 +17,7 @@ import EditorMarkdown from './editor-markdown'
 import MarkdownInlineMath from './inline-math'
 import MarkdownMathBlock from './math-block'
 import MathBlockDialog, { type MathDraft } from './math-block-dialog'
-import { applyMathEdit, canPlaceMath, inlineInsertionRange, isMathSelection, type MathKind, type MathRanges } from './math-edit'
+import { applyMathEdit, canPlaceMath, isMathSelection, type MathKind, type MathRanges } from './math-edit'
 import { resolveEditorScrollTarget, type EditorScrollMode } from '../scroll-target'
 
 const MarkdownParagraph = Paragraph.extend({
@@ -174,13 +174,6 @@ function Editor({
         instance.commands.setNodeSelection(pos)
     }
 
-    function insertInlineMath() {
-        const instance = editorRef.current
-        if (!instance) return
-        const range = inlineInsertionRange(instance.state.selection)
-        if (range) openMath('inline', { inline: range, block: range })
-    }
-
     function receiveImageFiles(handle: (collect: VizelUploadImageFn) => boolean): boolean {
         if (!editable || (!onImageFiles && !onUpload)) return false
 
@@ -273,7 +266,6 @@ function Editor({
                         <BubbleMenu
                             editor={editor}
                             options={menuOptions}
-                            onInsertInlineMath={insertInlineMath}
                             onEditMath={editMath}
                             onReplaceImage={onReplaceImage ?? (onUpload ? imageUpload.onReplaceImage : undefined)}
                         />

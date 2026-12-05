@@ -4,15 +4,14 @@ import { useEditorState, type Editor } from '@tiptap/react'
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus'
 import type {} from '@tiptap/starter-kit' // Load the extension command declarations.
 import { useId, useRef, type FormEvent, type ReactElement } from 'react'
-import { LuArrowRightLeft, LuBold, LuImagePlus, LuItalic, LuMoveHorizontal, LuPencil, LuRotateCcw, LuSigma, LuStrikethrough, LuTrash2, LuUnderline } from 'react-icons/lu'
+import { LuArrowRightLeft, LuBold, LuImagePlus, LuItalic, LuMoveHorizontal, LuPencil, LuRotateCcw, LuStrikethrough, LuTrash2, LuUnderline } from 'react-icons/lu'
 import { canUseInlineMath } from './inline-math'
-import { applyMathEdit, canPlaceMath, inlineInsertionRange, isMathSelection, type MathKind } from './math-edit'
+import { applyMathEdit, canPlaceMath, isMathSelection, type MathKind } from './math-edit'
 
 interface Props {
     editor: Editor
     options?: BubbleMenuProps['options']
     onReplaceImage?: (position: number) => void
-    onInsertInlineMath: () => void
     onEditMath: (node: ProseMirrorNode, pos: number) => void
 }
 
@@ -33,20 +32,18 @@ function getMathConversion(doc: ProseMirrorNode, selection: NodeSelection) {
     return { kind, latex, disabledReason }
 }
 
-export default function MyBubbleMenu({ editor, options, onReplaceImage, onInsertInlineMath, onEditMath }: Props): ReactElement {
-    const { bold, italic, strike, underline, canResetImageSize, canInsertInlineMath, mathConversion } = useEditorState({
+export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMath }: Props): ReactElement {
+    const { bold, italic, strike, underline, canResetImageSize, mathConversion } = useEditorState({
         editor,
         selector: ({ editor }) => {
             const { selection } = editor.state
             const image = isImageSelection(selection) ? selection : null
-            const inlineRange = inlineInsertionRange(selection)
             return {
                 bold: editor.isActive('bold'),
                 italic: editor.isActive('italic'),
                 strike: editor.isActive('strike'),
                 underline: editor.isActive('underline'),
                 canResetImageSize: image?.node.attrs.width != null || image?.node.attrs.height != null,
-                canInsertInlineMath: !!inlineRange && canPlaceMath(editor.state.doc, inlineRange, 'inline'),
                 mathConversion: isMathSelection(selection) ? getMathConversion(editor.state.doc, selection) : null,
             }
         },
@@ -147,11 +144,6 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage, onInsert
                 >
                     <LuUnderline aria-hidden="true" />
                 </button>
-                {canInsertInlineMath && (
-                    <button type="button" aria-label="公式" title="公式" onClick={onInsertInlineMath}>
-                        <LuSigma aria-hidden="true" />
-                    </button>
-                )}
             </BubbleMenu>
             <BubbleMenu
                 editor={editor}

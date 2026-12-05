@@ -1,5 +1,5 @@
 diff --git a/dist/index.esm.js b/dist/index.esm.js
-index 3b8c5c5787d179c10c1ffe1a462dc9d10aaf8bbd..872b7e9fd25ac9a101fe3e4b7601b500ea476145 100644
+index 3b8c5c5787d179c10c1ffe1a462dc9d10aaf8bbd..14169d74ac153c0d7a6a40270f575bbe6482caaa 100644
 --- a/dist/index.esm.js
 +++ b/dist/index.esm.js
 @@ -340,7 +340,7 @@ const X = [
@@ -38,7 +38,7 @@ index 3b8c5c5787d179c10c1ffe1a462dc9d10aaf8bbd..872b7e9fd25ac9a101fe3e4b7601b500
    };
    L(() => {
      let e = !0, t;
-@@ -392,24 +382,56 @@ const X = [
+@@ -392,24 +382,55 @@ const X = [
          return;
        const l = d.current;
        if (l) {
@@ -73,14 +73,13 @@ index 3b8c5c5787d179c10c1ffe1a462dc9d10aaf8bbd..872b7e9fd25ac9a101fe3e4b7601b500
 -                width: 100%;
 +                width: max-content;
 +                max-width: 100%;
++                box-sizing: border-box;
++                padding-inline-end: clamp(2px, 0.08em, 10px);
 +            }
 +            .ML__latex > .ML__base > .ML__editor-group-spaced {
 +                margin-inline-start: 0.5rem;
 +            }
 +            /* Keep room for the outside caret even when editing inside the group. */
-+            :is(.ML__leading-group, .ML__trailing-group) > .ML__latex > .ML__base {
-+                box-sizing: border-box;
-+            }
 +            .ML__leading-group > .ML__latex > .ML__base {
 +                padding-inline-start: 0.5rem;
 +            }
@@ -100,7 +99,7 @@ index 3b8c5c5787d179c10c1ffe1a462dc9d10aaf8bbd..872b7e9fd25ac9a101fe3e4b7601b500
              }
              ::-webkit-scrollbar {
                width: 8px;
-@@ -513,66 +535,46 @@ const X = [
+@@ -513,66 +534,46 @@ const X = [
      return customElements.get("math-field") ? f() : customElements.whenDefined("math-field").then(f), () => {
        e = !1, t && t();
      };
@@ -186,7 +185,7 @@ index 3b8c5c5787d179c10c1ffe1a462dc9d10aaf8bbd..872b7e9fd25ac9a101fe3e4b7601b500
        value: $,
        onChange: P,
        style: { height: "60px" }
-@@ -599,7 +601,7 @@ const X = [
+@@ -599,7 +600,7 @@ const X = [
        key: `${N}-${t}`,
        onClick: () => Z(e),
        dangerouslySetInnerHTML: {
