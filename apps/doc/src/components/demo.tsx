@@ -1,8 +1,8 @@
-import Editor, { getEditorScrollTarget, scrollToAnchor, type EditorOutlineItem, type EditorTheme } from '@dingshaohuax/md-editor'
+import Editor, { getEditorScrollTarget, scrollToAnchor, type EditorOutlineItem } from '@dingshaohuax/md-editor'
 import { isAxiosError } from 'axios'
 import { Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { createPortal } from 'react-dom'
-import { LuArrowUp, LuCheck, LuChevronDown, LuCloud, LuCloudOff, LuCodeXml, LuDownload, LuEllipsis, LuEye, LuMenu, LuMoon, LuPencil, LuSave, LuSun, LuUpload } from 'react-icons/lu'
+import { LuArrowUp, LuCheck, LuChevronDown, LuCloud, LuCloudOff, LuCodeXml, LuDownload, LuEllipsis, LuEye, LuMenu, LuMoon, LuPalette, LuPencil, LuSave, LuSun, LuUpload } from 'react-icons/lu'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
 import {
@@ -21,6 +21,7 @@ import { exportDocuments } from '../document-export'
 import { countDocuments, findDocument, moveDocumentBranch, type DocumentMove } from '../document-position'
 import { usePlaygroundAutosave, type PlaygroundSaveStatus } from '../hooks/use-playground-autosave'
 import { playgroundDocumentPath, readPlaygroundDocumentKey, restorePlaygroundPathFromFallback } from '../playground-path'
+import { defaultPlaygroundTheme, playgroundColorThemes, playgroundThemeStorageKey, type PlaygroundThemePreference } from '../playground-theme'
 import { uploadFile } from '../upload-file'
 import DeleteDocumentDialog from './delete-document-dialog'
 import DocumentNavigation from './document-navigation'
@@ -174,7 +175,7 @@ function removeDocumentBranch(nodes: PlaygroundDocumentNode[], id: number, paren
 }
 
 export default function Demo() {
-  const [theme, setTheme] = useState<EditorTheme>('light')
+  const [theme, setTheme] = useState(defaultPlaygroundTheme)
   const [editable, setEditable] = useState(false)
   const [sourceMode, setSourceMode] = useState(false)
   const [markdownEdit, setMarkdownEdit] = useState<MarkdownEdit | null>(null)
@@ -197,6 +198,8 @@ export default function Demo() {
   const [compactToolbar, setCompactToolbar] = useState(false)
   const toolbarPopoverId = useId()
   const toolbarPopover = useRef<HTMLDivElement>(null)
+  const themePopoverId = useId()
+  const themePopover = useRef<HTMLDivElement>(null)
   const [operationStatus, setOperationStatus] = useState('')
   const [pendingMoves, setPendingMoves] = useState<DocumentMove[]>([])
   const moveQueue = useRef<DocumentMove[]>([])
@@ -256,7 +259,8 @@ export default function Demo() {
     function handleEscape(event: KeyboardEvent) {
       if (event.key !== 'Escape') return
 
-      const overlayOpen = toolbarPopover.current?.matches(':popover-open')
+      const overlayOpen = themePopover.current?.matches(':popover-open')
+        || toolbarPopover.current?.matches(':popover-open')
         || panel?.querySelector(':popover-open')
         || document.querySelector('.playground dialog[open]')
       if (!overlayOpen) closeMobilePanel()
@@ -281,10 +285,27 @@ export default function Demo() {
   }, [])
 
   useLayoutEffect(() => {
-    document.documentElement.dataset.vizelTheme = theme
-  }, [theme])
+    const { playgroundTheme, vizelTheme } = document.documentElement.dataset
+    const color = playgroundColorThemes.find((preset) => preset.id === playgroundTheme)?.id
+    setTheme({
+      color: color ?? defaultPlaygroundTheme.color,
+      appearance: vizelTheme === 'dark' ? 'dark' : defaultPlaygroundTheme.appearance,
+    })
+  }, [])
 
   useEffect(() => () => importController.current?.abort(), [])
+
+  function selectTheme(preference: PlaygroundThemePreference) {
+    themePopover.current?.hidePopover()
+    document.documentElement.dataset.playgroundTheme = preference.color
+    document.documentElement.dataset.vizelTheme = preference.appearance
+    setTheme(preference)
+    try {
+      window.localStorage.setItem(playgroundThemeStorageKey, JSON.stringify(preference))
+    } catch {
+      // The current theme can still be changed when browser storage is unavailable.
+    }
+  }
 
   useEffect(() => {
     restorePlaygroundPathFromFallback()
@@ -747,7 +768,7 @@ export default function Demo() {
     : article?.selection === selection ? article.markdown : null
   const modeActionLabel = editable ? '只读' : '编辑'
   const sourceActionLabel = sourceMode ? '可视化' : '源码'
-  const themeActionLabel = theme === 'dark' ? '日间模式' : '夜间模式'
+  const themeActionLabel = theme.appearance === 'dark' ? '日间模式' : '夜间模式'
   const toolbarActions = (
     <>
       {editable && (
@@ -889,7 +910,7 @@ export default function Demo() {
                 <Editor
                   initialMarkdown={entry.markdown}
                   scrollMode="page"
-                  theme={theme}
+                  theme={theme.appearance}
                   editable={editable && active && !sourceVisible}
                   onCreate={({ editor }) => {
                     if (currentSelection.current === entry.selection && !editor.isDestroyed && editor.view.dom.isConnected) {
@@ -1061,12 +1082,41 @@ export default function Demo() {
           <button
             type="button"
             className="playground-theme-button"
-            aria-label={themeActionLabel}
-            title={themeActionLabel}
-            onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
+            aria-label="主题"
+            title="主题"
+            popoverTarget={themePopoverId}
           >
-            {theme === 'dark' ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
+            <LuPalette aria-hidden="true" />
           </button>
+          <div
+            ref={themePopover}
+            id={themePopoverId}
+            className="playground-toolbar-popover playground-theme-popover"
+            popover="auto"
+            role="group"
+            aria-label="主题"
+          >
+            {playgroundColorThemes.map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={id === theme.color}
+                onClick={() => selectTheme({ ...theme, color: id })}
+              >
+                <span className="playground-theme-swatch" data-theme={id} aria-hidden="true" />
+                {label}
+                {id === theme.color && <LuCheck className="playground-theme-check" aria-hidden="true" />}
+              </button>
+            ))}
+            <hr />
+            <button
+              type="button"
+              onClick={() => selectTheme({ ...theme, appearance: theme.appearance === 'dark' ? 'light' : 'dark' })}
+            >
+              {theme.appearance === 'dark' ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
+              {themeActionLabel}
+            </button>
+          </div>
           {compactToolbar && (
             <button
               type="button"
