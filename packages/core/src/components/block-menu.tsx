@@ -1,4 +1,5 @@
 import { Drawer } from '@base-ui/react/drawer'
+import { Menu } from '@base-ui/react/menu'
 import { defaultRules, type DragHandleOptions } from '@tiptap/extension-drag-handle'
 import { GapCursor } from '@tiptap/pm/gapcursor'
 import { NodeSelection, Plugin, PluginKey, Selection } from '@tiptap/pm/state'
@@ -12,12 +13,11 @@ import {
     createVizelDragHandleExtension,
     createVizelLocale,
     createVizelNodeTypes,
-    createVizelPopoverController,
     type VizelBlockMenuOpenDetail,
     type VizelNodeTypeOption,
 } from '@vizel/core'
 import { VizelIcon, useVizelIconContext, type VizelIconProps } from '@vizel/react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactElement, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactElement, type ReactNode, type RefObject } from 'react'
 import type { IconType } from 'react-icons'
 import {
     LuArrowDown, LuArrowLeft, LuArrowRight, LuArrowRightLeft, LuClipboard, LuCode, LuCopyPlus, LuGitGraph,
@@ -70,7 +70,20 @@ const blockMenuHeadingTypes = blockMenuNodeTypes.filter(({ name }) => /^heading[
 const blockMenuNonHeadingTypes = blockMenuNodeTypes.filter((nodeType) => !blockMenuHeadingTypes.includes(nodeType))
 const blockMenuActions = createVizelBlockMenuActions(blockMenuLocale)
 const blockHighlightKey = new PluginKey<DecorationSet>('mdEditorBlockHighlight')
-const enabledItem = 'button[role="menuitem"]:not(:disabled)'
+const enabledItem = 'button[role="menuitem"]:not(:disabled, [aria-disabled="true"])'
+
+function focusFirstItem(menu: HTMLElement | null) {
+    menu?.querySelector<HTMLElement>(enabledItem)?.focus({ preventScroll: true })
+}
+
+function focusDesktopMenu(menu: HTMLDivElement | null) {
+    const browser = menu?.ownerDocument.defaultView
+    if (!browser || !menu) return
+
+    // Base UI needs its registered item list to track this initial focus.
+    const frame = browser.requestAnimationFrame(() => focusFirstItem(menu))
+    return () => browser.cancelAnimationFrame(frame)
+}
 
 export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHandleExtension> {
     const dragHandle = createVizelDragHandleExtension({ locale: blockMenuLocale })
@@ -119,11 +132,12 @@ function getTableTarget({ editor, pos, node }: VizelBlockMenuOpenDetail): TableT
     return { ...map.findCell(cell.pos - tableStart), cellPos: cell.pos, table, tableStart, map }
 }
 
-type MenuItemProps = ComponentProps<'button'> & {
+type MenuItemProps = Omit<ComponentProps<'button'>, 'onClick'> & {
     icon: VizelIconProps['name']
     label: string
     shortcut?: string
     iconOnly?: boolean
+    onClick?: () => void
 }
 
 const blockMenuIcons: Partial<Record<VizelIconProps['name'], IconType>> = {
@@ -153,7 +167,7 @@ const blockMenuIcons: Partial<Record<VizelIconProps['name'], IconType>> = {
     trash: LuTrash2,
 }
 
-function MenuItem({ icon, label, shortcut, iconOnly, className = '', ...props }: MenuItemProps): ReactElement {
+function MenuButton({ icon, label, shortcut, iconOnly, className = '', ...props }: MenuItemProps): ReactElement {
     const { customIcons } = useVizelIconContext()
     const Icon = blockMenuIcons[icon]
     return (
@@ -173,13 +187,14 @@ function MenuItem({ icon, label, shortcut, iconOnly, className = '', ...props }:
     )
 }
 
+function DesktopMenuItem({ label, disabled, onClick, ...props }: MenuItemProps) {
+    return <Menu.Item nativeButton closeOnClick={false} label={label} disabled={disabled} onClick={onClick} render={<MenuButton label={label} {...props} />} />
+}
+
 export default function BlockMenu({ editor, portalContainer, onInsertImage, onInsertMath }: Props): ReactElement | null {
     const [opened, setOpened] = useState<OpenedBlock | null>(null)
     const [submenu, setSubmenu] = useState<Submenu | null>(null)
-    const [flipSubmenu, setFlipSubmenu] = useState(false)
     const menuRef = useRef<HTMLDivElement>(null)
-    const submenuRef = useRef<HTMLDivElement>(null)
-    const focusSubmenuOnOpen = useRef(false)
     const returnFocusTo = useRef<Submenu | null>(null)
 
     const dismiss = useCallback(() => {
@@ -225,7 +240,6 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
                     const { doc } = editor.state
                     if (detail.pos >= doc.content.size || doc.nodeAt(detail.pos) !== detail.node) return
 
-                    focusSubmenuOnOpen.current = false
                     returnFocusTo.current = null
                     setSubmenu(null)
                     const tableTarget = getTableTarget(detail)
@@ -254,12 +268,6 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
 
     useLayoutEffect(() => {
         if (!opened) return
-        const popover = opened.sheet ? null : createVizelPopoverController({
-            getAnchor: () => editor.view.dom.parentElement?.querySelector<HTMLElement>('[data-vizel-drag-handle]') ?? null,
-            getBody: () => menuRef.current,
-            placement: 'bottom-start',
-            onDismiss: closePopover,
-        })
         const { doc } = editor.state
         const { pos, node, tableTarget } = opened
         const highlights = doc.nodeAt(pos) === node
@@ -288,73 +296,29 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
             props: { decorations: (state) => blockHighlightKey.getState(state) },
         }))
         editor.commands.lockDragHandle()
-        if (popover) {
-            popover.mount()
-            menuRef.current?.querySelector<HTMLElement>(enabledItem)?.focus({ preventScroll: true })
-        }
         return () => {
-            popover?.unmount()
             if (editor.isDestroyed) return
             editor.unregisterPlugin(blockHighlightKey)
             editor.commands.unlockDragHandle()
         }
-    }, [opened, editor, closePopover])
+    }, [opened, editor])
 
     useLayoutEffect(() => {
         const menu = menuRef.current
-        if (!opened || !menu) return
-        if (!submenu) {
-            const trigger = returnFocusTo.current
-            if (trigger) menu.querySelector<HTMLElement>(`[data-block-submenu="${trigger}"]`)?.focus({ preventScroll: !opened.sheet })
+        if (!opened?.sheet || !menu) return
+        if (submenu) {
+            menu.scrollTop = 0
+            focusFirstItem(menu)
+        } else if (returnFocusTo.current) {
+            menu.querySelector<HTMLElement>(`[data-block-submenu="${returnFocusTo.current}"]`)?.focus()
             returnFocusTo.current = null
-            return
-        }
-        if (opened.sheet) menu.scrollTop = 0
-        if (focusSubmenuOnOpen.current) {
-            const page = opened.sheet ? menu : submenuRef.current
-            page?.querySelector<HTMLElement>(enabledItem)?.focus({ preventScroll: true })
-        }
-        focusSubmenuOnOpen.current = false
-        if (opened.sheet) return
-
-        const panel = submenuRef.current
-        const trigger = menu.querySelector<HTMLElement>(`[data-block-submenu="${submenu}"]`)
-        const view = menu.ownerDocument.defaultView
-        if (!panel || !trigger || !view) return
-
-        const positionPanel = () => {
-            const { left, top } = menu.getBoundingClientRect()
-            const { clientWidth, clientHeight } = menu.ownerDocument.documentElement
-            const margin = 8
-            const gap = 4
-            // Use layout dimensions so the parent menu's entry scale doesn't shift the submenu.
-            const leftSpace = left - gap - margin
-            const rightSpace = clientWidth - left - menu.offsetWidth - gap - margin
-            panel.style.maxInlineSize = ''
-            const flip = panel.offsetWidth > rightSpace && leftSpace > rightSpace
-            setFlipSubmenu(flip)
-            panel.style.maxInlineSize = `${Math.max(0, flip ? leftSpace : rightSpace)}px`
-
-            const anchorTop = top + menu.clientTop + trigger.offsetTop
-            const panelTop = Math.max(margin, Math.min(anchorTop, clientHeight - margin - panel.offsetHeight))
-            panel.style.top = `${panelTop - top - menu.clientTop}px`
-        }
-        positionPanel()
-        let resizeFrame = 0
-        const onResize = () => {
-            view.cancelAnimationFrame(resizeFrame)
-            resizeFrame = view.requestAnimationFrame(positionPanel)
-        }
-        view.addEventListener('resize', onResize)
-        return () => {
-            view.removeEventListener('resize', onResize)
-            view.cancelAnimationFrame(resizeFrame)
         }
     }, [opened, submenu])
 
     if (!opened) return null
     const { pos, node, tableTarget, sheet } = opened
     const closeMenu = sheet ? dismiss : closePopover
+    const MenuItem = sheet ? MenuButton : DesktopMenuItem
     const turnIntoOptions = blockMenuNonHeadingTypes.filter((nodeType) => nodeType.name === 'paragraph' || !nodeType.isActive(editor))
     const spec = buildVizelBlockMenuSpec(blockMenuActions, turnIntoOptions, submenu === 'transform', blockMenuLocale)
     const submenuLabel = submenu === 'table' ? '表格操作' : submenu === 'insert' ? '插入' : spec.submenu.root['aria-label']
@@ -363,16 +327,8 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
     const parent = pos < doc.content.size ? doc.resolve(pos).parent : null
     const tableRole = parent?.type.spec.tableRole
     const currentParagraph = node.type.name === 'paragraph' && (parent === doc || tableRole === 'cell' || tableRole === 'header_cell')
-
-    function openSubmenu(next: Submenu, focus: boolean) {
-        if (submenu === next) {
-            const page = sheet ? menuRef.current : submenuRef.current
-            if (focus) page?.querySelector<HTMLElement>(enabledItem)?.focus({ preventScroll: true })
-            return
-        }
-        focusSubmenuOnOpen.current = focus
-        setSubmenu(next)
-    }
+    const canDeleteRow = tableTarget && tableTarget.bottom - tableTarget.top < tableTarget.map.height
+    const canDeleteColumn = tableTarget && tableTarget.right - tableTarget.left < tableTarget.map.width
 
     function closeSubmenu() {
         returnFocusTo.current = submenu
@@ -464,25 +420,22 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
         chain.focus().run()
     }
 
-    function handleMenuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    function handleSheetKeyDown(event: KeyboardEvent<HTMLDivElement>) {
         if (!(event.target instanceof HTMLElement)) return
-        const activeMenu = event.target.closest('[role="menu"]')
-        if (!activeMenu) return
 
         const trigger = event.target.dataset.blockSubmenu
         if (event.key === 'ArrowRight' && (trigger === 'insert' || trigger === 'transform' || trigger === 'table')) {
             event.preventDefault()
-            openSubmenu(trigger, true)
+            setSubmenu(trigger)
             return
         }
-        if (event.key === 'ArrowLeft' && submenu && (sheet || activeMenu === submenuRef.current)) {
+        if (event.key === 'ArrowLeft' && submenu) {
             event.preventDefault()
             closeSubmenu()
             return
         }
 
-        const items = [...activeMenu.querySelectorAll<HTMLButtonElement>(enabledItem)]
-            .filter((item) => item.closest('[role="menu"]') === activeMenu)
+        const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>(enabledItem)]
         const index = items.findIndex((item) => item === event.target)
         let next: HTMLButtonElement | undefined
         switch (event.key) {
@@ -504,6 +457,125 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
         event.preventDefault()
         next?.focus()
     }
+
+    function renderSubmenu(page: Submenu, icon: MenuItemProps['icon'], label: string, items: ReactNode) {
+        const triggerProps = { icon, label, className: 'vizel-block-menu-submenu-trigger' }
+        if (sheet) {
+            return (
+                <MenuButton
+                    {...triggerProps}
+                    data-block-submenu={page}
+                    aria-haspopup="menu"
+                    aria-expanded={submenu === page}
+                    onClick={() => setSubmenu(page)}
+                />
+            )
+        }
+        return (
+            <Menu.SubmenuRoot closeParentOnEsc>
+                <Menu.SubmenuTrigger nativeButton delay={0} label={label} render={<MenuButton {...triggerProps} />} />
+                <Menu.Portal container={portalContainer}>
+                    <Menu.Positioner className="md-editor-block-menu-positioner md-editor-block-submenu-positioner" positionMethod="fixed" sideOffset={9} collisionPadding={8}>
+                        <Menu.Popup className="vizel-block-menu md-editor-block-menu md-editor-block-submenu" data-vizel-block-menu="" data-submenu={page} aria-label={label}>
+                            {items}
+                        </Menu.Popup>
+                    </Menu.Positioner>
+                </Menu.Portal>
+            </Menu.SubmenuRoot>
+        )
+    }
+
+    const insertItems = (
+        <>
+            <MenuItem icon="codeBlock" label="代码块" onClick={() => insertAndClose({ type: 'codeBlock' }, 1)} />
+            <MenuItem icon="mermaid" label="流程图" onClick={() => insertAndClose({
+                type: 'diagram',
+                attrs: { type: 'mermaid', code: defaultDiagramCode },
+            })} />
+            <MenuItem icon="mathBlock" label="公式" onClick={startMathInsertion} />
+            <MenuItem icon="callout" label="提示块" onClick={() => insertAndClose({
+                type: 'callout',
+                attrs: { kind: 'tip', syntax: 'github' },
+                content: [{ type: 'paragraph' }],
+            }, 2)} />
+            <MenuItem icon="table" label="表格" onClick={insertTable} />
+            {onInsertImage && (
+                <MenuItem icon="image" label="图片" onClick={() => {
+                    closeMenu()
+                    if (editor.state.doc.nodeAt(pos) !== node) return
+
+                    // A blank list item or quote can contain a single empty text block.
+                    let emptyBlock = node
+                    let contentStart = pos + 1
+                    while (!emptyBlock.isTextblock && emptyBlock.childCount === 1 && emptyBlock.firstChild) {
+                        emptyBlock = emptyBlock.firstChild
+                        contentStart += 1
+                    }
+                    const position = emptyBlock.isTextblock && emptyBlock.childCount === 0 ? contentStart : pos + node.nodeSize
+                    onInsertImage(position)
+                }} />
+            )}
+        </>
+    )
+
+    const tableItems = tableTarget && (
+        <>
+            <MenuItem icon="arrowDown" label="在下方插入行" onClick={() => runTableAction('addRowAfter')} />
+            <MenuItem icon="arrowRight" label="在右侧插入列" onClick={() => runTableAction('addColumnAfter')} />
+            <div className="vizel-block-menu-divider" />
+            <MenuItem
+                icon="trash"
+                label="删除当前行"
+                className="is-destructive"
+                data-table-delete={canDeleteRow ? 'row' : undefined}
+                disabled={!canDeleteRow}
+                onClick={() => runTableAction('deleteRow')}
+            />
+            <MenuItem
+                icon="trash"
+                label="删除当前列"
+                className="is-destructive"
+                data-table-delete={canDeleteColumn ? 'column' : undefined}
+                disabled={!canDeleteColumn}
+                onClick={() => runTableAction('deleteColumn')}
+            />
+        </>
+    )
+
+    const transformItems = (
+        <>
+            <div className="md-editor-block-heading-options" role="group" aria-label="标题级别">
+                {blockMenuHeadingTypes.map((nodeType) => {
+                    const current = nodeType.name === currentHeading
+                    return (
+                        <MenuItem
+                            key={nodeType.name}
+                            icon={nodeType.icon}
+                            label={nodeType.label}
+                            title={sheet ? undefined : nodeType.label}
+                            iconOnly
+                            aria-current={current || undefined}
+                            disabled={current}
+                            onClick={() => turnInto(nodeType)}
+                        />
+                    )
+                })}
+            </div>
+            {spec.submenu.sections.flatMap((section) => section.items.map(({ key, data: { nodeType } }) => {
+                const current = nodeType.name === 'paragraph' && currentParagraph
+                return (
+                    <MenuItem
+                        key={key}
+                        icon={nodeType.icon}
+                        label={nodeType.label}
+                        aria-current={current || undefined}
+                        disabled={current}
+                        onClick={() => turnInto(nodeType)}
+                    />
+                )
+            }))}
+        </>
+    )
 
     const primaryItems = (
         <>
@@ -527,135 +599,15 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
                 </div>
             ))}
             <div className="vizel-block-menu-divider" />
-            <MenuItem
-                icon={spec.submenuTrigger.iconName}
-                label={spec.submenuTrigger.label}
-                className="vizel-block-menu-submenu-trigger"
-                data-block-submenu="transform"
-                aria-haspopup="menu"
-                aria-expanded={submenu === 'transform'}
-                onMouseEnter={sheet ? undefined : () => openSubmenu('transform', false)}
-                onClick={() => openSubmenu('transform', true)}
-            />
-            <MenuItem
-                icon="plus"
-                label="插入"
-                className="vizel-block-menu-submenu-trigger"
-                data-block-submenu="insert"
-                aria-haspopup="menu"
-                aria-expanded={submenu === 'insert'}
-                onMouseEnter={sheet ? undefined : () => openSubmenu('insert', false)}
-                onClick={() => openSubmenu('insert', true)}
-            />
-            {tableTarget && (
-                <MenuItem
-                    icon="table"
-                    label="表格操作"
-                    className="vizel-block-menu-submenu-trigger"
-                    data-block-submenu="table"
-                    aria-haspopup="menu"
-                    aria-expanded={submenu === 'table'}
-                    onMouseEnter={sheet ? undefined : () => openSubmenu('table', false)}
-                    onClick={() => openSubmenu('table', true)}
-                />
-            )}
-        </>
-    )
-
-    const secondaryItems = submenu && (
-        <>
-            {submenu === 'insert' ? (
-                <>
-                    <MenuItem icon="codeBlock" label="代码块" onClick={() => insertAndClose({ type: 'codeBlock' }, 1)} />
-                    <MenuItem icon="mermaid" label="流程图" onClick={() => insertAndClose({
-                        type: 'diagram',
-                        attrs: { type: 'mermaid', code: defaultDiagramCode },
-                    })} />
-                    <MenuItem icon="mathBlock" label="公式" onClick={startMathInsertion} />
-                    <MenuItem icon="callout" label="提示块" onClick={() => insertAndClose({
-                        type: 'callout',
-                        attrs: { kind: 'tip', syntax: 'github' },
-                        content: [{ type: 'paragraph' }],
-                    }, 2)} />
-                    <MenuItem icon="table" label="表格" onClick={insertTable} />
-                    {onInsertImage && (
-                        <MenuItem icon="image" label="图片" onClick={() => {
-                            closeMenu()
-                            if (editor.state.doc.nodeAt(pos) !== node) return
-
-                            // A blank list item or quote can contain a single empty text block.
-                            let emptyBlock = node
-                            let contentStart = pos + 1
-                            while (!emptyBlock.isTextblock && emptyBlock.childCount === 1 && emptyBlock.firstChild) {
-                                emptyBlock = emptyBlock.firstChild
-                                contentStart += 1
-                            }
-                            const position = emptyBlock.isTextblock && emptyBlock.childCount === 0 ? contentStart : pos + node.nodeSize
-                            onInsertImage(position)
-                        }} />
-                    )}
-                </>
-            ) : submenu === 'table' && tableTarget ? (
-                <>
-                    <MenuItem icon="arrowDown" label="在下方插入行" onClick={() => runTableAction('addRowAfter')} />
-                    <MenuItem icon="arrowRight" label="在右侧插入列" onClick={() => runTableAction('addColumnAfter')} />
-                    <div className="vizel-block-menu-divider" />
-                    <MenuItem
-                        icon="trash"
-                        label="删除当前行"
-                        className="is-destructive"
-                        data-table-delete="row"
-                        disabled={tableTarget.bottom - tableTarget.top >= tableTarget.map.height}
-                        onClick={() => runTableAction('deleteRow')}
-                    />
-                    <MenuItem
-                        icon="trash"
-                        label="删除当前列"
-                        className="is-destructive"
-                        data-table-delete="column"
-                        disabled={tableTarget.right - tableTarget.left >= tableTarget.map.width}
-                        onClick={() => runTableAction('deleteColumn')}
-                    />
-                </>
-            ) : (
-                <>
-                    <div className="md-editor-block-heading-options" role="group" aria-label="标题级别">
-                        {blockMenuHeadingTypes.map((nodeType) => {
-                            const current = nodeType.name === currentHeading
-                            return (
-                                <MenuItem
-                                    key={nodeType.name}
-                                    icon={nodeType.icon}
-                                    label={nodeType.label}
-                                    title={sheet ? undefined : nodeType.label}
-                                    iconOnly
-                                    aria-current={current || undefined}
-                                    disabled={current}
-                                    onClick={() => turnInto(nodeType)}
-                                />
-                            )
-                        })}
-                    </div>
-                    {spec.submenu.sections.flatMap((section) => section.items.map(({ key, data: { nodeType } }) => {
-                        const current = nodeType.name === 'paragraph' && currentParagraph
-                        return (
-                            <MenuItem
-                                key={key}
-                                icon={nodeType.icon}
-                                label={nodeType.label}
-                                aria-current={current || undefined}
-                                disabled={current}
-                                onClick={() => turnInto(nodeType)}
-                            />
-                        )
-                    }))}
-                </>
-            )}
+            {renderSubmenu('transform', spec.submenuTrigger.iconName, spec.submenuTrigger.label, transformItems)}
+            {renderSubmenu('insert', 'plus', '插入', insertItems)}
+            {tableTarget && renderSubmenu('table', 'table', '表格操作', tableItems)}
         </>
     )
 
     if (sheet) {
         const title = submenu ? submenuLabel : '块操作'
+        const items = submenu === 'insert' ? insertItems : submenu === 'table' ? tableItems : submenu === 'transform' ? transformItems : primaryItems
         return (
             <Drawer.Root open onOpenChange={(open, details) => {
                 if (open) return
@@ -692,9 +644,9 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
                                 aria-label={title}
                                 data-page={submenu ?? 'main'}
                                 data-vizel-block-menu=""
-                                onKeyDown={handleMenuKeyDown}
+                                onKeyDown={handleSheetKeyDown}
                             >
-                                {submenu ? secondaryItems : primaryItems}
+                                {items}
                             </Drawer.Content>
                         </Drawer.Popup>
                     </Drawer.Viewport>
@@ -703,20 +655,33 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
         )
     }
 
+    const handle = editor.view.dom.parentElement?.querySelector('[data-vizel-drag-handle]')
     return (
-        <div ref={menuRef} className="vizel-block-menu md-editor-block-menu" {...spec.root} data-vizel-block-menu="" onKeyDown={handleMenuKeyDown}>
-            {primaryItems}
-            {secondaryItems && (
-                <div
-                    ref={submenuRef}
-                    className={`vizel-block-menu-submenu${flipSubmenu ? ' vizel-block-menu-submenu--left' : ''}`}
-                    role="menu"
-                    data-submenu={submenu}
-                    aria-label={submenuLabel}
-                >
-                    {secondaryItems}
-                </div>
-            )}
-        </div>
+        <Menu.Root open modal={false} onOpenChange={(open, { reason }) => {
+            if (!open) {
+                if (reason === 'focus-out') dismiss()
+                else closePopover()
+            }
+        }}>
+            <Menu.Portal container={portalContainer} className="md-editor-block-menu-portal">
+                <Menu.Positioner className="md-editor-block-menu-positioner" anchor={handle} positionMethod="fixed" align="start" sideOffset={4} collisionPadding={8}>
+                    <Menu.Popup
+                        ref={focusDesktopMenu}
+                        finalFocus={false}
+                        className="vizel-block-menu md-editor-block-menu"
+                        data-vizel-block-menu=""
+                        aria-label={spec.root['aria-label']}
+                        onKeyDownCapture={(event) => {
+                            if (event.key !== 'Tab') return
+                            // The external drag handle opens the menu. Resume tab order from the editor.
+                            event.stopPropagation()
+                            closePopover()
+                        }}
+                    >
+                        {primaryItems}
+                    </Menu.Popup>
+                </Menu.Positioner>
+            </Menu.Portal>
+        </Menu.Root>
     )
 }

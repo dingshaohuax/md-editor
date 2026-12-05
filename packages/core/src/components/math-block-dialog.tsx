@@ -2,7 +2,7 @@ import { Switch } from '@base-ui/react/switch'
 import katex from 'katex'
 import type { MathTypeEditorProps } from 'react-mathtype-editor'
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react'
-import { LuCheck, LuX } from 'react-icons/lu'
+import EditorDialog, { EditorDialogActions, EditorDialogHeader } from './editor-dialog'
 import { canUseInlineMath } from './inline-math'
 import { mathRenderOptions } from './math-block'
 import type { MathKind } from './math-edit'
@@ -15,7 +15,7 @@ export type MathDraft = {
 }
 
 export default function MathBlockDialog({ draft, onClose }: { draft: MathDraft; onClose: () => void }) {
-    const dialogRef = useRef<HTMLDialogElement>(null)
+    const bodyRef = useRef<HTMLDivElement>(null)
     const keyboardHost = useRef<HTMLDivElement>(null)
     const [Widget, setWidget] = useState<ComponentType<MathTypeEditorProps> | null>(null)
     const [value, setValue] = useState(draft.latex ?? '')
@@ -27,12 +27,10 @@ export default function MathBlockDialog({ draft, onClose }: { draft: MathDraft; 
     const latex = value.trim()
 
     useEffect(() => {
-        const dialog = dialogRef.current
         const host = keyboardHost.current
-        const browser = dialog?.ownerDocument.defaultView
-        if (!dialog || !host || !browser) return
+        const browser = host?.ownerDocument.defaultView
+        if (!host || !browser) return
 
-        dialog.showModal()
         let cancelled = false
         let restoreKeyboard: (() => void) | undefined
 
@@ -47,7 +45,7 @@ export default function MathBlockDialog({ draft, onClose }: { draft: MathDraft; 
             restoreKeyboard = () => {
                 if (keyboard.container !== host) return
                 keyboard.hide()
-                keyboard.container = previousContainer?.isConnected ? previousContainer : dialog.ownerDocument.body
+                keyboard.container = previousContainer?.isConnected ? previousContainer : host.ownerDocument.body
             }
             setWidget(() => widget.default)
         }).catch(() => {
@@ -57,13 +55,12 @@ export default function MathBlockDialog({ draft, onClose }: { draft: MathDraft; 
         return () => {
             cancelled = true
             restoreKeyboard?.()
-            dialog.close()
         }
     }, [])
 
     useLayoutEffect(() => {
         if (!Widget) return
-        const palette = dialogRef.current?.querySelector<HTMLElement>('.tabs-content')
+        const palette = bodyRef.current?.querySelector<HTMLElement>('.tabs-content')
         const browser = palette?.ownerDocument.defaultView
         if (!palette || !browser) return
 
@@ -115,41 +112,26 @@ export default function MathBlockDialog({ draft, onClose }: { draft: MathDraft; 
         else setError('公式所在位置已变化，请关闭后重试。')
     }
 
-    const actions = (
-        <div className="md-editor-math-actions">
-            <button type="button" aria-label="取消" title="取消" onClick={onClose}>
-                <LuX aria-hidden="true" />
-            </button>
-            <button
-                type="button"
-                className="md-editor-math-save"
-                aria-label={confirmLabel}
-                title={confirmLabel}
-                disabled={!Widget || !latex}
-                onClick={submit}
-            >
-                <LuCheck aria-hidden="true" />
-            </button>
-        </div>
-    )
+    const confirm = { label: confirmLabel, disabled: !Widget || !latex, onClick: submit }
 
     return (
-        <dialog
-            ref={dialogRef}
+        <EditorDialog
             className="md-editor-math-dialog"
-            aria-label={dialogLabel}
+            label={dialogLabel}
+            onDismiss={onClose}
             onCancel={(event) => {
-                event.preventDefault()
                 const keyboard = event.currentTarget.ownerDocument.defaultView?.mathVirtualKeyboard
-                if (keyboard?.visible) keyboard.hide()
-                else onClose()
+                if (keyboard?.visible) {
+                    event.preventDefault()
+                    keyboard.hide()
+                }
             }}
         >
-            <div className="md-editor-math-body">
+            <div className="md-editor-math-body" ref={bodyRef}>
                 {Widget ? (
                     <Widget
                         defaultValue={draft.latex}
-                        toolbarActions={actions}
+                        toolbarActions={<EditorDialogActions confirm={confirm} onDismiss={onClose} />}
                         editorControls={(
                             <Switch.Root
                                 className="md-editor-math-inline"
@@ -173,14 +155,13 @@ export default function MathBlockDialog({ draft, onClose }: { draft: MathDraft; 
                         }}
                     />
                 ) : (
-                    <div className="md-editor-math-loading">
+                    <EditorDialogHeader title={error ? dialogLabel : undefined} confirm={confirm} onDismiss={onClose}>
                         {!error && <p role="status">正在加载公式编辑器…</p>}
-                        {actions}
-                    </div>
+                    </EditorDialogHeader>
                 )}
             </div>
             {error && <p className="md-editor-math-error" role="alert">{error}</p>}
             <div className="md-editor-math-keyboard" ref={keyboardHost} />
-        </dialog>
+        </EditorDialog>
     )
 }

@@ -2,7 +2,8 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { Editor, Range } from '@tiptap/react'
 import type {} from '@tiptap/starter-kit' // Load the link command declarations.
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { LuCheck, LuExternalLink, LuUnlink2, LuX } from 'react-icons/lu'
+import { LuExternalLink, LuUnlink2 } from 'react-icons/lu'
+import EditorDialog, { EditorDialogHeader } from './editor-dialog'
 
 export type LinkDraft = {
     doc: ProseMirrorNode
@@ -23,10 +24,22 @@ export default function LinkDialog({ editor, draft, onClose }: Props) {
     const [error, setError] = useState('')
 
     useLayoutEffect(() => {
-        dialogRef.current?.showModal()
-        inputRef.current?.focus()
         inputRef.current?.select()
     }, [])
+
+    function dismiss() {
+        dialogRef.current?.close()
+        onClose()
+        if (!editor.isDestroyed && editor.isEditable) editor.commands.focus()
+    }
+
+    function visitLink() {
+        const dialog = dialogRef.current
+        if (!dialog) return
+        // Keep the link mounted until the browser has followed it.
+        dialog.addEventListener('close', onClose, { once: true })
+        dialog.close()
+    }
 
     function updateLink(href: string | null) {
         if (!editor.isDestroyed && editor.isEditable && editor.state.doc === draft.doc) {
@@ -34,7 +47,7 @@ export default function LinkDialog({ editor, draft, onClose }: Props) {
             if (href === null) chain.unsetLink().run()
             else chain.setLink({ href }).run()
         }
-        dialogRef.current?.close()
+        dismiss()
     }
 
     function save(event: FormEvent<HTMLFormElement>) {
@@ -53,28 +66,24 @@ export default function LinkDialog({ editor, draft, onClose }: Props) {
     const canVisit = draft.href && editor.can().setLink({ href: draft.href })
 
     return (
-        <dialog
-            ref={dialogRef}
+        <EditorDialog
+            dialogRef={dialogRef}
             className="md-editor-link-dialog"
-            aria-label={draft.href ? '编辑链接' : '添加链接'}
-            onClose={(event) => {
-                onClose()
-                if (event.currentTarget.returnValue !== 'visit' && !editor.isDestroyed && editor.isEditable) {
-                    editor.commands.focus()
-                }
-            }}
+            label={draft.href ? '编辑链接' : '添加链接'}
+            initialFocusRef={inputRef}
+            onDismiss={dismiss}
         >
             <form onSubmit={save} noValidate>
-                <header className="md-editor-link-header">
+                <EditorDialogHeader confirm={{ label: '保存', type: 'submit' }} onDismiss={dismiss}>
                     {canVisit && (
                         <a
-                            className="md-editor-link-action"
+                            className="md-editor-dialog-button md-editor-link-action"
                             aria-label="打开链接"
                             title="打开链接"
                             href={draft.href}
                             target={draft.href?.startsWith('#') ? '_self' : '_blank'}
                             rel="noopener noreferrer"
-                            onClick={() => dialogRef.current?.close('visit')}
+                            onClick={visitLink}
                         >
                             <LuExternalLink aria-hidden="true" />
                             <span>打开</span>
@@ -83,7 +92,7 @@ export default function LinkDialog({ editor, draft, onClose }: Props) {
                     {draft.href && (
                         <button
                             type="button"
-                            className="md-editor-link-action md-editor-link-remove"
+                            className="md-editor-dialog-button md-editor-link-action md-editor-link-remove"
                             aria-label="移除链接"
                             title="移除链接"
                             onClick={() => updateLink(null)}
@@ -92,19 +101,7 @@ export default function LinkDialog({ editor, draft, onClose }: Props) {
                             <span>移除</span>
                         </button>
                     )}
-                    <button
-                        type="button"
-                        className="md-editor-link-close"
-                        aria-label="取消"
-                        title="取消"
-                        onClick={() => dialogRef.current?.close()}
-                    >
-                        <LuX aria-hidden="true" />
-                    </button>
-                    <button type="submit" className="md-editor-link-save" aria-label="保存" title="保存">
-                        <LuCheck aria-hidden="true" />
-                    </button>
-                </header>
+                </EditorDialogHeader>
                 <div className="md-editor-link-field">
                     <input
                         ref={inputRef}
@@ -123,6 +120,6 @@ export default function LinkDialog({ editor, draft, onClose }: Props) {
                     {error && <p id={errorId} role="alert">{error}</p>}
                 </div>
             </form>
-        </dialog>
+        </EditorDialog>
     )
 }

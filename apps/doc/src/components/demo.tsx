@@ -262,7 +262,7 @@ export default function Demo() {
       const overlayOpen = themePopover.current?.matches(':popover-open')
         || toolbarPopover.current?.matches(':popover-open')
         || panel?.querySelector(':popover-open')
-        || document.querySelector('.playground dialog[open]')
+        || document.querySelector('.playground :is(dialog[open], .playground-dialog[data-open])')
       if (!overlayOpen) closeMobilePanel()
     }
 

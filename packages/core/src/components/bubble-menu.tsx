@@ -3,8 +3,9 @@ import { NodeSelection, TextSelection, type Selection } from '@tiptap/pm/state'
 import { getMarkRange, useEditorState, type Editor } from '@tiptap/react'
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus'
 import type {} from '@tiptap/starter-kit' // Load the extension command declarations.
-import { useId, useRef, useState, type FormEvent, type ReactElement } from 'react'
+import { useRef, useState, type FormEvent, type ReactElement } from 'react'
 import { LuArrowRightLeft, LuBold, LuImagePlus, LuItalic, LuLink, LuMoveHorizontal, LuPencil, LuRotateCcw, LuStrikethrough, LuTrash2, LuUnderline } from 'react-icons/lu'
+import EditorDialog, { EditorDialogHeader } from './editor-dialog'
 import { canUseInlineMath } from './inline-math'
 import LinkDialog, { type LinkDraft } from './link-dialog'
 import { applyMathEdit, canPlaceMath, isMathSelection, type MathKind } from './math-edit'
@@ -16,6 +17,8 @@ interface Props {
     onReplaceImage?: (position: number) => void
     onEditMath: (node: ProseMirrorNode, pos: number) => void
 }
+
+const imageWidthLabel = '图片宽度（px）'
 
 function isImageSelection(selection: Selection): selection is NodeSelection {
     return selection instanceof NodeSelection && selection.node.type.name === 'image'
@@ -74,10 +77,8 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMa
     const textMenu = useRef<HTMLDivElement>(null)
     const [openColor, setOpenColor] = useState<TextColorKind | null>(null)
     const [linkDraft, setLinkDraft] = useState<LinkDraft | null>(null)
-    const widthDialog = useRef<HTMLDialogElement>(null)
+    const [widthDraft, setWidthDraft] = useState<{ target: NodeSelection; initialWidth: number } | null>(null)
     const widthInput = useRef<HTMLInputElement>(null)
-    const widthTarget = useRef<NodeSelection | null>(null)
-    const widthLabelId = useId()
 
     function updateColorPicker(kind: TextColorKind, open: boolean) {
         if (open) setOpenColor(kind)
@@ -98,16 +99,17 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMa
 
     function openWidthDialog() {
         const { selection } = editor.state
-        if (!isImageSelection(selection) || !widthDialog.current || !widthInput.current) return
+        if (!isImageSelection(selection)) return
 
         const dom = editor.view.nodeDOM(selection.from)
         const displayedWidth = dom instanceof Element ? dom.querySelector('img')?.getBoundingClientRect().width : undefined
         const savedWidth: unknown = selection.node.attrs.width
         const initialWidth = typeof savedWidth === 'number' && savedWidth > 0 ? savedWidth : Math.round(displayedWidth ?? 0)
-        widthInput.current.value = initialWidth > 0 ? String(initialWidth) : ''
-        widthTarget.current = selection
-        widthDialog.current.showModal()
-        widthInput.current.focus()
+        setWidthDraft({ target: selection, initialWidth })
+    }
+
+    function closeWidthDialog() {
+        setWidthDraft(null)
     }
 
     function applyImageWidth(event: FormEvent<HTMLFormElement>) {
@@ -115,8 +117,8 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMa
         const width = widthInput.current?.valueAsNumber ?? 0
         if (!Number.isSafeInteger(width) || width < 1) return
 
-        const target = widthTarget.current
-        widthDialog.current?.close()
+        const target = widthDraft?.target
+        closeWidthDialog()
         if (!target || editor.isDestroyed || !editor.isEditable || editor.state.doc.nodeAt(target.from) !== target.node) return
 
         const transaction = editor.state.tr
@@ -305,23 +307,33 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMa
                 </button>
             </BubbleMenu>
             {linkDraft && <LinkDialog editor={editor} draft={linkDraft} onClose={() => setLinkDraft(null)} />}
-            <dialog
-                ref={widthDialog}
-                className="md-editor-image-width-dialog"
-                aria-labelledby={widthLabelId}
-                onClose={() => { widthTarget.current = null }}
-            >
-                <form onSubmit={applyImageWidth}>
-                    <label>
-                        <span id={widthLabelId}>图片宽度（px）</span>
-                        <input ref={widthInput} type="number" inputMode="numeric" min={1} max={Number.MAX_SAFE_INTEGER} step={1} required />
-                    </label>
-                    <div>
-                        <button type="button" onClick={() => widthDialog.current?.close()}>取消</button>
-                        <button type="submit">应用</button>
-                    </div>
-                </form>
-            </dialog>
+            {widthDraft && (
+                <EditorDialog
+                    className="md-editor-image-width-dialog"
+                    label={imageWidthLabel}
+                    initialFocusRef={widthInput}
+                    onDismiss={closeWidthDialog}
+                >
+                    <form onSubmit={applyImageWidth}>
+                        <EditorDialogHeader
+                            title={imageWidthLabel}
+                            confirm={{ label: '应用', type: 'submit' }}
+                            onDismiss={closeWidthDialog}
+                        />
+                        <input
+                            ref={widthInput}
+                            type="number"
+                            inputMode="numeric"
+                            aria-label={imageWidthLabel}
+                            defaultValue={widthDraft.initialWidth || ''}
+                            min={1}
+                            max={Number.MAX_SAFE_INTEGER}
+                            step={1}
+                            required
+                        />
+                    </form>
+                </EditorDialog>
+            )}
         </>
     )
 }

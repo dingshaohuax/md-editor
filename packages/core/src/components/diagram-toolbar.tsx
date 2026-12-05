@@ -1,9 +1,10 @@
 import type { MermaidWysiwygEditor } from '@visimer/core'
 import type { MermaidCanvasView } from '@visimer/dom'
-import { useContext, useEffect, useId, useRef, useState } from 'react'
-import { LuCheck, LuCodeXml, LuLink2, LuPlus, LuWorkflow, LuX } from 'react-icons/lu'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { LuCodeXml, LuLink2, LuPlus, LuWorkflow } from 'react-icons/lu'
 import CodeCopyButton from './code-copy-button'
 import { EditorControlsContext } from './editor-controls'
+import EditorDialog, { EditorDialogHeader } from './editor-dialog'
 
 type DiagramToolbarProps = {
     readCode: () => string
@@ -79,8 +80,6 @@ function mountChildNodeAction(canvas: MermaidCanvasView, Editor: typeof MermaidW
 }
 
 function FlowchartDialog({ source, onApply, onCancel }: FlowchartDialogProps) {
-    const headingId = useId()
-    const dialogRef = useRef<HTMLDialogElement>(null)
     const hostRef = useRef<HTMLDivElement>(null)
     const canvasRef = useRef<MermaidCanvasView | null>(null)
     const [ready, setReady] = useState(false)
@@ -90,10 +89,8 @@ function FlowchartDialog({ source, onApply, onCancel }: FlowchartDialogProps) {
     const [error, setError] = useState('')
 
     useEffect(() => {
-        const dialog = dialogRef.current
         const host = hostRef.current
-        if (!dialog || !host) return
-        dialog.showModal()
+        if (!host) return
         let cancelled = false
         let destroyCanvas: (() => void) | undefined
 
@@ -138,7 +135,6 @@ function FlowchartDialog({ source, onApply, onCancel }: FlowchartDialogProps) {
             cancelled = true
             canvasRef.current = null
             destroyCanvas?.()
-            dialog.close()
         }
     }, [source])
 
@@ -174,48 +170,49 @@ function FlowchartDialog({ source, onApply, onCancel }: FlowchartDialogProps) {
     }
 
     return (
-        <dialog
-            ref={dialogRef}
+        <EditorDialog
             className="md-editor-flowchart-dialog"
-            aria-labelledby={headingId}
-            onCancel={(event) => {
-                event.preventDefault()
-                onCancel()
-            }}
+            label="编辑流程图"
+            onDismiss={onCancel}
             onKeyDownCapture={(event) => {
                 const { target } = event
                 if (event.key === 'Escape' && target instanceof Element && hostRef.current?.contains(target) &&
                     target.closest('input, textarea, [contenteditable="true"]')) event.preventDefault()
             }}
         >
-            <header className="md-editor-flowchart-bar">
-                <h2 id={headingId}>编辑流程图</h2>
-                <div className="md-editor-flowchart-tools">
-                    <button type="button" aria-label="添加节点" title="添加节点" disabled={!ready} onClick={() => canvasRef.current?.addNode('rect', '新节点')}>
-                        <LuPlus aria-hidden="true" />
-                    </button>
-                    <button
-                        type="button"
-                        aria-label="连线"
-                        title={connecting ? '退出连线' : '连线（从起点拖到终点）'}
-                        disabled={!ready || preparingConnection}
-                        aria-pressed={connecting}
-                        onClick={toggleConnection}
-                    >
-                        <LuLink2 aria-hidden="true" />
-                    </button>
-                </div>
-                <div className="md-editor-flowchart-actions">
-                    <button type="button" aria-label="应用" title="应用" disabled={!ready || applying} onClick={apply}><LuCheck aria-hidden="true" /></button>
-                    <button type="button" aria-label="取消" title="取消" onClick={onCancel}><LuX aria-hidden="true" /></button>
-                </div>
-            </header>
+            <EditorDialogHeader
+                title="编辑流程图"
+                confirm={{ label: '应用', disabled: !ready || applying, onClick: apply }}
+                onDismiss={onCancel}
+            >
+                <button
+                    type="button"
+                    className="md-editor-dialog-button"
+                    aria-label="添加节点"
+                    title="添加节点"
+                    disabled={!ready}
+                    onClick={() => canvasRef.current?.addNode('rect', '新节点')}
+                >
+                    <LuPlus aria-hidden="true" />
+                </button>
+                <button
+                    type="button"
+                    className="md-editor-dialog-button"
+                    aria-label="连线"
+                    title={connecting ? '退出连线' : '连线（从起点拖到终点）'}
+                    disabled={!ready || preparingConnection}
+                    aria-pressed={connecting}
+                    onClick={toggleConnection}
+                >
+                    <LuLink2 aria-hidden="true" />
+                </button>
+            </EditorDialogHeader>
             <div className="md-editor-flowchart-stage">
                 <div ref={hostRef} className="md-editor-flowchart-canvas" aria-label="流程图画布" />
                 {!ready && !error && <p className="md-editor-flowchart-status" role="status">正在加载流程图…</p>}
                 {error && <p className="md-editor-flowchart-status" role="alert">{error}</p>}
             </div>
-        </dialog>
+        </EditorDialog>
     )
 }
 

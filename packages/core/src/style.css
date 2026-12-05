@@ -95,13 +95,13 @@
   box-sizing: border-box;
 }
 
-.md-editor-flowchart-dialog {
+.md-editor-dialog {
   box-sizing: border-box;
-  inline-size: min(58rem, calc(100% - 1rem));
-  block-size: min(38rem, calc(100dvh - 1rem));
+  inline-size: min(24rem, calc(100% - 1.5rem));
   max-inline-size: none;
-  max-block-size: none;
-  padding: clamp(0.5rem, 1.5vw, 0.875rem);
+  max-block-size: calc(100dvh - 1rem);
+  margin: auto;
+  padding: 0.75rem;
   border: 1px solid var(--vizel-border);
   border-radius: var(--vizel-radius-lg);
   background: var(--vizel-background);
@@ -109,6 +109,105 @@
   font: 0.875rem/1.5 var(--vizel-font-sans, system-ui, sans-serif);
   box-shadow: var(--vizel-shadow-lg);
   cursor: default;
+}
+
+.md-editor-dialog::backdrop {
+  background: rgb(15 23 42 / 48%);
+}
+
+.md-editor-dialog-header,
+.md-editor-dialog-header-start,
+.md-editor-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+
+.md-editor-dialog-header-start {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.md-editor-dialog-title {
+  min-inline-size: 0;
+  margin: 0 0.375rem 0 0;
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md-editor-dialog-actions {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.md-editor-dialog-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-inline-size: 2.25rem;
+  min-block-size: 2.25rem;
+  padding: 0 0.375rem;
+  border: 0;
+  border-radius: var(--vizel-radius-sm);
+  background: transparent;
+  color: var(--vizel-foreground-secondary);
+  font: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.md-editor-dialog-button svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.md-editor-dialog-button:hover:not(:disabled) {
+  background: var(--vizel-hover-bg);
+  color: var(--vizel-foreground);
+}
+
+.md-editor-dialog-confirm,
+.md-editor-dialog-confirm:hover:not(:disabled) {
+  color: var(--vizel-primary);
+}
+
+.md-editor-dialog-button:focus-visible {
+  outline: 2px solid var(--vizel-primary);
+  outline-offset: -2px;
+}
+
+.md-editor-dialog-button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--vizel-primary) 12%, var(--vizel-background));
+  color: var(--vizel-primary);
+  font-weight: 600;
+}
+
+.md-editor-dialog-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media (any-pointer: coarse) {
+  .md-editor-dialog-button {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+  }
+}
+
+.md-editor-flowchart-dialog {
+  inline-size: min(58rem, calc(100% - 1rem));
+  block-size: min(38rem, calc(100dvh - 1rem));
+  padding: clamp(0.5rem, 1.5vw, 0.875rem);
 }
 
 @media (max-width: 40rem) {
@@ -121,68 +220,6 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   gap: 0.5rem;
-}
-
-.md-editor-flowchart-dialog::backdrop {
-  background: rgb(15 23 42 / 48%);
-}
-
-.md-editor-flowchart-bar,
-.md-editor-flowchart-tools,
-.md-editor-flowchart-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.125rem;
-}
-
-.md-editor-flowchart-bar h2 {
-  min-inline-size: 0;
-  margin: 0 0.375rem;
-  overflow: hidden;
-  font-size: 0.875rem;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.md-editor-flowchart-actions {
-  margin-inline-start: auto;
-}
-
-:is(.md-editor-flowchart-tools, .md-editor-flowchart-actions) > button {
-  display: grid;
-  place-items: center;
-  min-inline-size: 2.25rem;
-  block-size: 2.25rem;
-  padding: 0 0.5rem;
-  border: 0;
-  border-radius: var(--vizel-radius-sm);
-  background: transparent;
-  color: var(--vizel-foreground-secondary);
-  font: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-:is(.md-editor-flowchart-tools, .md-editor-flowchart-actions) > button svg {
-  inline-size: 1rem;
-  block-size: 1rem;
-}
-
-:is(.md-editor-flowchart-tools, .md-editor-flowchart-actions) > button:hover:not(:disabled) {
-  background: var(--vizel-hover-bg);
-  color: var(--vizel-foreground);
-}
-
-.md-editor-flowchart-tools > button[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--vizel-primary) 12%, var(--vizel-background));
-  color: var(--vizel-primary);
-  font-weight: 600;
-}
-
-:is(.md-editor-flowchart-tools, .md-editor-flowchart-actions) > button:disabled {
-  opacity: 0.55;
-  cursor: default;
 }
 
 .md-editor-flowchart-stage {
@@ -702,11 +739,11 @@
   box-shadow: 0 0 0 2px var(--vizel-primary-bg);
 }
 
-.md-editor-theme:has(.md-editor-block-menu [data-table-delete='row']:enabled:hover) .md-editor-content .md-editor-table-delete-row,
-.md-editor-theme:has(.md-editor-block-menu [data-table-delete='column']:enabled:hover) .md-editor-content .md-editor-table-delete-column,
-.md-editor-theme:not(:has(.md-editor-block-menu [data-table-delete]:enabled:hover)):has(.md-editor-block-menu [data-table-delete='row']:enabled:focus-visible)
+.md-editor-theme:has(.md-editor-block-menu [data-table-delete='row']:hover) .md-editor-content .md-editor-table-delete-row,
+.md-editor-theme:has(.md-editor-block-menu [data-table-delete='column']:hover) .md-editor-content .md-editor-table-delete-column,
+.md-editor-theme:not(:has(.md-editor-block-menu [data-table-delete]:hover)):has(.md-editor-block-menu [data-table-delete='row']:focus-visible)
   .md-editor-content .md-editor-table-delete-row,
-.md-editor-theme:not(:has(.md-editor-block-menu [data-table-delete]:enabled:hover)):has(.md-editor-block-menu [data-table-delete='column']:enabled:focus-visible)
+.md-editor-theme:not(:has(.md-editor-block-menu [data-table-delete]:hover)):has(.md-editor-block-menu [data-table-delete='column']:focus-visible)
   .md-editor-content .md-editor-table-delete-column {
   background-color: var(--vizel-destructive-bg);
   outline: 1px solid var(--vizel-destructive-border);
@@ -714,20 +751,32 @@
 }
 
 /* 底部面板的滚动锁由 Base UI 提供。 */
-:root:has(.md-editor-block-menu:not(.md-editor-block-sheet-menu)),
-.md-editor-theme:has(> .md-editor-block-menu:not(.md-editor-block-sheet-menu)) > .md-editor > .md-editor-content[data-md-editor-scroll-mode='editor'] {
+:root:has(.md-editor-block-menu-portal),
+.md-editor-theme:has(> .md-editor-block-menu-portal) > .md-editor > .md-editor-content[data-md-editor-scroll-mode='editor'] {
   overflow: hidden;
   scrollbar-gutter: stable;
 }
 
-/* 开放 Vizel 主菜单的溢出，让子菜单能向侧边展开。 */
-.vizel-block-menu.md-editor-block-menu {
-  overflow: visible;
+.md-editor-block-menu-positioner {
+  z-index: var(--vizel-z-popover);
+}
+
+.md-editor-block-submenu-positioner {
+  z-index: calc(var(--vizel-z-popover) + 1);
+}
+
+.md-editor-block-menu-positioner > .vizel-block-menu {
+  position: static;
+  box-sizing: border-box;
+  max-inline-size: var(--available-width);
+  max-block-size: var(--available-height);
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .vizel-block-menu.md-editor-block-menu:not(.md-editor-block-sheet-menu) {
-    transform-origin: top left;
+  .vizel-block-menu.md-editor-block-menu:not(.md-editor-block-sheet-menu, .md-editor-block-submenu) {
+    transform-origin: var(--transform-origin, top left);
     animation: md-editor-block-menu-enter 240ms ease-out backwards;
   }
 }
@@ -764,39 +813,29 @@
 }
 
 /* 限制子菜单高度，选项多时在菜单内部滚动。 */
-.md-editor-block-menu .vizel-block-menu-submenu {
-  box-sizing: border-box;
+.vizel-block-menu.md-editor-block-submenu {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 0.25rem;
   inline-size: max-content;
   min-inline-size: 0;
-  max-block-size: min(100%, calc(100dvh - 16px));
-  overflow-y: auto;
-  overscroll-behavior: contain;
   animation: none;
 }
 
-.md-editor-block-menu .vizel-block-menu-submenu > .vizel-block-menu-divider {
+.md-editor-block-submenu > .vizel-block-menu-divider {
   grid-column: 1 / -1;
 }
 
-.md-editor-block-menu .vizel-block-menu-submenu > .vizel-block-menu-item {
+.md-editor-block-submenu > .vizel-block-menu-item {
   box-sizing: border-box;
   min-inline-size: 0;
   padding-inline: 0.5rem;
   overflow-wrap: anywhere;
 }
 
-/* 窄屏把子菜单排到主菜单下方，避免横向超出窗口。 */
-@media (max-width: 34rem) {
-  .md-editor-block-menu .vizel-block-menu-submenu {
-    position: static;
-    inline-size: 100%;
-    max-block-size: min(10rem, 30dvh);
-    margin: 0.25rem 0 0;
-    box-shadow: none;
-  }
+.md-editor-block-menu .vizel-block-menu-item[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .md-editor-block-sheet-backdrop {
@@ -1122,14 +1161,8 @@
   font-family: monospace;
 }
 
-:is(.md-editor-image-width-dialog, .md-editor-math-dialog) {
-  box-sizing: border-box;
+.md-editor-image-width-dialog {
   inline-size: min(20rem, calc(100% - 2rem));
-  padding: 1rem;
-  border: 1px solid var(--vizel-border);
-  border-radius: 0.625rem;
-  color: var(--vizel-foreground);
-  background: var(--vizel-background);
 }
 
 .md-editor-math-dialog {
@@ -1150,51 +1183,34 @@
   background: rgb(0 0 0 / 35%);
 }
 
-.md-editor-image-width-dialog :is(form, label) {
+.md-editor-image-width-dialog form {
   display: grid;
   gap: 0.625rem;
+  margin: 0;
 }
 
-.md-editor-image-width-dialog :is(input, button) {
-  min-block-size: 2.5rem;
-  padding-inline: 0.625rem;
+:is(.md-editor-image-width-dialog, .md-editor-link-field) input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
   border: 1px solid var(--vizel-border);
-  border-radius: 0.375rem;
   color: inherit;
   background: var(--vizel-background);
   font: inherit;
-}
-
-.md-editor-image-width-dialog input {
-  min-inline-size: 0;
   font-size: 1rem;
 }
 
-.md-editor-image-width-dialog form > div,
-.md-editor-math-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-}
-
-.md-editor-image-width-dialog button[type='submit'] {
-  border-color: var(--vizel-primary);
-  color: var(--vizel-primary-foreground);
-  background: var(--vizel-primary);
+.md-editor-image-width-dialog input {
+  min-block-size: 2.5rem;
+  padding-inline: 0.625rem;
+  border-radius: 0.375rem;
 }
 
 .md-editor-link-dialog {
-  box-sizing: border-box;
   container-type: inline-size;
-  inline-size: min(24rem, calc(100% - 1.5rem));
-  margin: auto;
   padding: 0;
-  border: 1px solid var(--vizel-border);
   border-radius: var(--vizel-radius-2xl);
-  background: var(--vizel-background);
-  color: var(--vizel-foreground);
   box-shadow: var(--vizel-shadow-2xl);
-  font: 0.875rem/1.45 var(--vizel-font-sans, system-ui, sans-serif);
 }
 
 .md-editor-link-dialog::backdrop {
@@ -1206,11 +1222,7 @@
   margin: 0;
 }
 
-.md-editor-link-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.125rem;
+.md-editor-link-dialog .md-editor-dialog-header {
   padding: 0.75rem clamp(0.75rem, 4vw, 1.125rem);
 }
 
@@ -1221,17 +1233,9 @@
 }
 
 .md-editor-link-field input {
-  box-sizing: border-box;
-  inline-size: 100%;
-  min-inline-size: 0;
   min-block-size: 2.625rem;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--vizel-border);
   border-radius: var(--vizel-radius-lg);
-  background: var(--vizel-background);
-  color: var(--vizel-foreground);
-  font: inherit;
-  font-size: 1rem;
 }
 
 .md-editor-link-field input:focus {
@@ -1251,39 +1255,8 @@
   font-size: 0.8125rem;
 }
 
-.md-editor-link-dialog :is(.md-editor-link-action, .md-editor-link-close, .md-editor-link-save) {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.25rem;
-  min-block-size: 2.25rem;
-  min-inline-size: 2.25rem;
-  padding-inline: 0.375rem;
-  border: 0;
-  border-radius: var(--vizel-radius-lg);
-  background: transparent;
-  color: var(--vizel-foreground-secondary);
-  font: inherit;
+.md-editor-link-action {
   font-weight: 550;
-  text-decoration: none;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.md-editor-link-dialog svg {
-  flex: none;
-  inline-size: 1rem;
-  block-size: 1rem;
-}
-
-.md-editor-link-close {
-  margin-inline-start: auto;
-}
-
-.md-editor-link-dialog :is(.md-editor-link-action, .md-editor-link-close):hover {
-  background: var(--vizel-hover-bg);
-  color: var(--vizel-foreground);
 }
 
 .md-editor-link-dialog .md-editor-link-remove:hover {
@@ -1291,28 +1264,9 @@
   color: var(--vizel-destructive);
 }
 
-.md-editor-link-dialog .md-editor-link-save {
-  min-inline-size: 2.5rem;
-  min-block-size: 2.5rem;
-  padding: 0;
-  color: color-mix(in oklab, var(--vizel-success), var(--vizel-foreground) 22%);
-}
-
-.md-editor-link-dialog :is(a, button):focus-visible {
-  outline: 2px solid var(--vizel-primary);
-  outline-offset: 2px;
-}
-
 @container (max-width: 15rem) {
   .md-editor-link-action span {
     display: none;
-  }
-}
-
-@media (any-pointer: coarse) {
-  .md-editor-link-dialog :is(.md-editor-link-action, .md-editor-link-close, .md-editor-link-save) {
-    min-block-size: 2.75rem;
-    min-inline-size: 2.75rem;
   }
 }
 
@@ -1323,38 +1277,6 @@
 
 .md-editor-math-dialog p {
   margin: 0;
-}
-
-.md-editor-math-actions {
-  flex: none;
-  margin-inline-start: auto;
-}
-
-.md-editor-math-actions button {
-  display: grid;
-  place-items: center;
-  inline-size: 2.5rem;
-  block-size: 2.5rem;
-  padding: 0;
-  border: 0;
-  color: var(--vizel-foreground-secondary);
-  background: transparent;
-  cursor: pointer;
-}
-
-.md-editor-math-actions .md-editor-math-save {
-  color: var(--vizel-primary);
-}
-
-.md-editor-math-actions svg,
-.md-editor-link-dialog .md-editor-link-save svg {
-  inline-size: 1.125rem;
-  block-size: 1.125rem;
-}
-
-.md-editor-math-actions button:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 .md-editor-math-body {
@@ -1373,14 +1295,10 @@
   min-inline-size: 0;
 }
 
-.md-editor-math-dialog .react-mathtype-editor .modeSegmented,
-.md-editor-math-loading {
+.md-editor-math-dialog .react-mathtype-editor .modeSegmented {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-}
-
-.md-editor-math-dialog .react-mathtype-editor .modeSegmented {
   position: sticky;
   inset-block-start: 0;
   z-index: 1;
@@ -1452,12 +1370,8 @@
 }
 
 @media (max-width: 22rem) {
-  .md-editor-math-actions {
-    gap: 0.125rem;
-  }
-
-  .md-editor-math-actions button {
-    inline-size: 2rem;
+  .md-editor-math-body {
+    padding-inline: 0.75rem;
   }
 }
 
