@@ -2,7 +2,7 @@ import Editor, { getEditorScrollTarget, scrollToAnchor, type EditorOutlineItem, 
 import { isAxiosError } from 'axios'
 import { Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { createPortal } from 'react-dom'
-import { LuArrowUp, LuCheck, LuChevronDown, LuCloud, LuCloudOff, LuCodeXml, LuDownload, LuEye, LuMenu, LuMoon, LuPencil, LuSave, LuSun, LuUpload } from 'react-icons/lu'
+import { LuArrowUp, LuCheck, LuChevronDown, LuCloud, LuCloudOff, LuCodeXml, LuDownload, LuEllipsis, LuEye, LuMenu, LuMoon, LuPencil, LuSave, LuSun, LuUpload } from 'react-icons/lu'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
 import {
@@ -194,6 +194,9 @@ export default function Demo() {
   const [preparedEditor, setPreparedEditor] = useState<DocumentEditor | null>(null)
   const skeletonShownAt = useRef<number | null>(null)
   const [toolbarTarget, setToolbarTarget] = useState<HTMLElement | null>(null)
+  const [compactToolbar, setCompactToolbar] = useState(false)
+  const toolbarPopoverId = useId()
+  const toolbarPopover = useRef<HTMLDivElement>(null)
   const [operationStatus, setOperationStatus] = useState('')
   const [pendingMoves, setPendingMoves] = useState<DocumentMove[]>([])
   const moveQueue = useRef<DocumentMove[]>([])
@@ -219,6 +222,7 @@ export default function Demo() {
   const currentMarkdownEdit = markdownEdit?.article === displayedArticle ? markdownEdit : null
   const currentMarkdown = currentMarkdownEdit?.text ?? displayedArticle?.markdown ?? ''
   const showSource = editable && sourceMode
+  const showToolbarOverflow = compactToolbar && editable
   const confirmedDocuments = documentList && 'nodes' in documentList ? documentList.nodes : null
   // Replay pending moves over each confirmed tree so an earlier response cannot undo a later drag.
   const documents = useMemo(() => confirmedDocuments && pendingMoves.reduce(
@@ -250,9 +254,12 @@ export default function Demo() {
     entry?.focus({ preventScroll: true })
 
     function handleEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !panel?.querySelector(':popover-open') && !document.querySelector('.playground dialog[open]')) {
-        closeMobilePanel()
-      }
+      if (event.key !== 'Escape') return
+
+      const overlayOpen = toolbarPopover.current?.matches(':popover-open')
+        || panel?.querySelector(':popover-open')
+        || document.querySelector('.playground dialog[open]')
+      if (!overlayOpen) closeMobilePanel()
     }
 
     window.addEventListener('keydown', handleEscape)
@@ -261,11 +268,16 @@ export default function Demo() {
 
   useEffect(() => {
     setToolbarTarget(document.getElementById('playground-toolbar-controls'))
+    const toolbarViewport = window.matchMedia('(max-width: 30rem)')
+    const syncToolbarWidth = () => setCompactToolbar(toolbarViewport.matches)
+    syncToolbarWidth()
+    toolbarViewport.addEventListener('change', syncToolbarWidth)
     try {
       setEditable(window.localStorage.getItem(editableStorageKey) === 'true')
     } catch {
       // Keep the default when browser storage is unavailable.
     }
+    return () => toolbarViewport.removeEventListener('change', syncToolbarWidth)
   }, [])
 
   useLayoutEffect(() => {
@@ -733,6 +745,70 @@ export default function Demo() {
     : undefined
   const exportMarkdown = displayedArticle?.selection === selection ? currentMarkdown
     : article?.selection === selection ? article.markdown : null
+  const modeActionLabel = editable ? '只读' : '编辑'
+  const sourceActionLabel = sourceMode ? '可视化' : '源码'
+  const themeActionLabel = theme === 'dark' ? '日间模式' : '夜间模式'
+  const toolbarActions = (
+    <>
+      {editable && (
+        <>
+          <button
+            type="button"
+            className="playground-save-button"
+            aria-label="保存"
+            title="保存"
+            aria-keyshortcuts="Control+S Meta+S"
+            disabled={!editor || saveStatus?.state === 'saving'}
+            onClick={save}
+          >
+            <LuSave aria-hidden="true" />
+            {showToolbarOverflow && '保存'}
+          </button>
+          <button
+            type="button"
+            className="playground-source-button"
+            aria-label={sourceActionLabel}
+            title={sourceActionLabel}
+            disabled={!editor}
+            onClick={() => {
+              if (sourceMode) {
+                switchToRichEditor()
+              } else {
+                if (mobilePanel === 'outline') setMobilePanel(null)
+                setSourceMode(true)
+              }
+            }}
+          >
+            <LuCodeXml aria-hidden="true" />
+            {showToolbarOverflow && sourceActionLabel}
+          </button>
+          <button
+            type="button"
+            className="playground-import-button"
+            aria-label="导入"
+            title="导入"
+            disabled={importDisabled}
+            onClick={() => openImportPicker(null)}
+          >
+            <LuUpload aria-hidden="true" />
+            {showToolbarOverflow && '导入'}
+          </button>
+        </>
+      )}
+      <button
+        type="button"
+        className="playground-export-button"
+        aria-label="导出"
+        aria-haspopup="dialog"
+        title="导出"
+        disabled={!documents?.length}
+        onClick={() => setShowExport(true)}
+      >
+        <LuDownload aria-hidden="true" />
+        {showToolbarOverflow && '导出'}
+      </button>
+    </>
+  )
 
   return (
     <>
@@ -959,68 +1035,12 @@ export default function Demo() {
               )}
             </span>
           )}
-          {editable && (
-            <button
-              type="button"
-              className="playground-save-button"
-              aria-label="保存"
-              title="保存"
-              aria-keyshortcuts="Control+S Meta+S"
-              disabled={!editor || saveStatus?.state === 'saving'}
-              onClick={save}
-            >
-              <LuSave aria-hidden="true" />
-            </button>
-          )}
-          {editable && (
-            <button
-              type="button"
-              className="playground-source-button"
-              aria-label="源码编辑"
-              aria-pressed={sourceMode}
-              title={sourceMode ? '切换到可视化编辑' : '切换到源码编辑'}
-              disabled={!editor}
-              onClick={() => {
-                if (sourceMode) {
-                  switchToRichEditor()
-                } else {
-                  if (mobilePanel === 'outline') setMobilePanel(null)
-                  setSourceMode(true)
-                }
-              }}
-            >
-              <LuCodeXml aria-hidden="true" />
-            </button>
-          )}
-          {editable && (
-            <button
-              type="button"
-              className="playground-import-button"
-              aria-label="导入"
-              title="导入 Markdown 或 ZIP"
-              disabled={importDisabled}
-              onClick={() => openImportPicker(null)}
-            >
-              <LuUpload aria-hidden="true" />
-            </button>
-          )}
-          <button
-            type="button"
-            className="playground-export-button"
-            aria-label="导出"
-            aria-haspopup="dialog"
-            title="导出"
-            disabled={!documents?.length}
-            onClick={() => setShowExport(true)}
-          >
-            <LuDownload aria-hidden="true" />
-          </button>
+          {!showToolbarOverflow && toolbarActions}
           <button
             type="button"
             className="playground-mode-button"
-            aria-label="只读模式"
-            aria-pressed={!editable}
-            title={editable ? '切换到只读模式' : '切换到编辑模式'}
+            aria-label={modeActionLabel}
+            title={modeActionLabel}
             onClick={() => {
               const nextEditable = !editable
               if (!nextEditable) {
@@ -1041,13 +1061,41 @@ export default function Demo() {
           <button
             type="button"
             className="playground-theme-button"
-            aria-label="夜间模式"
-            aria-pressed={theme === 'dark'}
-            title={theme === 'dark' ? '切换到日间模式' : '切换到夜间模式'}
+            aria-label={themeActionLabel}
+            title={themeActionLabel}
             onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
           >
             {theme === 'dark' ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
           </button>
+          {compactToolbar && (
+            <button
+              type="button"
+              className="playground-more-button"
+              aria-label="更多操作"
+              title="更多操作"
+              disabled={!editable}
+              popoverTarget={showToolbarOverflow ? toolbarPopoverId : undefined}
+            >
+              <LuEllipsis aria-hidden="true" />
+            </button>
+          )}
+          {showToolbarOverflow && (
+            <div
+              ref={toolbarPopover}
+              id={toolbarPopoverId}
+              className="playground-toolbar-popover"
+              popover="auto"
+              role="group"
+              aria-label="更多操作"
+              onClickCapture={(event) => {
+                if (event.target instanceof Element && event.target.closest('button:not(:disabled)')) {
+                  event.currentTarget.hidePopover()
+                }
+              }}
+            >
+              {toolbarActions}
+            </div>
+          )}
         </div>,
         toolbarTarget,
       )}
