@@ -56,7 +56,7 @@ function DocumentBranch({ node, ancestors, ...navigation }: DocumentBranchProps)
   const actionsId = useId()
   const hasChildren = node.children.length > 0
   const disabled = !editable || treeActionsDisabled
-  const { ref: entryRef, handleRef, isDragSource } = useDraggable({ id: node.id, data: { title: node.title }, disabled })
+  const { ref: branchRef, handleRef, isDragSource } = useDraggable({ id: node.id, data: { node }, disabled })
   const { ref: rowRef } = useDroppable({
     id: node.id,
     disabled,
@@ -64,15 +64,19 @@ function DocumentBranch({ node, ancestors, ...navigation }: DocumentBranchProps)
   })
   const placement = dropTarget?.targetId === node.id ? dropTarget.placement : undefined
   return (
-    <li className="playground-sidebar-branch" data-nested-drop-after={hasChildren && placement === 'after' || undefined}>
+    <li
+      ref={branchRef}
+      className="playground-sidebar-branch"
+      data-dragging={isDragSource || undefined}
+      data-nested-drop-after={hasChildren && placement === 'after' || undefined}
+    >
       <div
         ref={rowRef}
         className="playground-sidebar-row"
         data-document-id={node.id}
-        data-dragging={isDragSource || undefined}
         data-drop-placement={placement}
       >
-        <div ref={entryRef} className="playground-sidebar-entry" data-editable={editable || undefined}>
+        <div className="playground-sidebar-entry" data-editable={editable || undefined}>
           <button
             ref={handleRef}
             type="button"
@@ -156,6 +160,23 @@ function DocumentBranch({ node, ancestors, ...navigation }: DocumentBranchProps)
           {node.children.map((child) => (
             <DocumentBranch key={child.id} node={child} ancestors={[...ancestors, node.id]} {...navigation} />
           ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+function DocumentDragPreview({ node, selectedId }: { node: PlaygroundDocumentNode; selectedId: number | null }) {
+  return (
+    <li>
+      <div className="playground-sidebar-entry" data-editable>
+        <span className="playground-sidebar-link" aria-current={node.id === selectedId ? 'page' : undefined}>
+          {node.title}
+        </span>
+      </div>
+      {node.children.length > 0 && (
+        <ul className="playground-sidebar-list playground-sidebar-children">
+          {node.children.map((child) => <DocumentDragPreview key={child.id} node={child} selectedId={selectedId} />)}
         </ul>
       )}
     </li>
@@ -259,7 +280,11 @@ export default function DocumentSidebar({ id, nodes, loading, onMoveDocument, ..
         </div>
       </nav>
       <DragOverlay className="playground-sidebar-drag-preview" dropAnimation={null}>
-        {(source) => <span aria-hidden="true">{String(source.data.title)}</span>}
+        {(source) => (
+          <ul className="playground-sidebar-list" aria-hidden="true">
+            <DocumentDragPreview node={source.data.node} selectedId={navigation.selectedId} />
+          </ul>
+        )}
       </DragOverlay>
     </DragDropProvider>
   )
