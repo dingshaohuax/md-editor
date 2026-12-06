@@ -154,13 +154,13 @@ const MarkdownImage = VizelImage.extend({
                     container.style.setProperty('--md-editor-image-width', width)
                     image.style.removeProperty('width')
                     image.style.removeProperty('height')
-                    const resizeHandle = container.querySelector('[data-resize-handle]')
-                    const prepareResize = () => {
+                    const prepareResize = (event: Event) => {
+                        if (!(event.target instanceof HTMLElement) || !event.target.hasAttribute('data-resize-handle')) return
                         // Keep the starting dimensions when the handle switches the frame to pixel sizing.
                         image.style.width = `${image.offsetWidth}px`
                     }
-                    resizeHandle?.addEventListener('mousedown', prepareResize, { capture: true })
-                    resizeHandle?.addEventListener('touchstart', prepareResize, { capture: true })
+                    container.addEventListener('mousedown', prepareResize, { capture: true })
+                    container.addEventListener('touchstart', prepareResize, { capture: true })
                 }
 
                 const isPlainClick = (event: MouseEvent) => event.button === 0 &&

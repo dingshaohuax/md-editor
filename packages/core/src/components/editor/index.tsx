@@ -1,6 +1,8 @@
 import { Tiptap, useEditor, type Editor as TiptapEditor, type UseEditorOptions } from '@tiptap/react'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { NodeSelection } from '@tiptap/pm/state'
+import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state'
+import { cellAround } from '@tiptap/pm/tables'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import StarterKit from '@tiptap/starter-kit'
 import { createVizelTableExtensions, handleVizelImageDrop, handleVizelImagePaste, type VizelUploadImageFn } from '@vizel/core'
 import { useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
@@ -30,7 +32,29 @@ import MathBlockDialog, { type MathDraft } from '../math-block-dialog'
 import MediaDialog from '../media-dialog'
 
 const [table, ...tableParts] = createVizelTableExtensions({ controls: false })
-const markdownTables = [table.configure({ renderWrapper: true }), ...tableParts]
+const markdownTable = table.extend({
+    addProseMirrorPlugins() {
+        return [
+            ...(this.parent?.() ?? []),
+            new Plugin({
+                props: {
+                    decorations({ doc, selection }) {
+                        if (!(selection instanceof TextSelection)) return null
+
+                        const cell = cellAround(selection.$from)
+                        const node = cell?.nodeAfter
+                        if (!cell || !node || selection.to >= cell.pos + node.nodeSize) return null
+
+                        return DecorationSet.create(doc, [
+                            Decoration.node(cell.pos, cell.pos + node.nodeSize, { class: 'md-editor-active-table-cell' }),
+                        ])
+                    },
+                },
+            }),
+        ]
+    },
+}).configure({ renderWrapper: true })
+const markdownTables = [markdownTable, ...tableParts]
 const staleSourceDraftMessage = '文档内容已变化，请关闭弹窗后重试。'
 
 export type EditorTheme = 'light' | 'dark'
@@ -147,7 +171,10 @@ function Editor({
         contentType: 'markdown',
         editable,
         onCreate,
-        onUpdate,
+        onUpdate(event) {
+            const { transaction, appendedTransactions } = event
+            if (transaction.docChanged || appendedTransactions.some(transaction => transaction.docChanged)) onUpdate?.(event)
+        },
         editorProps: {
             handleKeyDown: (view, event) => {
                 const { selection } = view.state
@@ -308,10 +335,9 @@ function Editor({
     useLayoutEffect(() => {
         if (!editor || editor.isEditable === editable) return
 
-        editor.setEditable(editable, false)
-        // Resizable image views remove their handles in read-only mode.
-        if (editable) editor.createNodeViews()
-        else {
+        // Resizable image views update their handles through Tiptap's update event.
+        editor.setEditable(editable)
+        if (!editable) {
             closeSourceDialog()
             setMathDraft(null)
         }
