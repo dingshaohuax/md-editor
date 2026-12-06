@@ -83,7 +83,7 @@
   }
 }
 
-/* Vizel 的默认语法配色适用于深色背景。 */
+/* 浅色背景使用独立的语法配色。 */
 .md-editor-theme[data-vizel-theme='light'] .md-editor-code-block {
   & :is(.hljs-comment, .hljs-quote) {
     color: #57606a;
@@ -109,7 +109,24 @@
     color: #116329;
   }
 
-  & :is(.hljs-tag, .hljs-punctuation, .hljs-bullet) {
+  /* 标签名、属性和值可能和 .hljs-tag 在同一个元素上。 */
+  & :where(.hljs-tag),
+  & :is(.hljs-punctuation, .hljs-bullet) {
     color: #424a53;
+  }
+}
+
+/* 标签名、属性和值保留各自的颜色，尖括号使用 Vizel 的默认配色。 */
+.md-editor-theme[data-vizel-theme='dark'] .md-editor-code-block {
+  & .hljs-tag.hljs-name {
+    color: #7ee787;
+  }
+
+  & .hljs-tag.hljs-attr {
+    color: #79c0ff;
+  }
+
+  & .hljs-tag.hljs-string {
+    color: #ffab70;
   }
 }

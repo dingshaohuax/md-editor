@@ -18,8 +18,10 @@ const languageNames = new Map([
     ['html', 'HTML'],
     ['javascript', 'JavaScript'],
     ['json', 'JSON'],
+    ['jsx', 'JSX'],
     ['objectivec', 'Objective-C'],
     ['sql', 'SQL'],
+    ['tsx', 'TSX'],
     ['typescript', 'TypeScript'],
     ['xml', 'XML'],
     ['yaml', 'YAML'],
@@ -28,15 +30,15 @@ const languageAliases = new Map([
     ['bash', ['sh', 'zsh']],
     ['cpp', ['c++', 'cc', 'cxx']],
     ['csharp', ['c#', 'cs']],
-    ['javascript', ['js', 'jsx', 'mjs', 'cjs']],
+    ['javascript', ['js', 'mjs', 'cjs']],
     ['markdown', ['md']],
     ['plaintext', ['text', 'txt']],
     ['python', ['py']],
-    ['typescript', ['ts', 'tsx', 'mts', 'cts']],
+    ['typescript', ['ts', 'mts', 'cts']],
     ['yaml', ['yml']],
 ])
 
-const languages = ['', 'plaintext', ...[...codeLanguages, 'html'].filter((language) => language !== 'plaintext').sort()]
+const languages = ['', 'plaintext', ...[...codeLanguages, 'html', 'jsx', 'tsx'].filter((language) => language !== 'plaintext').sort()]
     .map((id) => ({ id, label: languageNames.get(id) ?? id.charAt(0).toUpperCase() + id.slice(1), aliases: languageAliases.get(id) ?? [] }))
 type LanguageOption = (typeof languages)[number]
 
