@@ -1,6 +1,8 @@
+import type { NodeView } from '@tiptap/pm/view'
 import { ReactRenderer } from '@tiptap/react'
 import DiagramToolbar from '../components/diagram-toolbar'
 import MarkdownDiagram from './diagram'
+import { createMermaidNodeView } from './mermaid-node-view'
 
 const EditableDiagram = MarkdownDiagram.extend({
     addNodeView() {
@@ -8,7 +10,8 @@ const EditableDiagram = MarkdownDiagram.extend({
         if (!createNodeView) return null
 
         return (props) => {
-            const nodeView = createNodeView(props)
+            const mermaidView = props.node.attrs.type === 'mermaid' ? createMermaidNodeView(props) : undefined
+            const nodeView: NodeView = mermaidView ?? createNodeView(props)
             const { dom } = nodeView
             if (!(dom instanceof HTMLElement)) return nodeView
 
@@ -48,6 +51,7 @@ const EditableDiagram = MarkdownDiagram.extend({
                 className: 'md-editor-diagram-controls',
                 props: {
                     readCode,
+                    onThemeChange: mermaidView?.setMermaidTheme,
                     onEditSource() {
                         openingSource = true
                         try {
@@ -94,7 +98,8 @@ const EditableDiagram = MarkdownDiagram.extend({
                 ...nodeView,
                 update(nextNode, decorations, innerDecorations) {
                     // Rebuild the rendered view whenever the source changes, including on undo.
-                    if (nextNode.type !== currentNode.type || nextNode.attrs.code !== currentNode.attrs.code) return false
+                    if (nextNode.type !== currentNode.type || nextNode.attrs.type !== currentNode.attrs.type ||
+                        nextNode.attrs.code !== currentNode.attrs.code) return false
                     currentNode = nextNode
                     return update?.(nextNode, decorations, innerDecorations) ?? true
                 },

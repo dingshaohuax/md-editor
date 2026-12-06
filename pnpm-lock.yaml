@@ -335,6 +335,9 @@ importers:
       '@vizel/react':
         specifier: 2.0.2
         version: 2.0.2(c478277ad620d4724a6de851ae09da1f)
+      dompurify:
+        specifier: ^3.5.0
+        version: 3.5.0
       highlight.js:
         specifier: 11.11.2
         version: 11.11.2

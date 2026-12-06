@@ -72,7 +72,7 @@ function Editor({
         MarkdownInlineMath.configure({ onClick: selectMath }),
     ])
     const portalContainer = useRef<HTMLDivElement>(null)
-    const editorControls = useMemo(() => ({ editable, portalContainer }), [editable])
+    const editorControls = useMemo(() => ({ editable, theme, portalContainer }), [editable, theme])
     const tableOfContents = useEditorOutline(onOutlineChange)
 
     function openMath(kind: MathKind, ranges: MathRanges, node?: ProseMirrorNode): boolean {

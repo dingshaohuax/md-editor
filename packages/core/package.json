@@ -60,6 +60,7 @@
     "@visimer/dom": "1.2.0",
     "@vizel/core": "2.0.2",
     "@vizel/react": "2.0.2",
+    "dompurify": "^3.5.0",
     "highlight.js": "11.11.2",
     "katex": "0.17.0",
     "lowlight": "3.3.0",

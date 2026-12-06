@@ -2,6 +2,7 @@ import type { MermaidWysiwygEditor } from '@visimer/core'
 import type { MermaidCanvasView } from '@visimer/dom'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { LuCodeXml, LuLink2, LuPlus, LuWorkflow } from 'react-icons/lu'
+import { createMermaidRenderer, type MermaidTheme } from '../../mermaid-renderer'
 import CodeCopyButton from '../code-copy-button'
 import { EditorControlsContext } from '../editor-controls'
 import EditorDialog from '../editor-dialog'
@@ -10,10 +11,12 @@ type DiagramToolbarProps = {
     readCode: () => string
     applyCode: (previous: string, next: string) => boolean
     onEditSource: () => void
+    onThemeChange?: (theme: MermaidTheme) => void
 }
 
 type FlowchartDialogProps = {
     source: string
+    theme: MermaidTheme
     onApply: (code: string) => boolean
     onCancel: () => void
 }
@@ -79,7 +82,7 @@ function mountChildNodeAction(canvas: MermaidCanvasView, Editor: typeof MermaidW
     }
 }
 
-function FlowchartDialog({ source, onApply, onCancel }: FlowchartDialogProps) {
+function FlowchartDialog({ source, theme, onApply, onCancel }: FlowchartDialogProps) {
     const hostRef = useRef<HTMLDivElement>(null)
     const canvasRef = useRef<MermaidCanvasView | null>(null)
     const [ready, setReady] = useState(false)
@@ -94,7 +97,7 @@ function FlowchartDialog({ source, onApply, onCancel }: FlowchartDialogProps) {
         let cancelled = false
         let destroyCanvas: (() => void) | undefined
 
-        void Promise.all([import('@visimer/core'), import('@visimer/dom'), import('mermaid')]).then(([core, dom, { default: mermaid }]) => {
+        void Promise.all([import('@visimer/core'), import('@visimer/dom')]).then(([core, dom]) => {
             if (cancelled) return
 
             const editor = new core.MermaidWysiwygEditor({ code: source })
@@ -106,11 +109,9 @@ function FlowchartDialog({ source, onApply, onCancel }: FlowchartDialogProps) {
             const canvas = new dom.MermaidCanvasView({
                 editor,
                 container: host,
-                mermaid,
+                mermaid: createMermaidRenderer(),
                 mermaidConfig: {
-                    securityLevel: 'strict',
-                    suppressErrorRendering: true,
-                    theme: host.closest('[data-vizel-theme="dark"]') ? 'dark' : 'default',
+                    theme: host.closest('[data-vizel-theme]')?.getAttribute('data-vizel-theme') === 'dark' ? 'dark' : 'default',
                 },
                 panZoom: true,
             })
@@ -137,6 +138,10 @@ function FlowchartDialog({ source, onApply, onCancel }: FlowchartDialogProps) {
             destroyCanvas?.()
         }
     }, [source])
+
+    useEffect(() => {
+        canvasRef.current?.setMermaidConfig({ theme })
+    }, [theme])
 
     async function toggleConnection() {
         const canvas = canvasRef.current
@@ -217,9 +222,14 @@ function FlowchartDialog({ source, onApply, onCancel }: FlowchartDialogProps) {
     )
 }
 
-export default function DiagramToolbar({ readCode, applyCode, onEditSource }: DiagramToolbarProps) {
+export default function DiagramToolbar({ readCode, applyCode, onEditSource, onThemeChange }: DiagramToolbarProps) {
     const controls = useContext(EditorControlsContext)
     const [source, setSource] = useState<string | null>(null)
+    const theme = controls?.theme === 'dark' ? 'dark' : 'default'
+
+    useEffect(() => {
+        onThemeChange?.(theme)
+    }, [onThemeChange, theme])
 
     useEffect(() => {
         if (controls?.editable === false) setSource(null)
@@ -249,6 +259,7 @@ export default function DiagramToolbar({ readCode, applyCode, onEditSource }: Di
             {source !== null && controls?.editable !== false && (
                 <FlowchartDialog
                     source={source}
+                    theme={theme}
                     onCancel={() => setSource(null)}
                     onApply={(code) => {
                         if (!applyCode(source, code)) return false
