@@ -15,6 +15,7 @@ import './components/text-color-picker/style.css'
 import './components/bubble-menu/style.css'
 import './extensions/math-block/style.css'
 import './components/link-dialog/style.css'
+import './components/image-dialog/style.css'
 import './components/math-block-dialog/style.css'
 
 export { default, type EditorTheme } from './components/editor'

@@ -1,5 +1,6 @@
 import { Tiptap, useEditor, type Editor as TiptapEditor, type UseEditorOptions } from '@tiptap/react'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { NodeSelection } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
 import { createVizelTableExtensions, handleVizelImageDrop, handleVizelImagePaste, type VizelUploadImageFn } from '@vizel/core'
 import { useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
@@ -7,26 +8,42 @@ import MarkdownCodeBlock from '../../extensions/code-block'
 import EditableCallout from '../../extensions/editable-callout'
 import EditableDiagram from '../../extensions/editable-diagram'
 import EditorMarkdown from '../../extensions/editor-markdown'
-import MarkdownImage from '../../extensions/image'
+import MarkdownImage, { insertImages, readImageUrl } from '../../extensions/image'
 import MarkdownInlineMath from '../../extensions/inline-math'
 import MarkdownLink from '../../extensions/link'
 import MarkdownMathBlock from '../../extensions/math-block'
 import { applyMathEdit, canPlaceMath, isMathSelection, type MathKind, type MathRanges } from '../../extensions/math-edit'
+import { mediaExtensions, readMediaUrl, type MediaKind } from '../../extensions/media'
+import { applyMediaInsertion } from '../../extensions/media-insert'
 import MarkdownParagraph from '../../extensions/paragraph'
 import { textColorExtensions } from '../../extensions/text-colors'
+import { trackEditorPosition } from '../../extensions/track-editor-position'
 import { useActiveAnchor } from '../../hooks/use-active-anchor'
 import { useEditorOutline, type EditorOutlineItem } from '../../hooks/use-editor-outline'
-import { useImageUpload, type FileUploadHandler } from '../../hooks/use-image-upload'
+import { getImageFileError, useImageUpload, type FileUploadHandler } from '../../hooks/use-image-upload'
 import { resolveEditorScrollTarget, type EditorScrollMode } from '../../scroll-target'
 import BlockMenu, { createBlockMenuDragHandle } from '../block-menu'
 import BubbleMenu from '../bubble-menu'
 import { EditorControlsContext } from '../editor-controls'
+import ImageDialog from '../image-dialog'
 import MathBlockDialog, { type MathDraft } from '../math-block-dialog'
+import MediaDialog from '../media-dialog'
 
 const [table, ...tableParts] = createVizelTableExtensions({ controls: false })
 const markdownTables = [table.configure({ renderWrapper: true }), ...tableParts]
+const staleSourceDraftMessage = '文档内容已变化，请关闭弹窗后重试。'
 
 export type EditorTheme = 'light' | 'dark'
+
+type SourceKind = 'image' | MediaKind
+
+type SourceDraft = {
+    editor: TiptapEditor
+    kind: SourceKind
+    target: ReturnType<typeof trackEditorPosition>
+    insideText: boolean
+    replace?: ProseMirrorNode
+}
 
 type EditorProps = Pick<UseEditorOptions, 'onCreate' | 'onUpdate'> & {
     initialMarkdown?: string
@@ -40,13 +57,13 @@ type EditorProps = Pick<UseEditorOptions, 'onCreate' | 'onUpdate'> & {
     onOutlineChange?: (outline: EditorOutlineItem[]) => void
     /** Emits the currently visible outline anchor, or null when there are no headings. */
     onActiveAnchorChange?: (id: string | null) => void
-    /** Uploads an image and returns a browser-accessible address. Enables built-in image uploads. */
+    /** Uploads an image, audio, or video file and returns a browser-accessible address. */
     onUpload?: FileUploadHandler
     /** Receives images pasted or dropped into the editable document. */
     onImageFiles?: (files: File[], position: number) => void
-    /** Opens an image picker for the requested position from the block menu. */
+    /** Overrides the built-in image insertion dialog for the requested position. */
     onInsertImage?: (position: number) => void
-    /** Opens an image picker to replace the selected image node. */
+    /** Overrides the built-in replacement dialog for the selected image node. */
     onReplaceImage?: (position: number) => void
 }
 
@@ -66,6 +83,8 @@ function Editor({
 }: EditorProps): ReactElement | null {
     const [dragHandle] = useState(createBlockMenuDragHandle)
     const editorRef = useRef<TiptapEditor | null>(null)
+    const [sourceDialog, setSourceDialog] = useState<SourceDraft | null>(null)
+    const activeSourceDraft = useRef<SourceDraft | null>(null)
     const [mathDraft, setMathDraft] = useState<MathDraft | null>(null)
     const [mathExtensions] = useState(() => [
         MarkdownMathBlock.configure({ onClick: selectMath }),
@@ -123,7 +142,7 @@ function Editor({
     }
 
     const editor = useEditor({
-        extensions: [StarterKit.configure({ paragraph: false, codeBlock: false, link: false }), ...textColorExtensions, MarkdownParagraph, MarkdownCodeBlock, MarkdownLink, EditableDiagram, ...mathExtensions, MarkdownImage, EditableCallout, ...markdownTables, EditorMarkdown, dragHandle, tableOfContents],
+        extensions: [StarterKit.configure({ paragraph: false, codeBlock: false, link: false }), ...textColorExtensions, MarkdownParagraph, MarkdownCodeBlock, MarkdownLink, EditableDiagram, ...mathExtensions, MarkdownImage, ...mediaExtensions, EditableCallout, ...markdownTables, EditorMarkdown, dragHandle, tableOfContents],
         content: initialMarkdown,
         contentType: 'markdown',
         editable,
@@ -161,10 +180,129 @@ function Editor({
     })
 
     const imageUpload = useImageUpload(editor, editable, onUpload)
+    const sourceDraft = sourceDialog?.editor === editor ? sourceDialog : null
+
+    function stopSourceTracking() {
+        activeSourceDraft.current?.target.stop()
+        activeSourceDraft.current = null
+    }
+
+    function closeSourceDialog() {
+        const draft = activeSourceDraft.current
+        stopSourceTracking()
+        setSourceDialog(null)
+        if (draft?.kind === 'image' && draft.replace && draft.editor.isEditable && !draft.editor.isDestroyed) {
+            const { doc, position, deleted } = draft.target.location
+            const { selection } = draft.editor.state
+            const afterImage = doc === draft.editor.state.doc && !deleted && selection instanceof NodeSelection && selection.from === position
+                ? selection.to
+                : undefined
+            draft.editor.commands.focus(afterImage, { scrollIntoView: false })
+        }
+    }
+
+    function openSourceDialog(instance: TiptapEditor, kind: SourceKind, position: number, replace?: ProseMirrorNode) {
+        stopSourceTracking()
+        const draft: SourceDraft = {
+            editor: instance,
+            kind,
+            target: trackEditorPosition(instance, position, replace ? 1 : -1),
+            insideText: !replace && instance.state.doc.resolve(position).parent.inlineContent,
+            replace,
+        }
+        activeSourceDraft.current = draft
+        setSourceDialog(draft)
+    }
+
+    function openInsertSourceDialog(kind: SourceKind, position: number) {
+        if (editor?.isEditable && !editor.isDestroyed) openSourceDialog(editor, kind, position)
+    }
+
+    function openReplaceSourceDialog(kind: SourceKind, position: number) {
+        if (!editor?.isEditable || editor.isDestroyed) return
+        const replace = editor.state.doc.nodeAt(position)
+        if (replace?.type.name === kind) openSourceDialog(editor, kind, position, replace)
+    }
+
+    function getSourceTarget() {
+        if (!sourceDraft || sourceDraft !== activeSourceDraft.current || !sourceDraft.editor.isEditable || sourceDraft.editor.isDestroyed) return null
+
+        const { editor: instance, kind, target, insideText, replace } = sourceDraft
+        const { position, doc, deleted, deletedAcross } = target.location
+        // A text caret can survive deletion on one side. A node or block edge follows its associated side.
+        if (doc !== instance.state.doc || (insideText ? deletedAcross : deleted)) return null
+
+        const current = replace ? doc.nodeAt(position) : null
+        if (replace && (current?.type !== replace.type || current.attrs.src !== replace.attrs.src)) return null
+        return { editor: instance, kind, position, replace: current ?? undefined }
+    }
+
+    function saveImageLink(url: string): string | null {
+        const target = getSourceTarget()
+        if (target?.kind !== 'image') return staleSourceDraftMessage
+
+        const { editor: instance, position, replace } = target
+        if (replace && url === (replace.attrs.src ?? '')) {
+            closeSourceDialog()
+            return null
+        }
+        const address = url.trim()
+        const src = /^(?:https?:\/\/|(?:\.{1,2})?\/)/i.test(address)
+            ? readImageUrl(address, instance.view.dom.ownerDocument.baseURI)
+            : null
+        if (!src) return '请输入有效的图片地址，例如 https://example.com/image.png。'
+
+        if (replace) {
+            if (src !== replace.attrs.src) instance.view.dispatch(instance.state.tr.setNodeAttribute(position, 'src', src))
+        } else if (!insertImages(instance, position, [{ src, alt: '' }], { fromBlockMenu: true })) {
+            return '无法在当前位置插入图片。'
+        }
+
+        closeSourceDialog()
+        return null
+    }
+
+    function uploadLocalImage(file: File): string | null {
+        const target = getSourceTarget()
+        if (target?.kind !== 'image') return staleSourceDraftMessage
+        const error = getImageFileError(file)
+        if (error) return error
+
+        const { position, replace } = target
+        if (!imageUpload.uploadImages([file], { position, replace, fromBlockMenu: !replace })) return '暂时无法上传图片，请稍后重试。'
+
+        closeSourceDialog()
+        return null
+    }
+
+    function saveMediaLink(url: string): string | null {
+        const target = getSourceTarget()
+        if (!target || target.kind === 'image') return staleSourceDraftMessage
+
+        const { editor: instance, kind, position, replace } = target
+        const label = kind === 'audio' ? '音频' : '视频'
+        const src = readMediaUrl(url, instance.view.dom.ownerDocument.baseURI)
+        if (!src) return `请输入有效的${label}地址。`
+
+        if (replace) {
+            if (src !== replace.attrs.src) instance.view.dispatch(instance.state.tr.setNodeAttribute(position, 'src', src))
+        } else {
+            const transaction = instance.state.tr
+            if (!applyMediaInsertion(transaction, position, kind, src)) return `无法在当前位置插入${label}。`
+            instance.view.dispatch(transaction)
+            instance.commands.focus(undefined, { scrollIntoView: false })
+        }
+
+        closeSourceDialog()
+        return null
+    }
 
     useLayoutEffect(() => {
         editorRef.current = editor
-        return () => { editorRef.current = null }
+        return () => {
+            editorRef.current = null
+            stopSourceTracking()
+        }
     }, [editor])
 
     useLayoutEffect(() => {
@@ -173,7 +311,10 @@ function Editor({
         editor.setEditable(editable, false)
         // Resizable image views remove their handles in read-only mode.
         if (editable) editor.createNodeViews()
-        else setMathDraft(null)
+        else {
+            closeSourceDialog()
+            setMathDraft(null)
+        }
         // Start with a fresh hover target when editing resumes.
         editor.commands.setMeta('hideDragHandle', true)
     }, [editor, editable])
@@ -195,19 +336,36 @@ function Editor({
                         <BlockMenu
                             editor={editor}
                             portalContainer={portalContainer}
-                            onInsertImage={onInsertImage ?? (onUpload ? imageUpload.onInsertImage : undefined)}
+                            onInsertImage={onInsertImage ?? (position => openInsertSourceDialog('image', position))}
+                            onInsertMedia={openInsertSourceDialog}
                             onInsertMath={(ranges) => openMath('block', ranges)}
                         />
                         <BubbleMenu
                             editor={editor}
                             options={menuOptions}
+                            portalContainer={portalContainer}
+                            dialogOpen={!!(sourceDraft || mathDraft)}
                             onEditMath={editMath}
-                            onReplaceImage={onReplaceImage ?? (onUpload ? imageUpload.onReplaceImage : undefined)}
+                            onReplaceImage={onReplaceImage ?? (position => openReplaceSourceDialog('image', position))}
+                            onReplaceMedia={openReplaceSourceDialog}
                         />
+                        {sourceDraft && (sourceDraft.kind === 'image' ? (
+                            <ImageDialog
+                                initialUrl={sourceDraft.replace ? sourceDraft.replace.attrs.src ?? '' : undefined}
+                                onUpload={onUpload ? uploadLocalImage : undefined}
+                                onSubmit={saveImageLink}
+                                onClose={closeSourceDialog}
+                            />
+                        ) : (
+                            <MediaDialog
+                                kind={sourceDraft.kind}
+                                initialUrl={sourceDraft.replace ? sourceDraft.replace.attrs.src ?? '' : undefined}
+                                onUpload={onUpload}
+                                onSubmit={saveMediaLink}
+                                onClose={closeSourceDialog}
+                            />
+                        ))}
                         {mathDraft && <MathBlockDialog draft={mathDraft} onClose={() => setMathDraft(null)} />}
-                        {onUpload && (
-                            <input ref={imageUpload.inputRef} type="file" accept="image/*" hidden onChange={imageUpload.onFileChange} />
-                        )}
                         {imageUpload.status && <p className="md-editor-image-upload-status" role="status">{imageUpload.status}</p>}
                     </>
                 )}

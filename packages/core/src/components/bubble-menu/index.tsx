@@ -1,27 +1,25 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { NodeSelection, TextSelection, type Selection } from '@tiptap/pm/state'
+import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import { getMarkRange, useEditorState, type Editor } from '@tiptap/react'
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus'
 import type {} from '@tiptap/starter-kit' // Load the extension command declarations.
-import { useRef, useState, type ReactElement } from 'react'
-import { LuArrowRightLeft, LuBold, LuImagePlus, LuItalic, LuLink, LuMoveHorizontal, LuPencil, LuRotateCcw, LuStrikethrough, LuTrash2, LuUnderline } from 'react-icons/lu'
-import EditorDialog from '../editor-dialog'
+import { useRef, useState, type ReactElement, type RefObject } from 'react'
+import { LuArrowRightLeft, LuBold, LuItalic, LuLink, LuPencil, LuStrikethrough, LuTrash2, LuUnderline } from 'react-icons/lu'
 import { canUseInlineMath } from '../../extensions/inline-math'
 import LinkDialog, { type LinkDraft } from '../link-dialog'
 import { applyMathEdit, canPlaceMath, isMathSelection, type MathKind } from '../../extensions/math-edit'
+import type { MediaKind } from '../../extensions/media'
 import TextColorPicker, { type TextColorKind } from '../text-color-picker'
+import MediaMenu from './media-menu'
 
 interface Props {
     editor: Editor
     options?: BubbleMenuProps['options']
+    portalContainer: RefObject<HTMLDivElement | null>
+    dialogOpen: boolean
     onReplaceImage?: (position: number) => void
+    onReplaceMedia: (kind: MediaKind, position: number) => void
     onEditMath: (node: ProseMirrorNode, pos: number) => void
-}
-
-const imageWidthLabel = '图片宽度（px）'
-
-function isImageSelection(selection: Selection): selection is NodeSelection {
-    return selection instanceof NodeSelection && selection.node.type.name === 'image'
 }
 
 function hasMenuFocus({ editor, element, view }: Parameters<NonNullable<BubbleMenuProps['shouldShow']>>[0]): boolean {
@@ -49,12 +47,11 @@ function getMathConversion(doc: ProseMirrorNode, selection: NodeSelection) {
     return { kind, latex, disabledReason }
 }
 
-export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMath }: Props): ReactElement {
-    const { bold, italic, strike, underline, linkActive, canSetLink, canSetTextColor, canSetHighlight, textColor, highlight, canResetImageSize, mathConversion } = useEditorState({
+export default function MyBubbleMenu({ editor, options, portalContainer, dialogOpen, onReplaceImage, onReplaceMedia, onEditMath }: Props): ReactElement {
+    const { bold, italic, strike, underline, linkActive, canSetLink, canSetTextColor, canSetHighlight, textColor, highlight, mathConversion } = useEditorState({
         editor,
         selector: ({ editor }) => {
             const { selection } = editor.state
-            const image = isImageSelection(selection) ? selection : null
             const hasTextSelection = selection instanceof TextSelection && !selection.empty
             const textColor: string | null = editor.getAttributes('textStyle').color
             const highlight: string | null = editor.getAttributes('highlight').color
@@ -69,7 +66,6 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMa
                 canSetHighlight: hasTextSelection && editor.can().setMark('highlight'),
                 textColor: textColor && editor.isActive('textStyle', { color: textColor }) ? textColor : undefined,
                 highlight: highlight && editor.isActive('highlight', { color: highlight }) ? highlight : undefined,
-                canResetImageSize: image?.node.attrs.width != null || image?.node.attrs.height != null,
                 mathConversion: isMathSelection(selection) ? getMathConversion(editor.state.doc, selection) : null,
             }
         },
@@ -77,8 +73,6 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMa
     const textMenu = useRef<HTMLDivElement>(null)
     const [openColor, setOpenColor] = useState<TextColorKind | null>(null)
     const [linkDraft, setLinkDraft] = useState<LinkDraft | null>(null)
-    const [widthDraft, setWidthDraft] = useState<{ target: NodeSelection; initialWidth: number } | null>(null)
-    const widthInput = useRef<HTMLInputElement>(null)
 
     function updateColorPicker(kind: TextColorKind, open: boolean) {
         if (open) setOpenColor(kind)
@@ -95,35 +89,6 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMa
             range: link?.range ?? { from: selection.from, to: selection.to },
             href: link?.href,
         })
-    }
-
-    function openWidthDialog() {
-        const { selection } = editor.state
-        if (!isImageSelection(selection)) return
-
-        const dom = editor.view.nodeDOM(selection.from)
-        const displayedWidth = dom instanceof Element ? dom.querySelector('img')?.getBoundingClientRect().width : undefined
-        const savedWidth: unknown = selection.node.attrs.width
-        const initialWidth = typeof savedWidth === 'number' && savedWidth > 0 ? savedWidth : Math.round(displayedWidth ?? 0)
-        setWidthDraft({ target: selection, initialWidth })
-    }
-
-    function closeWidthDialog() {
-        setWidthDraft(null)
-    }
-
-    function applyImageWidth() {
-        const width = widthInput.current?.valueAsNumber ?? 0
-        if (!Number.isSafeInteger(width) || width < 1) return
-
-        const target = widthDraft?.target
-        closeWidthDialog()
-        if (!target || editor.isDestroyed || !editor.isEditable || editor.state.doc.nodeAt(target.from) !== target.node) return
-
-        const transaction = editor.state.tr
-            .setNodeAttribute(target.from, 'width', width)
-            .setNodeAttribute(target.from, 'height', null)
-        editor.view.dispatch(transaction)
     }
 
     function convertMath() {
@@ -227,57 +192,13 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMa
                     />
                 )}
             </BubbleMenu>
-            <BubbleMenu
+            <MediaMenu
                 editor={editor}
-                options={options}
-                updateDelay={0}
-                className="md-editor-bubble-menu md-editor-image-menu"
-                role="group"
-                aria-label="图片操作"
-                shouldShow={(context) => hasMenuFocus(context) && isImageSelection(context.state.selection)}
-            >
-                {onReplaceImage && (
-                    <button
-                        type="button"
-                        aria-label="替换图片"
-                        onClick={() => {
-                            const { selection } = editor.state
-                            if (isImageSelection(selection)) onReplaceImage(selection.from)
-                        }}
-                    >
-                        <LuImagePlus aria-hidden="true" />
-                        替换
-                    </button>
-                )}
-                <button type="button" className="md-editor-image-width-button" onClick={openWidthDialog}>
-                    <LuMoveHorizontal aria-hidden="true" />
-                    调整宽度
-                </button>
-                {canResetImageSize && (
-                    <button
-                        type="button"
-                        onClick={() => {
-                            const { selection } = editor.state
-                            if (isImageSelection(selection)) {
-                                editor.chain().focus().resetAttributes('image', ['width', 'height']).setNodeSelection(selection.from).run()
-                            }
-                        }}
-                    >
-                        <LuRotateCcw aria-hidden="true" />
-                        重置大小
-                    </button>
-                )}
-                <button
-                    type="button"
-                    aria-label="删除图片"
-                    onClick={() => {
-                        if (isImageSelection(editor.state.selection)) editor.chain().focus().deleteSelection().run()
-                    }}
-                >
-                    <LuTrash2 aria-hidden="true" />
-                    删除
-                </button>
-            </BubbleMenu>
+                portalContainer={portalContainer}
+                dialogOpen={dialogOpen || linkDraft !== null}
+                onReplaceImage={onReplaceImage}
+                onReplaceMedia={onReplaceMedia}
+            />
             <BubbleMenu
                 editor={editor}
                 options={options}
@@ -306,29 +227,6 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMa
                 </button>
             </BubbleMenu>
             {linkDraft && <LinkDialog editor={editor} draft={linkDraft} onClose={() => setLinkDraft(null)} />}
-            {widthDraft && (
-                <EditorDialog
-                    className="md-editor-image-width-dialog"
-                    title={imageWidthLabel}
-                    initialFocusRef={widthInput}
-                    form
-                    confirmLabel="应用"
-                    onConfirm={applyImageWidth}
-                    onDismiss={closeWidthDialog}
-                >
-                    <input
-                        ref={widthInput}
-                        type="number"
-                        inputMode="numeric"
-                        aria-label={imageWidthLabel}
-                        defaultValue={widthDraft.initialWidth || ''}
-                        min={1}
-                        max={Number.MAX_SAFE_INTEGER}
-                        step={1}
-                        required
-                    />
-                </EditorDialog>
-            )}
         </>
     )
 }

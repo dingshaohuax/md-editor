@@ -28,7 +28,7 @@
 }
 
 /* 带文字的菜单按钮宽度随内容增长。 */
-:is(.md-editor-floating-menu, .md-editor-image-menu, .md-editor-math-menu) > button {
+:is(.md-editor-floating-menu, .md-editor-image-menu, .md-editor-media-menu, .md-editor-math-menu) > button {
   grid-auto-flow: column;
   gap: 0.25rem;
   width: auto;

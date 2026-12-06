@@ -1,0 +1,52 @@
+.md-editor-image-dialog {
+  & .md-editor-dialog-form {
+    gap: 0.75rem;
+  }
+
+  & textarea {
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-inline-size: 0;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid var(--vizel-border);
+    border-radius: var(--vizel-radius-lg);
+    background: var(--vizel-background);
+    color: inherit;
+    font: inherit;
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+    resize: vertical;
+
+    &:focus {
+      border-color: var(--vizel-primary);
+      outline: 2px solid var(--vizel-primary);
+      outline-offset: -1px;
+      box-shadow: 0 0 0 3px var(--vizel-primary-bg);
+    }
+
+    &[aria-invalid='true'] {
+      border-color: var(--vizel-destructive);
+      outline-color: var(--vizel-destructive);
+    }
+  }
+}
+
+.md-editor-image-dialog-source {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.md-editor-image-dialog .md-editor-image-dialog-choose {
+  justify-self: end;
+  min-block-size: 2.75rem;
+  padding-inline: 0.625rem;
+  border: 1px solid var(--vizel-border);
+  border-radius: var(--vizel-radius-lg);
+  color: var(--vizel-foreground);
+}
+
+.md-editor-image-dialog-error {
+  margin: 0;
+  color: var(--vizel-destructive);
+  overflow-wrap: anywhere;
+}

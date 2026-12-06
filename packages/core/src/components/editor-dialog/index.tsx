@@ -96,6 +96,8 @@ export default function EditorDialog({
             aria-describedby={describedBy}
             closedby={busy ? 'none' : undefined}
             onCancel={(event) => {
+                // File inputs also emit cancel when their picker closes without a selection.
+                if (event.target !== event.currentTarget) return
                 if (!busy) onCancel?.(event)
                 if (event.defaultPrevented) return
                 event.preventDefault()

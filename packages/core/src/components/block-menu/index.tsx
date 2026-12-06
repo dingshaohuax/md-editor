@@ -5,7 +5,7 @@ import { GapCursor } from '@tiptap/pm/gapcursor'
 import { NodeSelection, Plugin, PluginKey, Selection } from '@tiptap/pm/state'
 import { TableMap, cellAround, type TableRect } from '@tiptap/pm/tables'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import type { Editor, JSONContent } from '@tiptap/react'
+import type { Editor, JSONContent, Range } from '@tiptap/react'
 import {
     buildVizelBlockMenuSpec,
     createVizelBlockMenuActions,
@@ -20,24 +20,27 @@ import { VizelIcon, useVizelIconContext, type VizelIconProps } from '@vizel/reac
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactElement, type ReactNode, type RefObject } from 'react'
 import type { IconType } from 'react-icons'
 import {
-    LuArrowDown, LuArrowLeft, LuArrowRight, LuArrowRightLeft, LuClipboard, LuCode, LuCopyPlus, LuGitGraph,
+    LuArrowDown, LuArrowLeft, LuArrowRight, LuArrowRightLeft, LuAudioLines, LuClipboard, LuCode, LuCopyPlus, LuGitGraph,
     LuHeading1, LuHeading2, LuHeading3, LuHeading4, LuHeading5, LuHeading6, LuImage, LuList, LuListOrdered,
-    LuMessageSquareWarning, LuPilcrow, LuPlus, LuQuote, LuScissors, LuSigma, LuTable, LuTrash2, LuX,
+    LuMessageSquareWarning, LuPilcrow, LuPlus, LuQuote, LuScissors, LuSigma, LuTable, LuTrash2, LuVideo, LuX,
 } from 'react-icons/lu'
 import { defaultDiagramCode } from '../../extensions/diagram'
-import { canPlaceMath, inlineInsertionRange, type MathRange, type MathRanges } from '../../extensions/math-edit'
+import { canPlaceMath, inlineInsertionRange, type MathRanges } from '../../extensions/math-edit'
+import type { MediaKind } from '../../extensions/media'
+import { findMediaInsertionPosition } from '../../extensions/media-insert'
 
 interface Props {
     editor: Editor
     portalContainer: RefObject<HTMLDivElement | null>
     onInsertImage?: (position: number) => void
+    onInsertMedia: (kind: MediaKind, position: number) => void
     onInsertMath: (ranges: MathRanges) => void
 }
 
 type Submenu = 'transform' | 'insert' | 'table'
 type TableAction = 'addRowAfter' | 'addColumnAfter' | 'deleteRow' | 'deleteColumn'
 type TableTarget = TableRect & { cellPos: number }
-type OpenedBlock = VizelBlockMenuOpenDetail & { tableTarget: TableTarget | null; sheet: boolean }
+type OpenedBlock = VizelBlockMenuOpenDetail & { tableTarget: TableTarget | null; sheet: boolean; insertionSelection: Selection | null }
 
 const blockMenuLocale = createVizelLocale({
     blockMenu: {
@@ -144,6 +147,7 @@ const blockMenuIcons: Partial<Record<VizelIconProps['name'], IconType>> = {
     arrowDown: LuArrowDown,
     arrowRight: LuArrowRight,
     arrowRightLeft: LuArrowRightLeft,
+    audio: LuAudioLines,
     blockquote: LuQuote,
     bulletList: LuList,
     callout: LuMessageSquareWarning,
@@ -165,6 +169,7 @@ const blockMenuIcons: Partial<Record<VizelIconProps['name'], IconType>> = {
     scissors: LuScissors,
     table: LuTable,
     trash: LuTrash2,
+    video: LuVideo,
 }
 
 function MenuButton({ icon, label, shortcut, iconOnly, className = '', ...props }: MenuItemProps): ReactElement {
@@ -191,7 +196,7 @@ function DesktopMenuItem({ label, disabled, onClick, ...props }: MenuItemProps) 
     return <Menu.Item nativeButton closeOnClick={false} label={label} disabled={disabled} onClick={onClick} render={<MenuButton label={label} {...props} />} />
 }
 
-export default function BlockMenu({ editor, portalContainer, onInsertImage, onInsertMath }: Props): ReactElement | null {
+export default function BlockMenu({ editor, portalContainer, onInsertImage, onInsertMedia, onInsertMath }: Props): ReactElement | null {
     const [opened, setOpened] = useState<OpenedBlock | null>(null)
     const [submenu, setSubmenu] = useState<Submenu | null>(null)
     const menuRef = useRef<HTMLDivElement>(null)
@@ -232,7 +237,9 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
                 const sheet = view.matchMedia('(max-width: 34rem), (hover: none) and (pointer: coarse)').matches
                 const { activeElement } = editorView.root
                 const editorHasFocus = activeElement instanceof view.HTMLElement && dom.contains(activeElement)
-                const delayOpen = sheet && (focusedBeforeHandlePress || editorHasFocus)
+                const editorHadFocus = focusedBeforeHandlePress || editorHasFocus
+                const delayOpen = sheet && editorHadFocus
+                const insertionSelection = editorHadFocus ? editor.state.selection : null
                 focusedBeforeHandlePress = false
 
                 function openMenu() {
@@ -245,8 +252,8 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
                     const tableTarget = getTableTarget(detail)
                     const child = detail.pos === tableTarget?.cellPos ? detail.node.firstChild : null
                     setOpened(child
-                        ? { ...detail, pos: detail.pos + 1, node: child, tableTarget, sheet }
-                        : { ...detail, tableTarget, sheet })
+                        ? { ...detail, pos: detail.pos + 1, node: child, tableTarget, sheet, insertionSelection }
+                        : { ...detail, tableTarget, sheet, insertionSelection })
                 }
 
                 if (delayOpen) {
@@ -316,7 +323,7 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
     }, [opened, submenu])
 
     if (!opened) return null
-    const { pos, node, tableTarget, sheet } = opened
+    const { pos, node, tableTarget, sheet, insertionSelection } = opened
     const closeMenu = sheet ? dismiss : closePopover
     const MenuItem = sheet ? MenuButton : DesktopMenuItem
     const turnIntoOptions = blockMenuNonHeadingTypes.filter((nodeType) => nodeType.name === 'paragraph' || !nodeType.isActive(editor))
@@ -341,7 +348,7 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
         closeMenu()
     }
 
-    function blockInsertionRange(): MathRange | null {
+    function blockInsertionRange(): Range | null {
         if (editor.isDestroyed || !editor.isEditable) return null
         const { doc } = editor.state
         if (pos >= doc.content.size || doc.nodeAt(pos) !== node) return null
@@ -367,6 +374,13 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
     function insertAndClose(content: JSONContent, cursorOffset?: number) {
         closeMenu()
         insertBlock(content, cursorOffset)
+    }
+
+    function startMediaInsertion(kind: MediaKind) {
+        if (editor.isDestroyed || !editor.isEditable) return
+        const position = findMediaInsertionPosition(editor.state.doc, node, pos, kind, insertionSelection)
+        closeMenu()
+        if (position !== null) onInsertMedia(kind, position)
     }
 
     function startMathInsertion() {
@@ -515,6 +529,8 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
                     onInsertImage(position)
                 }} />
             )}
+            <MenuItem icon="audio" label="音频" onClick={() => startMediaInsertion('audio')} />
+            <MenuItem icon="video" label="视频" onClick={() => startMediaInsertion('video')} />
         </>
     )
 

@@ -1,5 +1,25 @@
-.md-editor-image-menu > .md-editor-image-width-button {
-  display: none;
+.md-editor-media-positioner {
+  z-index: var(--vizel-z-popover);
+
+  /* Keep the hover path connected when adjacent media fills the gap under the menu. */
+  &:is([data-side='top'], [data-side='bottom'])::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    block-size: 6px;
+  }
+
+  &[data-side='top']::before {
+    inset-block-start: 100%;
+  }
+
+  &[data-side='bottom']::before {
+    inset-block-end: 100%;
+  }
+
+  &:is([data-anchor-hidden], [data-closed]) {
+    visibility: hidden;
+  }
 }
 
 .md-editor-math-menu > button:disabled {
@@ -8,17 +28,13 @@
 }
 
 @media (any-pointer: coarse) {
-  :is(.md-editor-image-menu, .md-editor-math-menu) {
+  :is(.md-editor-image-menu, .md-editor-media-menu, .md-editor-math-menu) {
     max-inline-size: calc(100vw - 1rem);
     flex-wrap: wrap;
   }
 
-  :is(.md-editor-image-menu, .md-editor-math-menu) > button {
+  :is(.md-editor-image-menu, .md-editor-media-menu, .md-editor-math-menu) > button {
     min-block-size: 2.5rem;
-  }
-
-  .md-editor-image-menu > .md-editor-image-width-button {
-    display: grid;
   }
 }
 
@@ -34,4 +50,67 @@
   min-block-size: 2.5rem;
   padding-inline: 0.625rem;
   border-radius: 0.375rem;
+}
+
+.md-editor-width-error {
+  margin: 0;
+  color: var(--vizel-destructive);
+}
+
+.md-editor-width-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.md-editor-width-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  flex: 1 1 10rem;
+  padding: 1px;
+  border-radius: 0.375rem;
+  background: var(--vizel-background-secondary);
+}
+
+.md-editor-width-actions button {
+  min-block-size: 1.875rem;
+  padding: 0 0.375rem;
+  border: 1px solid transparent;
+  border-radius: 0.3125rem;
+  background: transparent;
+  color: var(--vizel-foreground);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--vizel-hover-bg);
+  }
+
+  &[aria-pressed='true']:not(:disabled) {
+    border-color: var(--vizel-border);
+    background: var(--vizel-background);
+    box-shadow: 0 0 0 1px var(--vizel-border);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--vizel-primary);
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.md-editor-width-actions > button {
+  align-self: stretch;
+  background: var(--vizel-background-secondary);
+}
+
+@media (any-pointer: coarse) {
+  .md-editor-width-actions button {
+    min-block-size: 2.5rem;
+  }
 }

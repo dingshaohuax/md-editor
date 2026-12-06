@@ -1,12 +1,23 @@
 import { Markdown, type MarkdownExtensionOptions } from '@tiptap/markdown'
 import { Marked, Tokenizer } from 'marked'
+import { tokenizeSizedImage } from './image-markdown.ts'
 import { serializeEditorInlineMarkdown } from './inline-math.ts'
+import { MediaListLexer, indentMediaListParagraph } from './media-list-markdown.ts'
+import { tokenizeMedia } from './media-markdown.ts'
 
 const EditorMarkdown = Markdown.extend({
     addOptions() {
         // Tiptap registers custom tokenizers on the parser instance during editor creation.
         const marked = new Marked({
             tokenizer: {
+                html(src) {
+                    const content = src.replace(/^ {0,3}/, '')
+                    const image = tokenizeSizedImage(content)
+                    // A sized image followed by a Markdown line break belongs to the paragraph.
+                    if (image && /^(?: {2,}|\\)\n/.test(content.slice(image.raw.length))) return undefined
+                    if (tokenizeMedia(content)) return undefined
+                    return false
+                },
                 del(src, maskedSrc, previousCharacter) {
                     if (!src.startsWith('~~')) return false
 
@@ -29,11 +40,21 @@ const EditorMarkdown = Markdown.extend({
         }
     },
     onBeforeCreate(props) {
+        const hasMedia = Boolean(this.editor.schema.nodes.audio || this.editor.schema.nodes.video)
+        const { marked } = this.options
+        if (hasMedia && marked instanceof Marked) marked.Lexer = MediaListLexer
+
         this.parent?.(props)
+        const { manager } = this.storage
+        if (hasMedia) {
+            const render = manager.renderNodeToMarkdown.bind(manager)
+            manager.renderNodeToMarkdown = (node, parent, index, level, meta) => indentMediaListParagraph(
+                node, render(node, parent, index, level, meta), paragraph => render(paragraph, node, 0, level),
+            )
+        }
         const hasInlineMath = !!this.editor.schema.nodes.inlineMath
         if (!hasInlineMath && !this.editor.schema.marks.textStyle && !this.editor.schema.marks.highlight) return
 
-        const { manager } = this.storage
         const serialize = manager.serialize.bind(manager)
         manager.serialize = (doc) => doc ? serializeEditorInlineMarkdown(doc, serialize, hasInlineMath) : serialize(doc)
     },
