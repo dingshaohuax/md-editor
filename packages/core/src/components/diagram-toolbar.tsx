@@ -4,7 +4,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { LuCodeXml, LuLink2, LuPlus, LuWorkflow } from 'react-icons/lu'
 import CodeCopyButton from './code-copy-button'
 import { EditorControlsContext } from './editor-controls'
-import EditorDialog, { EditorDialogHeader } from './editor-dialog'
+import EditorDialog from './editor-dialog'
 
 type DiagramToolbarProps = {
     readCode: () => string
@@ -172,41 +172,42 @@ function FlowchartDialog({ source, onApply, onCancel }: FlowchartDialogProps) {
     return (
         <EditorDialog
             className="md-editor-flowchart-dialog"
-            label="编辑流程图"
+            title="编辑流程图"
+            confirmLabel="应用"
+            confirmDisabled={!ready || applying}
+            onConfirm={apply}
             onDismiss={onCancel}
             onKeyDownCapture={(event) => {
                 const { target } = event
                 if (event.key === 'Escape' && target instanceof Element && hostRef.current?.contains(target) &&
                     target.closest('input, textarea, [contenteditable="true"]')) event.preventDefault()
             }}
+            headerStart={(
+                <>
+                    <button
+                        type="button"
+                        className="md-editor-dialog-button"
+                        aria-label="添加节点"
+                        title="添加节点"
+                        disabled={!ready}
+                        onClick={() => canvasRef.current?.addNode('rect', '新节点')}
+                    >
+                        <LuPlus aria-hidden="true" />
+                    </button>
+                    <button
+                        type="button"
+                        className="md-editor-dialog-button"
+                        aria-label="连线"
+                        title={connecting ? '退出连线' : '连线（从起点拖到终点）'}
+                        disabled={!ready || preparingConnection}
+                        aria-pressed={connecting}
+                        onClick={toggleConnection}
+                    >
+                        <LuLink2 aria-hidden="true" />
+                    </button>
+                </>
+            )}
         >
-            <EditorDialogHeader
-                title="编辑流程图"
-                confirm={{ label: '应用', disabled: !ready || applying, onClick: apply }}
-                onDismiss={onCancel}
-            >
-                <button
-                    type="button"
-                    className="md-editor-dialog-button"
-                    aria-label="添加节点"
-                    title="添加节点"
-                    disabled={!ready}
-                    onClick={() => canvasRef.current?.addNode('rect', '新节点')}
-                >
-                    <LuPlus aria-hidden="true" />
-                </button>
-                <button
-                    type="button"
-                    className="md-editor-dialog-button"
-                    aria-label="连线"
-                    title={connecting ? '退出连线' : '连线（从起点拖到终点）'}
-                    disabled={!ready || preparingConnection}
-                    aria-pressed={connecting}
-                    onClick={toggleConnection}
-                >
-                    <LuLink2 aria-hidden="true" />
-                </button>
-            </EditorDialogHeader>
             <div className="md-editor-flowchart-stage">
                 <div ref={hostRef} className="md-editor-flowchart-canvas" aria-label="流程图画布" />
                 {!ready && !error && <p className="md-editor-flowchart-status" role="status">正在加载流程图…</p>}

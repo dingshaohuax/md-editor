@@ -1,8 +1,8 @@
+import { EditorDialog } from '@dingshaohuax/md-editor'
 import { useId, useMemo, useState } from 'react'
 import { LuArchive, LuFileText } from 'react-icons/lu'
-import type { DocumentExportSelection } from '../document-export'
-import { findAssetReferences } from '../document-export-assets'
-import PlaygroundDialog from './playground-dialog'
+import type { DocumentExportSelection } from '../../document-export'
+import { findAssetReferences } from '../../document-export-assets'
 
 interface DocumentExportDialogProps {
   currentDocumentCount: number
@@ -45,15 +45,16 @@ export default function DocumentExportDialog({ currentDocumentCount, totalDocume
   }
 
   return (
-    <PlaygroundDialog
-      className="playground-export-dialog"
+    <EditorDialog
+      className="playground-dialog playground-export-dialog"
       title="导出文档"
-      headerDetails={<output>{documentCount} 篇 · {format}</output>}
+      headerStart={!exporting && <output className="playground-export-count">{documentCount} 篇 · {format}</output>}
+      form
       busy={exporting}
       busyLabel="正在导出…"
       confirmLabel={`导出 ${format}`}
       onConfirm={submit}
-      onClose={onClose}
+      onDismiss={onClose}
     >
       <div className="playground-export-body">
         <fieldset aria-label="导出范围" disabled={exporting}>
@@ -121,6 +122,6 @@ export default function DocumentExportDialog({ currentDocumentCount, totalDocume
         )}
         {error && <p className="playground-dialog-error" role="alert">{error}</p>}
       </div>
-    </PlaygroundDialog>
+    </EditorDialog>
   )
 }

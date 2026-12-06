@@ -1,6 +1,5 @@
-import { Dialog } from '@base-ui/react/dialog'
-import { useEffect, useRef } from 'react'
-import PlaygroundDialog from './playground-dialog'
+import { EditorDialog } from '@dingshaohuax/md-editor'
+import { useEffect, useId, useRef } from 'react'
 
 interface DeleteDocumentDialogProps {
   document: { title: string; hasChildren: boolean }
@@ -12,6 +11,7 @@ interface DeleteDocumentDialogProps {
 
 export default function DeleteDocumentDialog({ document, deleting, error, onCancel, onConfirm }: DeleteDocumentDialogProps) {
   const cancelRef = useRef<HTMLButtonElement>(null)
+  const descriptionId = useId()
   const { title, hasChildren } = document
 
   useEffect(() => {
@@ -19,21 +19,23 @@ export default function DeleteDocumentDialog({ document, deleting, error, onCanc
   }, [hasChildren])
 
   return (
-    <PlaygroundDialog
-      className="playground-delete-dialog"
+    <EditorDialog
+      className="playground-dialog playground-delete-dialog"
       title="删除文档"
+      aria-describedby={descriptionId}
+      form
       busy={deleting}
       busyLabel="正在删除…"
       confirmLabel={hasChildren ? '一起删除' : '确认删除'}
       onConfirm={onConfirm}
-      onClose={onCancel}
+      onDismiss={onCancel}
       cancelRef={cancelRef}
     >
-      <Dialog.Description render={<div />}>
+      <div id={descriptionId}>
         <p>{hasChildren ? '当前文档下存在子文档，是否一起删除？' : `确定删除「${title}」吗？`}</p>
         <p>{hasChildren ? `删除后，「${title}」及其全部子文档无法恢复。` : '删除后无法恢复。'}</p>
-      </Dialog.Description>
+      </div>
       {error && <p className="playground-dialog-error" role="alert">{error}</p>}
-    </PlaygroundDialog>
+    </EditorDialog>
   )
 }

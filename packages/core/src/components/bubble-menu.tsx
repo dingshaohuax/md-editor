@@ -3,9 +3,9 @@ import { NodeSelection, TextSelection, type Selection } from '@tiptap/pm/state'
 import { getMarkRange, useEditorState, type Editor } from '@tiptap/react'
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus'
 import type {} from '@tiptap/starter-kit' // Load the extension command declarations.
-import { useRef, useState, type FormEvent, type ReactElement } from 'react'
+import { useRef, useState, type ReactElement } from 'react'
 import { LuArrowRightLeft, LuBold, LuImagePlus, LuItalic, LuLink, LuMoveHorizontal, LuPencil, LuRotateCcw, LuStrikethrough, LuTrash2, LuUnderline } from 'react-icons/lu'
-import EditorDialog, { EditorDialogHeader } from './editor-dialog'
+import EditorDialog from './editor-dialog'
 import { canUseInlineMath } from './inline-math'
 import LinkDialog, { type LinkDraft } from './link-dialog'
 import { applyMathEdit, canPlaceMath, isMathSelection, type MathKind } from './math-edit'
@@ -112,8 +112,7 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMa
         setWidthDraft(null)
     }
 
-    function applyImageWidth(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault()
+    function applyImageWidth() {
         const width = widthInput.current?.valueAsNumber ?? 0
         if (!Number.isSafeInteger(width) || width < 1) return
 
@@ -310,28 +309,24 @@ export default function MyBubbleMenu({ editor, options, onReplaceImage, onEditMa
             {widthDraft && (
                 <EditorDialog
                     className="md-editor-image-width-dialog"
-                    label={imageWidthLabel}
+                    title={imageWidthLabel}
                     initialFocusRef={widthInput}
+                    form
+                    confirmLabel="应用"
+                    onConfirm={applyImageWidth}
                     onDismiss={closeWidthDialog}
                 >
-                    <form onSubmit={applyImageWidth}>
-                        <EditorDialogHeader
-                            title={imageWidthLabel}
-                            confirm={{ label: '应用', type: 'submit' }}
-                            onDismiss={closeWidthDialog}
-                        />
-                        <input
-                            ref={widthInput}
-                            type="number"
-                            inputMode="numeric"
-                            aria-label={imageWidthLabel}
-                            defaultValue={widthDraft.initialWidth || ''}
-                            min={1}
-                            max={Number.MAX_SAFE_INTEGER}
-                            step={1}
-                            required
-                        />
-                    </form>
+                    <input
+                        ref={widthInput}
+                        type="number"
+                        inputMode="numeric"
+                        aria-label={imageWidthLabel}
+                        defaultValue={widthDraft.initialWidth || ''}
+                        min={1}
+                        max={Number.MAX_SAFE_INTEGER}
+                        step={1}
+                        required
+                    />
                 </EditorDialog>
             )}
         </>

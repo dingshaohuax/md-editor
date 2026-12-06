@@ -1,6 +1,6 @@
-import { useId, useRef, useState } from 'react'
-import { playgroundDocumentPath } from '../playground-path'
-import PlaygroundDialog from './playground-dialog'
+import { EditorDialog } from '@dingshaohuax/md-editor'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { playgroundDocumentPath } from '../../playground-path'
 
 interface DocumentSlugDialogProps {
   document: { id: number; title: string; slug: string | null }
@@ -18,19 +18,21 @@ export default function DocumentSlugDialog({ document, saving, error, onCancel, 
   const slug = value.trim()
   const preview = playgroundDocumentPath(slug.normalize('NFC').toLowerCase().normalize('NFC') || String(document.id))
 
+  useLayoutEffect(() => {
+    slugRef.current?.select()
+  }, [])
+
   return (
-    <PlaygroundDialog
-      className="playground-slug-dialog"
+    <EditorDialog
+      className="playground-dialog playground-slug-dialog"
       title={document.title}
+      form
       busy={saving}
       busyLabel="正在保存…"
       confirmLabel="保存"
       onConfirm={() => onSave(slug || null)}
-      onClose={onCancel}
-      initialFocus={() => {
-        slugRef.current?.select()
-        return slugRef.current
-      }}
+      onDismiss={onCancel}
+      initialFocusRef={slugRef}
     >
       <input
         ref={slugRef}
@@ -53,6 +55,6 @@ export default function DocumentSlugDialog({ document, saving, error, onCancel, 
         <code>{preview}</code>
       </div>
       {error && <p id={errorId} className="playground-dialog-error" role="alert">{error}</p>}
-    </PlaygroundDialog>
+    </EditorDialog>
   )
 }

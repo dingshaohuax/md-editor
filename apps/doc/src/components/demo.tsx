@@ -23,13 +23,13 @@ import { usePlaygroundAutosave, type PlaygroundSaveStatus } from '../hooks/use-p
 import { playgroundDocumentPath, readPlaygroundDocumentKey, restorePlaygroundPathFromFallback } from '../playground-path'
 import { defaultPlaygroundTheme, playgroundColorThemes, playgroundThemeStorageKey, type PlaygroundThemePreference } from '../playground-theme'
 import { uploadFile } from '../upload-file'
-import DeleteDocumentDialog from './delete-document-dialog'
+import DeleteDocumentDialog from './document-dialogs/delete-document-dialog'
+import DocumentSlugDialog from './document-dialogs/document-slug-dialog'
 import DocumentNavigation from './document-navigation'
 import DocumentSidebar from './document-sidebar'
-import DocumentSlugDialog from './document-slug-dialog'
 import OutlineMenu, { OutlineProgress, withOutlineFragments, type PlaygroundOutlineItem } from './outline-menu'
 
-const DocumentExportDialog = lazy(() => import('./document-export-dialog'))
+const DocumentExportDialog = lazy(() => import('./document-dialogs/document-export-dialog'))
 
 type EditorCreate = NonNullable<ComponentProps<typeof Editor>['onCreate']>
 type EditorInstance = Parameters<EditorCreate>[0]['editor']
@@ -262,7 +262,7 @@ export default function Demo() {
       const overlayOpen = themePopover.current?.matches(':popover-open')
         || toolbarPopover.current?.matches(':popover-open')
         || panel?.querySelector(':popover-open')
-        || document.querySelector('.playground :is(dialog[open], .playground-dialog[data-open])')
+        || document.querySelector('.playground dialog[open]')
       if (!overlayOpen) closeMobilePanel()
     }
 

@@ -1,9 +1,9 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { Editor, Range } from '@tiptap/react'
 import type {} from '@tiptap/starter-kit' // Load the link command declarations.
-import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { LuExternalLink, LuUnlink2 } from 'react-icons/lu'
-import EditorDialog, { EditorDialogHeader } from './editor-dialog'
+import EditorDialog from './editor-dialog'
 
 export type LinkDraft = {
     doc: ProseMirrorNode
@@ -50,8 +50,7 @@ export default function LinkDialog({ editor, draft, onClose }: Props) {
         dismiss()
     }
 
-    function save(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault()
+    function save() {
         const input = inputRef.current
         if (!input || editor.isDestroyed) return
         const href = input.value.trim()
@@ -71,10 +70,12 @@ export default function LinkDialog({ editor, draft, onClose }: Props) {
             className="md-editor-link-dialog"
             label={draft.href ? '编辑链接' : '添加链接'}
             initialFocusRef={inputRef}
+            form={{ noValidate: true }}
+            confirmLabel="保存"
+            onConfirm={save}
             onDismiss={dismiss}
-        >
-            <form onSubmit={save} noValidate>
-                <EditorDialogHeader confirm={{ label: '保存', type: 'submit' }} onDismiss={dismiss}>
+            headerStart={(
+                <>
                     {canVisit && (
                         <a
                             className="md-editor-dialog-button md-editor-link-action"
@@ -101,25 +102,26 @@ export default function LinkDialog({ editor, draft, onClose }: Props) {
                             <span>移除</span>
                         </button>
                     )}
-                </EditorDialogHeader>
-                <div className="md-editor-link-field">
-                    <input
-                        ref={inputRef}
-                        type="text"
-                        inputMode="url"
-                        autoComplete="off"
-                        spellCheck={false}
-                        defaultValue={draft.href}
-                        placeholder="https://example.com"
-                        aria-label="链接地址"
-                        aria-invalid={error ? true : undefined}
-                        aria-describedby={error ? errorId : undefined}
-                        required
-                        onChange={() => setError('')}
-                    />
-                    {error && <p id={errorId} role="alert">{error}</p>}
-                </div>
-            </form>
+                </>
+            )}
+        >
+            <div className="md-editor-link-field">
+                <input
+                    ref={inputRef}
+                    type="text"
+                    inputMode="url"
+                    autoComplete="off"
+                    spellCheck={false}
+                    defaultValue={draft.href}
+                    placeholder="https://example.com"
+                    aria-label="链接地址"
+                    aria-invalid={error ? true : undefined}
+                    aria-describedby={error ? errorId : undefined}
+                    required
+                    onChange={() => setError('')}
+                />
+                {error && <p id={errorId} role="alert">{error}</p>}
+            </div>
         </EditorDialog>
     )
 }

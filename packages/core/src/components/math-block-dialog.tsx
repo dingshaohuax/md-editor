@@ -2,7 +2,7 @@ import { Switch } from '@base-ui/react/switch'
 import katex from 'katex'
 import type { MathTypeEditorProps } from 'react-mathtype-editor'
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react'
-import EditorDialog, { EditorDialogActions, EditorDialogHeader } from './editor-dialog'
+import EditorDialog from './editor-dialog'
 import { canUseInlineMath } from './inline-math'
 import { mathRenderOptions } from './math-block'
 import type { MathKind } from './math-edit'
@@ -112,12 +112,15 @@ export default function MathBlockDialog({ draft, onClose }: { draft: MathDraft; 
         else setError('公式所在位置已变化，请关闭后重试。')
     }
 
-    const confirm = { label: confirmLabel, disabled: !Widget || !latex, onClick: submit }
-
     return (
         <EditorDialog
             className="md-editor-math-dialog"
             label={dialogLabel}
+            title={!Widget && error ? dialogLabel : undefined}
+            headerStart={!Widget && !error && <p role="status">正在加载公式编辑器…</p>}
+            confirmLabel={confirmLabel}
+            confirmDisabled={!Widget || !latex}
+            onConfirm={submit}
             onDismiss={onClose}
             onCancel={(event) => {
                 const keyboard = event.currentTarget.ownerDocument.defaultView?.mathVirtualKeyboard
@@ -127,41 +130,41 @@ export default function MathBlockDialog({ draft, onClose }: { draft: MathDraft; 
                 }
             }}
         >
-            <div className="md-editor-math-body" ref={bodyRef}>
-                {Widget ? (
-                    <Widget
-                        defaultValue={draft.latex}
-                        toolbarActions={<EditorDialogActions confirm={confirm} onDismiss={onClose} />}
-                        editorControls={(
-                            <Switch.Root
-                                className="md-editor-math-inline"
-                                aria-label="行内公式"
-                                checked={kind === 'inline'}
-                                disabled={draft.blockAllowed === false}
-                                onCheckedChange={(checked) => {
-                                    setKind(checked ? 'inline' : 'block')
+            {({ header, actions }) => (
+                <>
+                    <div className="md-editor-math-body" ref={bodyRef}>
+                        {Widget ? (
+                            <Widget
+                                defaultValue={draft.latex}
+                                toolbarActions={actions}
+                                editorControls={(
+                                    <Switch.Root
+                                        className="md-editor-math-inline"
+                                        aria-label="行内公式"
+                                        checked={kind === 'inline'}
+                                        disabled={draft.blockAllowed === false}
+                                        onCheckedChange={(checked) => {
+                                            setKind(checked ? 'inline' : 'block')
+                                            setError('')
+                                        }}
+                                    >
+                                        <span>行内</span>
+                                        <span className="md-editor-math-inline-track" aria-hidden="true">
+                                            <Switch.Thumb className="md-editor-math-inline-thumb" />
+                                        </span>
+                                    </Switch.Root>
+                                )}
+                                onChange={(next) => {
+                                    setValue(next)
                                     setError('')
                                 }}
-                            >
-                                <span>行内</span>
-                                <span className="md-editor-math-inline-track" aria-hidden="true">
-                                    <Switch.Thumb className="md-editor-math-inline-thumb" />
-                                </span>
-                            </Switch.Root>
-                        )}
-                        onChange={(next) => {
-                            setValue(next)
-                            setError('')
-                        }}
-                    />
-                ) : (
-                    <EditorDialogHeader title={error ? dialogLabel : undefined} confirm={confirm} onDismiss={onClose}>
-                        {!error && <p role="status">正在加载公式编辑器…</p>}
-                    </EditorDialogHeader>
-                )}
-            </div>
-            {error && <p className="md-editor-math-error" role="alert">{error}</p>}
-            <div className="md-editor-math-keyboard" ref={keyboardHost} />
+                            />
+                        ) : header}
+                    </div>
+                    {error && <p className="md-editor-math-error" role="alert">{error}</p>}
+                    <div className="md-editor-math-keyboard" ref={keyboardHost} />
+                </>
+            )}
         </EditorDialog>
     )
 }
