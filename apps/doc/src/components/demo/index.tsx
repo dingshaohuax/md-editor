@@ -28,9 +28,11 @@ import DocumentSlugDialog from '../document-dialogs/document-slug-dialog'
 import DocumentNavigation from '../document-navigation'
 import DocumentSidebar from '../document-sidebar'
 import OutlineMenu, { OutlineProgress, withOutlineFragments, type PlaygroundOutlineItem } from '../outline-menu'
+import type { SourceEditorHandle } from './source-editor'
 import './style.css'
 
 const DocumentExportDialog = lazy(() => import('../document-dialogs/document-export-dialog'))
+const SourceEditor = lazy(() => import('./source-editor'))
 
 type EditorCreate = NonNullable<ComponentProps<typeof Editor>['onCreate']>
 type EditorInstance = Parameters<EditorCreate>[0]['editor']
@@ -168,12 +170,15 @@ export default function Demo() {
   const [theme, setTheme] = useState(defaultPlaygroundTheme)
   const [editable, setEditable] = useState(false)
   const [sourceMode, setSourceMode] = useState(false)
+  // Keep the current source view mounted across mode switches to retain its selection and history.
+  const [sourceArticle, setSourceArticle] = useState<LoadedArticle>()
   const [markdownEdit, setMarkdownEdit] = useState<MarkdownEdit | null>(null)
   // Save and navigation can read the edit before React renders it.
   const latestMarkdownEdit = useRef<MarkdownEdit | null>(null)
   const pendingRichDraft = useRef<PendingRichDraft | null>(null)
-  const sourceInput = useRef<HTMLTextAreaElement>(null)
+  const sourceInput = useRef<SourceEditorHandle>(null)
   const sourceComposing = useRef(false)
+  const afterSourceComposition = useRef<(() => void) | null>(null)
   const [documentList, setDocumentList] = useState<DocumentList | null>(null)
   const [listAttempt, setListAttempt] = useState(0)
   const [selection, setSelection] = useState<DocumentSelection | null>(null)
@@ -388,8 +393,31 @@ export default function Demo() {
     }
   }, [articleError, editor, selection, showSkeleton])
 
+  useLayoutEffect(() => {
+    if (showSource && editor) setSourceArticle(displayedArticle)
+  }, [displayedArticle, editor, showSource])
+
+  const connectSourceInput = useCallback((input: SourceEditorHandle | null) => {
+    sourceInput.current = input
+    if (input && focusSelection.current && focusSelection.current === currentSelection.current) {
+      focusSelection.current = null
+      input.focus()
+    }
+  }, [])
+
+  const finishSourceCompositionBefore = useCallback((action: () => void) => {
+    if (sourceComposing.current) {
+      // CodeMirror may still be processing the last composition input.
+      afterSourceComposition.current = action
+      sourceInput.current?.blur()
+    } else {
+      action()
+    }
+  }, [])
+
   useEffect(() => {
     if (!editable || !editor || focusSelection.current !== selection) return
+    if (showSource && !sourceInput.current) return
 
     focusSelection.current = null
     if (showSource) sourceInput.current?.focus()
@@ -473,7 +501,6 @@ export default function Demo() {
       instance.commands.setContent(edit.text, { contentType: 'markdown', emitUpdate: false })
       updateMarkdownEdit({ ...edit, richMarkdown: instance.getMarkdown() })
     }
-    sourceComposing.current = false
     setSourceMode(false)
   }
 
@@ -499,12 +526,12 @@ export default function Demo() {
       ) return
 
       event.preventDefault()
-      if (!event.repeat) save()
+      if (!event.repeat) finishSourceCompositionBefore(save)
     }
 
     window.addEventListener('keydown', handleSaveShortcut)
     return () => window.removeEventListener('keydown', handleSaveShortcut)
-  }, [deletion, editable, editor, save, showExport, slugChange])
+  }, [deletion, editable, editor, finishSourceCompositionBefore, save, showExport, slugChange])
 
   function handleOutlineChange(selection: DocumentSelection, items: EditorOutlineItem[]) {
     if (currentSelection.current !== selection) return
@@ -537,7 +564,7 @@ export default function Demo() {
     if (editor && scrollToAnchor(editor, null)) pushHeadingHash(null)
   }
 
-  const handleDocumentSelect = useCallback((id: number | null, {
+  const selectDocument = useCallback((id: number | null, {
     focus = false, initialMarkdown, history = 'pushState', preserveHash = false,
   }: DocumentSelectOptions = {}) => {
     closeMobilePanel()
@@ -558,7 +585,6 @@ export default function Demo() {
       commitRichDraft()
       flush(previousSelection.id)
     }
-    sourceComposing.current = false
     const nextSelection = id === null ? null : { id, attempt: (previousSelection?.attempt ?? 0) + 1, initialMarkdown }
     currentSelection.current = nextSelection
     nextLinkChange.current = { method: history, preserveHash }
@@ -575,6 +601,10 @@ export default function Demo() {
       setOutline(null)
     }
   }, [article?.markdown, closeMobilePanel, commitRichDraft, editor, flush, showSource])
+
+  const handleDocumentSelect = useCallback((id: number | null, options?: DocumentSelectOptions) => {
+    finishSourceCompositionBefore(() => selectDocument(id, options))
+  }, [finishSourceCompositionBefore, selectDocument])
 
   useEffect(() => {
     if (!documents) return
@@ -839,7 +869,7 @@ export default function Demo() {
             title="保存"
             aria-keyshortcuts="Control+S Meta+S"
             disabled={!editor || saveStatus?.state === 'saving'}
-            onClick={save}
+            onClick={() => finishSourceCompositionBefore(save)}
           >
             <LuSave aria-hidden="true" />
             {showToolbarOverflow && '保存'}
@@ -852,10 +882,11 @@ export default function Demo() {
             disabled={!editor}
             onClick={() => {
               if (sourceMode) {
-                switchToRichEditor()
+                finishSourceCompositionBefore(switchToRichEditor)
               } else {
                 commitRichDraft()
                 if (mobilePanel === 'outline') setMobilePanel(null)
+                focusSelection.current = selection
                 setSourceMode(true)
               }
             }}
@@ -986,21 +1017,28 @@ export default function Demo() {
                   onOutlineChange={active ? (items) => handleOutlineChange(entry.selection, items) : undefined}
                   onActiveAnchorChange={active && !sourceVisible ? (id) => handleActiveAnchorChange(entry.selection, id) : undefined}
                 />
-                {sourceVisible && (
-                  <textarea
-                    ref={active ? sourceInput : undefined}
-                    className="playground-source-input"
-                    aria-label="Markdown 源码"
-                    value={currentMarkdown}
-                    readOnly={!active}
-                    spellCheck={false}
-                    onChange={(event) => recordSourceDraft(entry, event.currentTarget.value)}
-                    onCompositionStart={() => { sourceComposing.current = true }}
-                    onCompositionEnd={(event) => {
-                      sourceComposing.current = false
-                      recordSourceDraft(entry, event.currentTarget.value)
-                    }}
-                  />
+                {visible && (sourceVisible || sourceArticle === entry) && (
+                  <Suspense fallback={sourceVisible && <div className="playground-source-loading" role="status">正在载入源码编辑器…</div>}>
+                    <SourceEditor
+                      ref={active && sourceVisible ? connectSourceInput : undefined}
+                      hidden={!sourceVisible}
+                      value={currentMarkdown}
+                      readOnly={!active || !sourceVisible}
+                      appearance={theme.appearance}
+                      onChange={(markdown) => recordSourceDraft(entry, markdown)}
+                      onCompositionStart={() => {
+                        if (currentSelection.current === entry.selection) sourceComposing.current = true
+                      }}
+                      onCompositionEnd={(markdown) => {
+                        if (currentSelection.current !== entry.selection) return
+                        sourceComposing.current = false
+                        recordSourceDraft(entry, markdown)
+                        const action = afterSourceComposition.current
+                        afterSourceComposition.current = null
+                        action?.()
+                      }}
+                    />
+                  </Suspense>
                 )}
               </div>
             )
@@ -1130,7 +1168,7 @@ export default function Demo() {
             className="playground-mode-button"
             aria-label={modeActionLabel}
             title={modeActionLabel}
-            onClick={() => {
+            onClick={() => finishSourceCompositionBefore(() => {
               const nextEditable = !editable
               if (!nextEditable) {
                 commitRichDraft()
@@ -1144,7 +1182,7 @@ export default function Demo() {
               } catch {
                 // The mode switch also works without browser storage.
               }
-            }}
+            })}
           >
             {editable ? <LuEye aria-hidden="true" /> : <LuPencil aria-hidden="true" />}
           </button>

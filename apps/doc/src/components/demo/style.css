@@ -223,26 +223,9 @@ html[data-vizel-theme="dark"] .topbar .playground-theme-swatch {
   }
 }
 
-.playground .playground-source-input {
-  box-sizing: border-box;
-  align-self: start;
-  width: 100%;
-  min-height: 65vh;
+.playground .playground-source-loading {
   padding-block: 0.75rem;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: var(--playground-text);
-  font: 1rem/1.6 ui-monospace, monospace;
-  tab-size: 4;
-  field-sizing: content;
-  resize: none;
-}
-
-@media (forced-colors: active) {
-  .playground .playground-source-input:focus-visible {
-    outline: 1px solid Highlight;
-  }
+  color: var(--playground-muted);
 }
 
 .playground .playground-document-skeleton {
@@ -254,7 +237,7 @@ html[data-vizel-theme="dark"] .topbar .playground-theme-swatch {
   background: var(--playground-surface);
 }
 
-.playground .playground-editor :is(.md-editor-content, .playground-source-input, .playground-document-skeleton) {
+.playground .playground-editor :is(.md-editor-content, .playground-source-loading, .playground-document-skeleton) {
   padding-inline: var(--playground-document-padding-inline);
 }
 
