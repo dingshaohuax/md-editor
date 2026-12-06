@@ -13,6 +13,31 @@ export function findDocument(
   }
 }
 
+export function updateDocumentNode(
+  nodes: PlaygroundDocumentNode[],
+  id: number,
+  update: (node: PlaygroundDocumentNode) => PlaygroundDocumentNode,
+): PlaygroundDocumentNode[] {
+  for (const [index, node] of nodes.entries()) {
+    let updated: PlaygroundDocumentNode
+    if (node.id === id) {
+      updated = update(node)
+      if (updated === node) return nodes
+    } else {
+      if (!node.children.length) continue
+      const children = updateDocumentNode(node.children, id, update)
+      if (children === node.children) continue
+      updated = { ...node, children }
+    }
+
+    const next = nodes.slice()
+    next[index] = updated
+    return next
+  }
+
+  return nodes
+}
+
 export function countDocuments(nodes: PlaygroundDocumentNode[]): number {
   return nodes.reduce((total, node) => total + 1 + countDocuments(node.children), 0)
 }

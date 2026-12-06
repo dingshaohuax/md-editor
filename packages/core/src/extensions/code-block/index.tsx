@@ -1,13 +1,13 @@
 import { Combobox } from '@base-ui/react/combobox'
-import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
+import { CodeBlock } from '@tiptap/extension-code-block'
 import { ReactRenderer } from '@tiptap/react'
-import { common, createLowlight } from 'lowlight'
 import { useContext } from 'react'
 import { LuCheck, LuChevronDown } from 'react-icons/lu'
 import CodeCopyButton from '../../components/code-copy-button'
 import { EditorControlsContext } from '../../components/editor-controls'
+import { codeLanguages } from './grammars'
+import { codeHighlighting } from './highlighting'
 
-const lowlight = createLowlight(common)
 const languageNames = new Map([
     ['', '自动识别'],
     ['plaintext', '纯文本'],
@@ -36,7 +36,7 @@ const languageAliases = new Map([
     ['yaml', ['yml']],
 ])
 
-const languages = ['', 'plaintext', ...[...lowlight.listLanguages(), 'html'].filter((language) => language !== 'plaintext').sort()]
+const languages = ['', 'plaintext', ...[...codeLanguages, 'html'].filter((language) => language !== 'plaintext').sort()]
     .map((id) => ({ id, label: languageNames.get(id) ?? id.charAt(0).toUpperCase() + id.slice(1), aliases: languageAliases.get(id) ?? [] }))
 type LanguageOption = (typeof languages)[number]
 
@@ -104,7 +104,11 @@ function CodeBlockToolbar({ readCode, ...languagePickerProps }: CodeBlockToolbar
     )
 }
 
-const MarkdownCodeBlock = CodeBlockLowlight.extend({
+const MarkdownCodeBlock = CodeBlock.extend({
+    addProseMirrorPlugins() {
+        return [...(this.parent?.() ?? []), codeHighlighting(this.name)]
+    },
+
     addNodeView() {
         const prefix = this.options.languageClassPrefix
         return ({ node, editor, getPos, view }) => {
@@ -156,6 +160,6 @@ const MarkdownCodeBlock = CodeBlockLowlight.extend({
             }
         }
     },
-}).configure({ lowlight })
+})
 
 export default MarkdownCodeBlock

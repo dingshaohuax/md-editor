@@ -18,7 +18,7 @@ import {
   type PlaygroundDocumentNode,
 } from '../../api'
 import { exportDocuments } from '../../document-export'
-import { countDocuments, findDocument, moveDocumentBranch, type DocumentMove } from '../../document-position'
+import { countDocuments, findDocument, moveDocumentBranch, updateDocumentNode, type DocumentMove } from '../../document-position'
 import { usePlaygroundAutosave, type PlaygroundSaveStatus } from '../../hooks/use-playground-autosave'
 import { playgroundDocumentPath, readPlaygroundDocumentKey, restorePlaygroundPathFromFallback } from '../../playground-path'
 import { defaultPlaygroundTheme, playgroundColorThemes, playgroundThemeStorageKey, type PlaygroundThemePreference } from '../../playground-theme'
@@ -51,6 +51,10 @@ type LoadedArticle = { selection: DocumentSelection; markdown: string }
 type DocumentEditor = { article: LoadedArticle; instance: EditorInstance; initialRichMarkdown: string }
 // richMarkdown 为 null 时，源码改动尚未应用到可视化编辑器。
 type MarkdownEdit = { article: LoadedArticle; text: string; richMarkdown: string | null }
+type PendingRichDraft = DocumentEditor & {
+  doc: EditorInstance['state']['doc']
+  timer: ReturnType<typeof setTimeout>
+}
 type MobilePanel = 'documents' | 'outline'
 type DocumentOutline = {
   selection: DocumentSelection
@@ -83,6 +87,7 @@ const importErrorMessages: Partial<Record<number, string>> = {
 
 const skeletonDelay = 180
 const minimumSkeletonTime = 120
+const richDraftDelay = 250
 const editableStorageKey = 'md-editor:playground-editable'
 const savedTimeFormat = new Intl.DateTimeFormat('zh-CN', {
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
@@ -131,22 +136,6 @@ function decodeHeadingHash(hash: string): string | null {
   }
 }
 
-function insertChild(nodes: PlaygroundDocumentNode[], parentId: number, child: PlaygroundDocumentNode): PlaygroundDocumentNode[] {
-  return nodes.map((node) => {
-    if (node.id === parentId) return { ...node, children: [...node.children, child] }
-    if (!node.children.length) return node
-    return { ...node, children: insertChild(node.children, parentId, child) }
-  })
-}
-
-function updateDocumentSlug(nodes: PlaygroundDocumentNode[], id: number, slug: string | null): PlaygroundDocumentNode[] {
-  return nodes.map((node) => {
-    if (node.id === id) return { ...node, slug }
-    if (!node.children.length) return node
-    return { ...node, children: updateDocumentSlug(node.children, id, slug) }
-  })
-}
-
 function removeDocumentBranch(nodes: PlaygroundDocumentNode[], id: number, parentId: number | null = null): RemovedDocumentBranch | null {
   for (const [index, node] of nodes.entries()) {
     if (node.id === id) {
@@ -180,6 +169,9 @@ export default function Demo() {
   const [editable, setEditable] = useState(false)
   const [sourceMode, setSourceMode] = useState(false)
   const [markdownEdit, setMarkdownEdit] = useState<MarkdownEdit | null>(null)
+  // Save and navigation can read the edit before React renders it.
+  const latestMarkdownEdit = useRef<MarkdownEdit | null>(null)
+  const pendingRichDraft = useRef<PendingRichDraft | null>(null)
   const sourceInput = useRef<HTMLTextAreaElement>(null)
   const sourceComposing = useRef(false)
   const [documentList, setDocumentList] = useState<DocumentList | null>(null)
@@ -191,7 +183,7 @@ export default function Demo() {
   const [unresolvedLink, setUnresolvedLink] = useState(false)
   const focusSelection = useRef<DocumentSelection | null>(null)
   const [article, setArticle] = useState<LoadedArticle | { selection: DocumentSelection; markdown: null } | null>(null)
-  const { status: saveStatus, getDraft, initialize, updateDraft, saveNow, flush, forget } = usePlaygroundAutosave(selection?.id ?? null)
+  const { status: saveStatus, getDraft, restoreDraft, initialize, updateDraft, saveNow, flush, forget } = usePlaygroundAutosave(selection?.id ?? null)
   const [displayedEditor, setDisplayedEditor] = useState<DocumentEditor | null>(null)
   const [preparedEditor, setPreparedEditor] = useState<DocumentEditor | null>(null)
   const skeletonShownAt = useRef<number | null>(null)
@@ -340,7 +332,7 @@ export default function Demo() {
     if (!selection) return
 
     const controller = new AbortController()
-    const draft = getDraft(selection.id) ?? selection.initialMarkdown
+    const draft = restoreDraft(selection.id) ?? selection.initialMarkdown
     const markdown = draft === undefined ? readPlaygroundDocument(selection.id, controller.signal) : Promise.resolve(draft)
     void markdown.then(
       (content) => {
@@ -358,7 +350,7 @@ export default function Demo() {
       },
     )
     return () => controller.abort()
-  }, [getDraft, selection])
+  }, [restoreDraft, selection])
 
   useEffect(() => {
     if (!selection || !displayedEditor || editor || preparedEditor?.article.selection === selection) return
@@ -404,43 +396,95 @@ export default function Demo() {
     else editor.commands.focus()
   }, [editable, editor, selection, showSource])
 
-  function recordDraft(entry: LoadedArticle, markdown: string) {
+  const recordDraft = useCallback((entry: LoadedArticle, markdown: string) => {
     setOperationStatus('')
     updateDraft(entry.selection.id, markdown)
+  }, [updateDraft])
+
+  const updateMarkdownEdit = useCallback((edit: MarkdownEdit) => {
+    latestMarkdownEdit.current = edit
+    setMarkdownEdit(edit)
+  }, [])
+
+  const commitRichDraft = useCallback(() => {
+    const pending = pendingRichDraft.current
+    if (!pending) return
+
+    clearTimeout(pending.timer)
+    pendingRichDraft.current = null
+    const { article, instance, doc, initialRichMarkdown } = pending
+    if (currentSelection.current !== article.selection || instance.isDestroyed) return
+
+    // If composition has started again, serialize the last committed document.
+    const markdown = instance.state.doc === doc ? instance.getMarkdown() : instance.markdown?.serialize(doc.toJSON())
+    const previous = latestMarkdownEdit.current
+    const previousRichMarkdown = previous?.article === article ? previous.richMarkdown : initialRichMarkdown
+    if (markdown === undefined || markdown === previousRichMarkdown) return
+
+    updateMarkdownEdit({ article, text: markdown, richMarkdown: markdown })
+    recordDraft(article, markdown)
+  }, [recordDraft, updateMarkdownEdit])
+
+  function scheduleRichDraft(entry: LoadedArticle, instance: EditorInstance) {
+    if (showSource || displayedEditor?.instance !== instance || currentSelection.current !== entry.selection ||
+      instance.isDestroyed || !instance.isInitialized || !instance.isEditable || instance.view.composing) return
+
+    const pending = pendingRichDraft.current
+    const { doc } = instance.state
+    if (pending?.instance === instance) {
+      pending.doc = doc
+      return
+    }
+
+    // Keep the checkpoint interval bounded even while the user keeps typing.
+    clearTimeout(pending?.timer)
+    pendingRichDraft.current = { ...displayedEditor, doc, timer: setTimeout(commitRichDraft, richDraftDelay) }
   }
 
-  function recordRichDraft(entry: LoadedArticle, instance: EditorInstance) {
-    if (showSource || currentSelection.current !== entry.selection || instance.isDestroyed || !instance.isInitialized || !instance.isEditable || instance.view.composing) return
+  useEffect(() => {
+    function checkpointWhenHidden() {
+      if (document.visibilityState === 'hidden') commitRichDraft()
+    }
 
-    const markdown = instance.getMarkdown()
-    if (markdown === (currentMarkdownEdit?.richMarkdown ?? displayedEditor?.initialRichMarkdown)) return
-    setMarkdownEdit({ article: entry, text: markdown, richMarkdown: markdown })
-    recordDraft(entry, markdown)
-  }
+    document.addEventListener('visibilitychange', checkpointWhenHidden)
+    window.addEventListener('pagehide', commitRichDraft)
+    return () => {
+      document.removeEventListener('visibilitychange', checkpointWhenHidden)
+      window.removeEventListener('pagehide', commitRichDraft)
+      clearTimeout(pendingRichDraft.current?.timer)
+      pendingRichDraft.current = null
+    }
+  }, [commitRichDraft])
 
   function recordSourceDraft(entry: LoadedArticle, markdown: string) {
     if (currentSelection.current !== entry.selection) return
 
-    if (markdown !== currentMarkdown) setMarkdownEdit({ article: entry, text: markdown, richMarkdown: null })
+    const edit = latestMarkdownEdit.current
+    if (markdown !== (edit?.article === entry ? edit.text : entry.markdown)) {
+      updateMarkdownEdit({ article: entry, text: markdown, richMarkdown: null })
+    }
     if (!sourceComposing.current) recordDraft(entry, markdown)
   }
 
   function switchToRichEditor() {
-    if (displayedEditor && currentMarkdownEdit?.richMarkdown === null && !displayedEditor.instance.isDestroyed) {
+    const edit = latestMarkdownEdit.current
+    if (displayedEditor && edit?.article === displayedEditor.article && edit.richMarkdown === null && !displayedEditor.instance.isDestroyed) {
       const { instance } = displayedEditor
-      instance.commands.setContent(currentMarkdownEdit.text, { contentType: 'markdown', emitUpdate: false })
-      setMarkdownEdit({ ...currentMarkdownEdit, richMarkdown: instance.getMarkdown() })
+      instance.commands.setContent(edit.text, { contentType: 'markdown', emitUpdate: false })
+      updateMarkdownEdit({ ...edit, richMarkdown: instance.getMarkdown() })
     }
     sourceComposing.current = false
     setSourceMode(false)
   }
 
   const save = useCallback(() => {
-    if (!editable || !selection || currentSelection.current !== selection || !editor || editor.isDestroyed || sourceComposing.current) return
+    if (!editable || !selection || currentSelection.current !== selection || !displayedArticle || !editor || editor.isDestroyed || sourceComposing.current) return
 
+    commitRichDraft()
+    const edit = latestMarkdownEdit.current
     setOperationStatus('')
-    saveNow(selection.id, currentMarkdown)
-  }, [currentMarkdown, editable, editor, saveNow, selection])
+    saveNow(selection.id, edit?.article === displayedArticle ? edit.text : displayedArticle.markdown)
+  }, [commitRichDraft, displayedArticle, editable, editor, saveNow, selection])
 
   useEffect(() => {
     if (!editable || !editor || deletion || slugChange || showExport) return
@@ -510,7 +554,10 @@ export default function Demo() {
     }
 
     const previousSelection = currentSelection.current
-    if (previousSelection) flush(previousSelection.id)
+    if (previousSelection) {
+      commitRichDraft()
+      flush(previousSelection.id)
+    }
     sourceComposing.current = false
     const nextSelection = id === null ? null : { id, attempt: (previousSelection?.attempt ?? 0) + 1, initialMarkdown }
     currentSelection.current = nextSelection
@@ -527,7 +574,7 @@ export default function Demo() {
       setDisplayedEditor(null)
       setOutline(null)
     }
-  }, [article?.markdown, closeMobilePanel, editor, flush, showSource])
+  }, [article?.markdown, closeMobilePanel, commitRichDraft, editor, flush, showSource])
 
   useEffect(() => {
     if (!documents) return
@@ -667,16 +714,24 @@ export default function Demo() {
     }
   }
 
+  const updateListedDocument = useCallback((id: number, update: (node: PlaygroundDocumentNode) => PlaygroundDocumentNode) => {
+    setDocumentList((list) => {
+      if (!list || !('nodes' in list)) return list
+      const nodes = updateDocumentNode(list.nodes, id, update)
+      return nodes === list.nodes ? list : { nodes }
+    })
+  }, [])
+
   useEffect(() => {
     if (childInsertion?.state !== 'created') return
 
     const { parentId, document: { id, title, slug, content } } = childInsertion
     const child = { id, title, slug: slug ?? null, children: [] }
-    setDocumentList((list) => list && 'nodes' in list ? { nodes: insertChild(list.nodes, parentId, child) } : list)
+    updateListedDocument(parentId, (node) => ({ ...node, children: [...node.children, child] }))
     handleDocumentSelect(id, { focus: editable, initialMarkdown: content ?? '' })
     treeMutationInProgress.current = null
     setChildInsertion(null)
-  }, [childInsertion, editable, handleDocumentSelect])
+  }, [childInsertion, editable, handleDocumentSelect, updateListedDocument])
 
   function handleRequestDelete(node: PlaygroundDocumentNode) {
     if (!editable || treeMutationInProgress.current || deletion || slugChange) return
@@ -696,9 +751,14 @@ export default function Demo() {
       setDeletion(null)
       setDocumentList({ nodes: removed.nodes })
 
-      forget(removed.removedIds)
       const selected = currentSelection.current
-      if (selected && removed.removedIds.has(selected.id)) {
+      const deletedSelection = selected !== null && removed.removedIds.has(selected.id)
+      if (deletedSelection) {
+        clearTimeout(pendingRichDraft.current?.timer)
+        pendingRichDraft.current = null
+      }
+      forget(removed.removedIds)
+      if (deletedSelection) {
         handleDocumentSelect(removed.fallbackId, { focus: true, history: 'replaceState' })
       }
       setOperationStatus('已删除')
@@ -730,9 +790,7 @@ export default function Demo() {
     setSlugChange({ ...slugChange, saving: true, error: '' })
     try {
       const slug = await setPlaygroundDocumentSlug(slugChange.id, value)
-      setDocumentList((list) => list && 'nodes' in list
-        ? { nodes: updateDocumentSlug(list.nodes, slugChange.id, slug) }
-        : list)
+      updateListedDocument(slugChange.id, (node) => node.slug === slug ? node : { ...node, slug })
       setSlugChange(null)
       setOperationStatus('链接已更新')
     } catch (error) {
@@ -796,6 +854,7 @@ export default function Demo() {
               if (sourceMode) {
                 switchToRichEditor()
               } else {
+                commitRichDraft()
                 if (mobilePanel === 'outline') setMobilePanel(null)
                 setSourceMode(true)
               }
@@ -824,7 +883,10 @@ export default function Demo() {
         aria-haspopup="dialog"
         title="导出"
         disabled={!documents?.length}
-        onClick={() => setShowExport(true)}
+        onClick={() => {
+          commitRichDraft()
+          setShowExport(true)
+        }}
       >
         <LuDownload aria-hidden="true" />
         {showToolbarOverflow && '导出'}
@@ -906,7 +968,7 @@ export default function Demo() {
                 data-pending={!visible || undefined}
                 data-source={sourceVisible || undefined}
                 inert={!active}
-                onCompositionEnd={active && editor && !sourceVisible ? () => queueMicrotask(() => recordRichDraft(entry, editor)) : undefined}
+                onCompositionEnd={active && editor && !sourceVisible ? () => queueMicrotask(() => scheduleRichDraft(entry, editor)) : undefined}
               >
                 <Editor
                   initialMarkdown={entry.markdown}
@@ -919,7 +981,7 @@ export default function Demo() {
                       setPreparedEditor({ article: entry, instance: editor, initialRichMarkdown: editor.getMarkdown() })
                     }
                   }}
-                  onUpdate={({ editor }) => recordRichDraft(entry, editor)}
+                  onUpdate={({ editor }) => scheduleRichDraft(entry, editor)}
                   onUpload={uploadFile}
                   onOutlineChange={active ? (items) => handleOutlineChange(entry.selection, items) : undefined}
                   onActiveAnchorChange={active && !sourceVisible ? (id) => handleActiveAnchorChange(entry.selection, id) : undefined}
@@ -1022,15 +1084,20 @@ export default function Demo() {
             totalDocumentCount={countDocuments(documents)}
             currentMarkdown={exportMarkdown}
             onClose={() => setShowExport(false)}
-            onExport={(exportSelection) => exportDocuments({
-              documents,
-              currentId: currentDocument?.id ?? null,
-              ...exportSelection,
-              readMarkdown: async (id) => {
-                if (id === currentDocument?.id && exportMarkdown !== null) return exportMarkdown
-                return getDraft(id) ?? readPlaygroundDocument(id)
-              },
-            })}
+            onExport={(exportSelection) => {
+              commitRichDraft()
+              const edit = latestMarkdownEdit.current
+              const markdown = edit && edit.article.selection === selection ? edit.text : exportMarkdown
+              return exportDocuments({
+                documents,
+                currentId: currentDocument?.id ?? null,
+                ...exportSelection,
+                readMarkdown: async (id) => {
+                  if (id === currentDocument?.id && markdown !== null) return markdown
+                  return getDraft(id) ?? readPlaygroundDocument(id)
+                },
+              })
+            }}
           />
         </Suspense>
       )}
@@ -1066,6 +1133,7 @@ export default function Demo() {
             onClick={() => {
               const nextEditable = !editable
               if (!nextEditable) {
+                commitRichDraft()
                 if (currentSelection.current) flush(currentSelection.current.id)
                 focusSelection.current = null
                 if (sourceMode) switchToRichEditor()
