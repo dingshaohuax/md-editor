@@ -1,0 +1,30 @@
+.md-editor-content .md-editor-code-copy {
+  display: grid;
+}
+
+.md-editor-content :is(.md-editor-code-copy, .md-editor-diagram-edit) {
+  flex: none;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.md-editor-content :is(.md-editor-code-copy, .md-editor-diagram-edit):hover {
+  background: var(--vizel-hover-bg);
+  color: var(--vizel-foreground);
+}
+
+.md-editor-code-copy-feedback {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

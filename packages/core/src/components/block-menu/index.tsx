@@ -24,8 +24,8 @@ import {
     LuHeading1, LuHeading2, LuHeading3, LuHeading4, LuHeading5, LuHeading6, LuImage, LuList, LuListOrdered,
     LuMessageSquareWarning, LuPilcrow, LuPlus, LuQuote, LuScissors, LuSigma, LuTable, LuTrash2, LuX,
 } from 'react-icons/lu'
-import { defaultDiagramCode } from './diagram'
-import { canPlaceMath, inlineInsertionRange, type MathRange, type MathRanges } from './math-edit'
+import { defaultDiagramCode } from '../../extensions/diagram'
+import { canPlaceMath, inlineInsertionRange, type MathRange, type MathRanges } from '../../extensions/math-edit'
 
 interface Props {
     editor: Editor

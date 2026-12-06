@@ -18,6 +18,10 @@ export default defineConfig({
 		host: true,
 	},
 	vite: {
+		css: {
+			// Features.Nesting in Lightning CSS.
+			lightningcss: { include: 1 },
+		},
 		server: {
 			proxy: {
 					[documentsProxyPath]: documentsProxy,

@@ -3,7 +3,19 @@ export type {} from '@tiptap/markdown' // Expose Tiptap's Markdown command types
 import "@vizel/core/styles.css"
 import 'katex/dist/katex.min.css'
 import './components/editor-dialog/style.css'
-import "./style.css"
+import './components/editor/style.css'
+import './components/diagram-toolbar/style.css'
+import './extensions/editable-callout/style.css'
+import './extensions/code-block/style.css'
+import './components/code-copy-button/style.css'
+import './styles/popup-controls.css'
+import './components/block-menu/style.css'
+import './styles/floating-toolbar.css'
+import './components/text-color-picker/style.css'
+import './components/bubble-menu/style.css'
+import './extensions/math-block/style.css'
+import './components/link-dialog/style.css'
+import './components/math-block-dialog/style.css'
 
 export { default, type EditorTheme } from './components/editor'
 export { default as EditorDialog, type EditorDialogProps } from './components/editor-dialog'

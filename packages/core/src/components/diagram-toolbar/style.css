@@ -1,0 +1,110 @@
+.md-editor-content {
+  & .vizel-diagram:not(.vizel-diagram-editing) {
+    padding-block-start: 2rem;
+  }
+
+  & .md-editor-diagram-toolbar {
+    position: absolute;
+    inset-block-start: 0.5rem;
+    inset-inline-end: 0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--vizel-foreground-secondary);
+  }
+
+  & .vizel-diagram-editing .md-editor-diagram-toolbar {
+    display: none;
+  }
+
+  & .md-editor-diagram-toolbar .vizel-diagram-type {
+    position: static;
+  }
+}
+
+.md-editor-diagram-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.md-editor-content {
+  & .md-editor-diagram-edit {
+    display: none;
+  }
+
+  &[contenteditable='true'] .vizel-diagram:not(.vizel-diagram-editing) .md-editor-diagram-edit {
+    display: grid;
+  }
+
+  &[contenteditable='true'] .vizel-diagram-type {
+    display: none;
+  }
+
+  &[contenteditable='false'] .vizel-diagram {
+    cursor: default;
+  }
+
+  & .vizel-diagram-textarea {
+    box-sizing: border-box;
+  }
+}
+
+.md-editor-flowchart-dialog {
+  inline-size: min(58rem, calc(100% - 1rem));
+  block-size: min(38rem, calc(100dvh - 1rem));
+  padding: clamp(0.5rem, 1.5vw, 0.875rem);
+
+  @media (max-width: 40rem) {
+    block-size: min(27rem, 64dvh);
+  }
+
+  &[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+}
+
+.md-editor-flowchart-stage {
+  position: relative;
+  min-inline-size: 0;
+}
+
+.md-editor-flowchart-canvas {
+  --mw-chrome-bg: var(--vizel-background);
+  --mw-chrome-border: var(--vizel-border);
+  --mw-chrome-dim: var(--vizel-foreground-secondary);
+  --mw-chrome-fg: var(--vizel-foreground);
+  --mw-chrome-hover: var(--vizel-hover-bg);
+  box-sizing: border-box;
+  block-size: 100%;
+  border: 1px solid var(--vizel-border);
+  border-radius: var(--vizel-radius-md);
+  background: var(--vizel-background-secondary);
+
+  & .mw-zoom-btn {
+    inline-size: 2rem;
+    block-size: 2rem;
+    border-radius: var(--vizel-radius-sm);
+    color: var(--vizel-foreground-secondary);
+  }
+
+  & .mw-popover {
+    box-shadow: var(--vizel-shadow-md);
+  }
+}
+
+.md-editor-flowchart-status {
+  position: absolute;
+  z-index: 7;
+  inset-block-start: 0.5rem;
+  inset-inline: 0.5rem;
+  inline-size: fit-content;
+  margin: 0 auto;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--vizel-border);
+  border-radius: var(--vizel-radius-sm);
+  background: var(--vizel-background);
+  color: var(--vizel-foreground-secondary);
+}

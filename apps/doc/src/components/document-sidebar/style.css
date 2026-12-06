@@ -1,0 +1,224 @@
+.playground .playground-sidebar {
+  position: sticky;
+  top: var(--playground-topbar-height);
+  align-self: start;
+  box-sizing: border-box;
+  min-width: 0;
+  height: calc(100vh - var(--playground-topbar-height));
+  height: calc(100dvh - var(--playground-topbar-height));
+  margin-block: calc(-1 * var(--playground-padding-block));
+  padding-block: var(--playground-padding-block);
+  padding-inline-end: 0.875rem;
+  border-inline-end: 1px solid var(--playground-divider);
+  overflow-y: auto;
+  overscroll-behavior: contain none;
+  scrollbar-width: thin;
+}
+
+.playground .playground-sidebar-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.playground .playground-sidebar-children {
+  padding-inline-start: 0.75rem;
+}
+
+.playground .playground-sidebar-entry {
+  position: relative;
+  display: flow-root;
+
+  &[data-editable] > .playground-sidebar-link {
+    padding-inline-end: 2.5rem;
+  }
+}
+
+.playground .playground-sidebar-link {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-block-start: 2px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--playground-nav-text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 24px;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--playground-hover, #f1f1f1);
+    color: var(--playground-text);
+  }
+
+  &[aria-current="page"] {
+    background: var(--playground-hover, rgb(127 163 255 / 16%));
+    color: var(--playground-accent, #07f);
+  }
+
+  &[data-draggable] {
+    touch-action: manipulation;
+    user-select: none;
+    cursor: grab;
+  }
+}
+
+.playground .playground-sidebar-branch[data-dragging] {
+  outline: 1px dashed var(--playground-muted);
+  outline-offset: -1px;
+  border-radius: 0.5rem;
+
+  & > * {
+    opacity: 0;
+  }
+}
+
+.playground-sidebar-drag-preview {
+  /* Keep the mounted overlay out of the workspace grid between drags. */
+  position: fixed;
+  pointer-events: none;
+}
+
+.playground .playground-sidebar-drag-preview > .playground-sidebar-list {
+  /* Expose the leading edge of the drop indicator beside the preview. */
+  position: relative;
+  inset-inline-start: 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--playground-surface);
+  opacity: 0.4;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 18%), 0 1px 4px rgb(0 0 0 / 10%);
+}
+
+.playground .playground-sidebar-row[data-drop-placement="inside"] .playground-sidebar-link {
+  background: color-mix(in srgb, var(--playground-focus, #1765d8) 12%, var(--playground-surface));
+  box-shadow: inset 0 0 0 1px var(--playground-focus, #1765d8);
+}
+
+.playground .playground-sidebar-row::before,
+.playground .playground-sidebar-row::after,
+.playground .playground-sidebar-branch::after {
+  display: block;
+  block-size: 0;
+  content: '';
+}
+
+.playground .playground-sidebar-row[data-drop-placement="before"]::before,
+.playground .playground-sidebar-branch:not([data-nested-drop-after]) > .playground-sidebar-row[data-drop-placement="after"]::after,
+.playground .playground-sidebar-branch[data-nested-drop-after]::after {
+  --drop-line-color: var(--playground-focus, #1765d8);
+  block-size: 1.5rem;
+  background: linear-gradient(var(--drop-line-color), var(--drop-line-color)) center / 100% 2px no-repeat;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .playground .playground-sidebar-row::before,
+  .playground .playground-sidebar-row::after,
+  .playground .playground-sidebar-branch::after {
+    transition: block-size 130ms ease-out;
+  }
+}
+
+.playground :is(.playground-sidebar-link, .playground-sidebar-actions-trigger, .playground-sidebar-action):focus-visible {
+  outline: 2px solid var(--playground-focus, #1765d8);
+  outline-offset: -2px;
+}
+
+.playground .playground-sidebar-actions-trigger {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0.25rem;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin-block: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--playground-nav-text);
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .playground .playground-sidebar-row:not(:hover, :focus-within, :has(:popover-open)) .playground-sidebar-actions-trigger {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.playground .playground-sidebar-actions-popover {
+  padding: 0.25rem;
+  border: 1px solid var(--playground-border, #dfe7f1);
+  border-radius: 0.5rem;
+  background: var(--playground-surface);
+  color: var(--playground-text);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 14%);
+}
+
+@supports (position-area: block-end span-inline-start) {
+  .playground .playground-sidebar-actions-popover {
+    inset: auto;
+    position-anchor: auto;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block;
+    margin: 0.25rem 0;
+  }
+}
+
+.playground .playground-sidebar-action {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.375rem 0.75rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+}
+
+.playground :is(.playground-sidebar-actions-trigger, .playground-sidebar-action):hover:not(:disabled) {
+  background: var(--playground-hover, #f1f1f1);
+}
+
+.playground .playground-sidebar-action-danger {
+  color: var(--playground-danger-text);
+}
+
+.playground .playground-sidebar-empty {
+  margin: 0;
+  padding: 0.375rem 0.625rem;
+  color: var(--playground-muted);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 62rem) {
+  .playground .playground-sidebar {
+    inset-inline-start: 0;
+    width: min(320px, calc(100% - 2rem));
+    height: calc(100vh - var(--playground-mobile-header-height));
+    height: calc(100dvh - var(--playground-mobile-header-height));
+    margin: 0;
+    padding: 20px;
+    background: var(--playground-surface);
+  }
+
+  .playground .playground-sidebar-actions-trigger:has(+ .playground-sidebar-actions-popover:popover-open) {
+    color: var(--playground-accent, #1559bf);
+  }
+}

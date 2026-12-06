@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { LuChevronLeft, LuChevronRight } from 'react-icons/lu'
-import type { PlaygroundDocumentNode } from '../api'
-import { playgroundDocumentPath } from '../playground-path'
+import type { PlaygroundDocumentNode } from '../../api'
+import { playgroundDocumentPath } from '../../playground-path'
+import './style.css'
 
 interface DocumentNavigationProps {
   nodes: PlaygroundDocumentNode[]

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Markdown } from '@tiptap/markdown'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import MarkdownDiagram, { defaultDiagramCode } from '../src/components/diagram.ts'
+import MarkdownDiagram, { defaultDiagramCode } from '../src/extensions/diagram.ts'
 
 test('Mermaid blocks retain their source on save and reload beside ordinary code', (t) => {
   const source = ['介绍', '```mermaid\n' + defaultDiagramCode + '\n```', '```js\nconst x = 1\n```'].join('\n\n')

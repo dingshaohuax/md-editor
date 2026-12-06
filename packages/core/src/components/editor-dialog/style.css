@@ -12,10 +12,10 @@
   font: 0.875rem/1.5 var(--vizel-font-sans, system-ui, sans-serif);
   box-shadow: var(--vizel-shadow-lg);
   cursor: default;
-}
 
-.md-editor-dialog::backdrop {
-  background: rgb(15 23 42 / 48%);
+  &::backdrop {
+    background: rgb(15 23 42 / 48%);
+  }
 }
 
 .md-editor-dialog-header,
@@ -66,17 +66,17 @@
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-}
 
-.md-editor-dialog-button svg {
-  flex: none;
-  inline-size: 1rem;
-  block-size: 1rem;
-}
+  & svg {
+    flex: none;
+    inline-size: 1rem;
+    block-size: 1rem;
+  }
 
-.md-editor-dialog-button:hover:not(:disabled) {
-  background: var(--vizel-hover-bg);
-  color: var(--vizel-foreground);
+  &:hover:not(:disabled) {
+    background: var(--vizel-hover-bg);
+    color: var(--vizel-foreground);
+  }
 }
 
 .md-editor-dialog-confirm,
@@ -118,4 +118,19 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   margin: 0;
+}
+
+:is(.md-editor-image-width-dialog, .md-editor-math-dialog)::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+
+:is(.md-editor-image-width-dialog, .md-editor-link-field) input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  border: 1px solid var(--vizel-border);
+  color: inherit;
+  background: var(--vizel-background);
+  font: inherit;
+  font-size: 1rem;
 }

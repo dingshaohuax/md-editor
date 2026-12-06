@@ -5,11 +5,11 @@ import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus'
 import type {} from '@tiptap/starter-kit' // Load the extension command declarations.
 import { useRef, useState, type ReactElement } from 'react'
 import { LuArrowRightLeft, LuBold, LuImagePlus, LuItalic, LuLink, LuMoveHorizontal, LuPencil, LuRotateCcw, LuStrikethrough, LuTrash2, LuUnderline } from 'react-icons/lu'
-import EditorDialog from './editor-dialog'
-import { canUseInlineMath } from './inline-math'
-import LinkDialog, { type LinkDraft } from './link-dialog'
-import { applyMathEdit, canPlaceMath, isMathSelection, type MathKind } from './math-edit'
-import TextColorPicker, { type TextColorKind } from './text-color-picker'
+import EditorDialog from '../editor-dialog'
+import { canUseInlineMath } from '../../extensions/inline-math'
+import LinkDialog, { type LinkDraft } from '../link-dialog'
+import { applyMathEdit, canPlaceMath, isMathSelection, type MathKind } from '../../extensions/math-edit'
+import TextColorPicker, { type TextColorKind } from '../text-color-picker'
 
 interface Props {
     editor: Editor

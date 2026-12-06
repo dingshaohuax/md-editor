@@ -16,20 +16,21 @@ import {
   type CreatedPlaygroundDocument,
   type DocumentPlacement,
   type PlaygroundDocumentNode,
-} from '../api'
-import { exportDocuments } from '../document-export'
-import { countDocuments, findDocument, moveDocumentBranch, type DocumentMove } from '../document-position'
-import { usePlaygroundAutosave, type PlaygroundSaveStatus } from '../hooks/use-playground-autosave'
-import { playgroundDocumentPath, readPlaygroundDocumentKey, restorePlaygroundPathFromFallback } from '../playground-path'
-import { defaultPlaygroundTheme, playgroundColorThemes, playgroundThemeStorageKey, type PlaygroundThemePreference } from '../playground-theme'
-import { uploadFile } from '../upload-file'
-import DeleteDocumentDialog from './document-dialogs/delete-document-dialog'
-import DocumentSlugDialog from './document-dialogs/document-slug-dialog'
-import DocumentNavigation from './document-navigation'
-import DocumentSidebar from './document-sidebar'
-import OutlineMenu, { OutlineProgress, withOutlineFragments, type PlaygroundOutlineItem } from './outline-menu'
+} from '../../api'
+import { exportDocuments } from '../../document-export'
+import { countDocuments, findDocument, moveDocumentBranch, type DocumentMove } from '../../document-position'
+import { usePlaygroundAutosave, type PlaygroundSaveStatus } from '../../hooks/use-playground-autosave'
+import { playgroundDocumentPath, readPlaygroundDocumentKey, restorePlaygroundPathFromFallback } from '../../playground-path'
+import { defaultPlaygroundTheme, playgroundColorThemes, playgroundThemeStorageKey, type PlaygroundThemePreference } from '../../playground-theme'
+import { uploadFile } from '../../upload-file'
+import DeleteDocumentDialog from '../document-dialogs/delete-document-dialog'
+import DocumentSlugDialog from '../document-dialogs/document-slug-dialog'
+import DocumentNavigation from '../document-navigation'
+import DocumentSidebar from '../document-sidebar'
+import OutlineMenu, { OutlineProgress, withOutlineFragments, type PlaygroundOutlineItem } from '../outline-menu'
+import './style.css'
 
-const DocumentExportDialog = lazy(() => import('./document-dialogs/document-export-dialog'))
+const DocumentExportDialog = lazy(() => import('../document-dialogs/document-export-dialog'))
 
 type EditorCreate = NonNullable<ComponentProps<typeof Editor>['onCreate']>
 type EditorInstance = Parameters<EditorCreate>[0]['editor']
@@ -636,7 +637,7 @@ export default function Demo() {
     setChildInsertion(null)
 
     try {
-      const { prepareDocumentImport } = await import('../document-import')
+      const { prepareDocumentImport } = await import('../../document-import')
       const imported = await prepareDocumentImport(file, controller.signal)
       if (controller.signal.aborted) return
 

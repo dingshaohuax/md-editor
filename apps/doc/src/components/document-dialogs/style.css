@@ -13,14 +13,14 @@ html:has(.playground .playground-dialog[open]) {
   box-shadow: 0 12px 36px rgb(0 0 0 / 20%);
   overflow: auto;
   overflow-wrap: anywhere;
-}
 
-.playground .playground-dialog::backdrop {
-  background: var(--playground-backdrop, rgb(0 0 0 / 36%));
-}
+  &::backdrop {
+    background: var(--playground-backdrop, rgb(0 0 0 / 36%));
+  }
 
-.playground .playground-dialog .md-editor-dialog-form {
-  gap: 0.875rem;
+  & .md-editor-dialog-form {
+    gap: 0.875rem;
+  }
 }
 
 .playground .playground-export-dialog .md-editor-dialog-title {
@@ -54,11 +54,11 @@ html:has(.playground .playground-dialog[open]) {
   color: inherit;
   font: inherit;
   font-size: 0.875rem;
-}
 
-.playground .playground-slug-input:focus-visible {
-  outline: 2px solid var(--playground-focus, #1765d8);
-  outline-offset: 2px;
+  &:focus-visible {
+    outline: 2px solid var(--playground-focus, #1765d8);
+    outline-offset: 2px;
+  }
 }
 
 .playground .playground-dialog-error {
@@ -78,15 +78,15 @@ html:has(.playground .playground-dialog[open]) {
   background: color-mix(in srgb, var(--playground-text) 5%, var(--playground-surface));
   color: var(--playground-muted);
   font-size: 0.8125rem;
-}
 
-.playground .playground-slug-preview span {
-  flex: none;
-}
+  & span {
+    flex: none;
+  }
 
-.playground .playground-slug-preview code {
-  min-inline-size: 0;
-  color: var(--playground-text);
+  & code {
+    min-inline-size: 0;
+    color: var(--playground-text);
+  }
 }
 
 .playground .playground-export-dialog {
@@ -137,28 +137,30 @@ html:has(.playground .playground-dialog[open]) {
   opacity: 0;
 }
 
-.playground .playground-export-scopes span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4375rem;
-  min-block-size: 2.5rem;
-  padding-inline: 0.25rem;
-  border-radius: 0.5rem;
-  color: var(--playground-muted);
-  text-align: center;
-  cursor: pointer;
-}
+.playground .playground-export-scopes {
+  & span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4375rem;
+    min-block-size: 2.5rem;
+    padding-inline: 0.25rem;
+    border-radius: 0.5rem;
+    color: var(--playground-muted);
+    text-align: center;
+    cursor: pointer;
+  }
 
-.playground .playground-export-scopes svg {
-  flex: none;
-}
+  & svg {
+    flex: none;
+  }
 
-.playground .playground-export-scopes input:checked + span {
-  background: var(--playground-export-selected, var(--playground-surface));
-  color: var(--playground-text);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 13%);
-  font-weight: 600;
+  & input:checked + span {
+    background: var(--playground-export-selected, var(--playground-surface));
+    color: var(--playground-text);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 13%);
+    font-weight: 600;
+  }
 }
 
 .playground .playground-export-scopes input:focus-visible + span,
@@ -177,30 +179,30 @@ html:has(.playground .playground-dialog[open]) {
   border-radius: 0.75rem;
   background: var(--export-panel);
   font-size: 0.875rem;
-}
 
-.playground .playground-export-options label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.875rem;
-  cursor: pointer;
-}
+  & label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.875rem;
+    cursor: pointer;
+  }
 
-.playground .playground-export-options label + label {
-  border-block-start: 1px solid var(--export-border);
-}
+  & label + label {
+    border-block-start: 1px solid var(--export-border);
+  }
 
-.playground .playground-export-options strong {
-  font-weight: 600;
-}
+  & strong {
+    font-weight: 600;
+  }
 
-.playground .playground-export-options small {
-  display: block;
-  margin-block-start: 0.125rem;
-  color: var(--playground-muted);
-  font-size: 0.75rem;
+  & small {
+    display: block;
+    margin-block-start: 0.125rem;
+    color: var(--playground-muted);
+    font-size: 0.75rem;
+  }
 }
 
 .playground .playground-export-switch {
@@ -214,27 +216,29 @@ html:has(.playground .playground-dialog[open]) {
   border: 1px solid color-mix(in srgb, var(--playground-text) 55%, var(--playground-surface));
   border-radius: 1rem;
   background: color-mix(in srgb, var(--playground-text) 38%, var(--playground-surface));
+
+  &::before {
+    content: "";
+    inline-size: 1rem;
+    block-size: 1rem;
+    border-radius: 50%;
+    background: #fff;
+  }
 }
 
-.playground .playground-export-switch::before {
-  content: "";
-  inline-size: 1rem;
-  block-size: 1rem;
-  border-radius: 50%;
-  background: #fff;
-}
+.playground .playground-export-options {
+  & input:checked + span {
+    border-color: var(--playground-text);
+    background: var(--playground-text);
+  }
 
-.playground .playground-export-options input:checked + span {
-  border-color: var(--playground-text);
-  background: var(--playground-text);
-}
+  & input:checked + span::before {
+    transform: translateX(0.875rem);
+    background: var(--playground-surface);
+  }
 
-.playground .playground-export-options input:checked + span::before {
-  transform: translateX(0.875rem);
-  background: var(--playground-surface);
-}
-
-.playground .playground-export-options input:disabled + span {
-  opacity: 0.6;
-  cursor: default;
+  & input:disabled + span {
+    opacity: 0.6;
+    cursor: default;
+  }
 }

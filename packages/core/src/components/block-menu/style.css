@@ -1,0 +1,294 @@
+/* Vizel 确定鼠标下的正文块后才显示拖拽手柄。 */
+.md-editor .vizel-drag-handle:not(.is-visible) {
+  visibility: hidden;
+}
+
+.md-editor-theme {
+  & .md-editor-content .md-editor-block-highlight {
+    background-color: var(--vizel-primary-bg);
+    border-radius: 0.25rem;
+    box-shadow: 0 0 0 2px var(--vizel-primary-bg);
+  }
+
+  &:has(.md-editor-block-menu [data-table-delete='row']:hover) .md-editor-content .md-editor-table-delete-row,
+  &:has(.md-editor-block-menu [data-table-delete='column']:hover) .md-editor-content .md-editor-table-delete-column,
+  &:not(:has(.md-editor-block-menu [data-table-delete]:hover)):has(.md-editor-block-menu [data-table-delete='row']:focus-visible)
+    .md-editor-content .md-editor-table-delete-row,
+  &:not(:has(.md-editor-block-menu [data-table-delete]:hover)):has(.md-editor-block-menu [data-table-delete='column']:focus-visible)
+    .md-editor-content .md-editor-table-delete-column {
+    background-color: var(--vizel-destructive-bg);
+    outline: 1px solid var(--vizel-destructive-border);
+    outline-offset: -1px;
+  }
+}
+
+/* 底部面板的滚动锁由 Base UI 提供。 */
+:root:has(.md-editor-block-menu-portal),
+.md-editor-theme:has(> .md-editor-block-menu-portal) > .md-editor > .md-editor-content[data-md-editor-scroll-mode='editor'] {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+.md-editor-block-menu-positioner {
+  z-index: var(--vizel-z-popover);
+}
+
+.md-editor-block-submenu-positioner {
+  z-index: calc(var(--vizel-z-popover) + 1);
+}
+
+.md-editor-block-menu-positioner > .vizel-block-menu {
+  position: static;
+  box-sizing: border-box;
+  max-inline-size: var(--available-width);
+  max-block-size: var(--available-height);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vizel-block-menu.md-editor-block-menu:not(.md-editor-block-sheet-menu, .md-editor-block-submenu) {
+    transform-origin: var(--transform-origin, top left);
+    animation: md-editor-block-menu-enter 240ms ease-out backwards;
+  }
+}
+
+@keyframes md-editor-block-menu-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  48% {
+    opacity: 1;
+    transform: scale(1.025);
+  }
+  76% {
+    transform: scale(0.992);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* 用背景色标记 Vizel 块菜单的键盘焦点。 */
+.vizel-block-menu.md-editor-block-menu .vizel-block-menu-item:focus-visible {
+  outline: none;
+  background-color: var(--vizel-hover-bg);
+}
+
+/* 高对比度模式下用系统色外框显示焦点。 */
+@media (forced-colors: active) {
+  .vizel-block-menu.md-editor-block-menu .vizel-block-menu-item:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* 限制子菜单高度，选项多时在菜单内部滚动。 */
+.vizel-block-menu.md-editor-block-submenu {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 0.25rem;
+  inline-size: max-content;
+  min-inline-size: 0;
+  animation: none;
+}
+
+.md-editor-block-submenu {
+  & > .vizel-block-menu-divider {
+    grid-column: 1 / -1;
+  }
+
+  & > .vizel-block-menu-item {
+    box-sizing: border-box;
+    min-inline-size: 0;
+    padding-inline: 0.5rem;
+    overflow-wrap: anywhere;
+  }
+}
+
+.md-editor-block-menu .vizel-block-menu-item[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.md-editor-block-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--vizel-z-modal-backdrop);
+  background: rgb(0 0 0 / 22%);
+  opacity: calc(1 - var(--drawer-swipe-progress, 0));
+}
+
+.md-editor-block-sheet-viewport {
+  position: fixed;
+  inset: 0;
+  z-index: var(--vizel-z-modal);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.md-editor-block-sheet {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  inline-size: min(100%, 34rem);
+  max-block-size: min(70dvh, 32rem);
+  padding-block-end: env(safe-area-inset-bottom, 0px);
+  overflow: hidden;
+  border: 1px solid var(--vizel-border);
+  border-block-end: 0;
+  border-radius: 1rem 1rem 0 0;
+  background: var(--vizel-background);
+  color: var(--vizel-foreground);
+  box-shadow: var(--vizel-shadow-xl);
+  font: 0.875rem/1.5 var(--vizel-font-sans, system-ui, sans-serif);
+  pointer-events: auto;
+  /* Base UI also writes an inline transform while swiping. */
+  transform: translateY(max(0px, var(--drawer-swipe-movement-y, 0px))) !important;
+}
+
+.md-editor-block-sheet-header {
+  display: grid;
+  flex: none;
+  grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+  align-items: center;
+  padding-inline: 0.25rem;
+  border-block-end: 1px solid var(--vizel-border);
+}
+
+.md-editor-block-sheet-title {
+  grid-column: 2;
+  margin: 0;
+  color: var(--vizel-muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-align: center;
+}
+
+.md-editor-block-sheet-control {
+  display: grid;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+
+  &:last-child {
+    grid-column: 3;
+  }
+
+  &:is(:hover, :focus-visible) {
+    background: var(--vizel-hover-bg);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--vizel-primary);
+    outline-offset: -2px;
+  }
+
+  & svg {
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+  }
+}
+
+.vizel-block-menu.md-editor-block-sheet-menu {
+  position: static;
+  z-index: auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.0625rem 0.125rem;
+  align-content: start;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0.25rem 0.375rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+}
+
+@media (min-width: 22.5rem) {
+  .vizel-block-menu.md-editor-block-sheet-menu {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.md-editor-block-sheet-menu {
+  &[data-page='main'] .md-editor-block-menu-section {
+    display: contents;
+  }
+
+  & .vizel-block-menu-divider {
+    display: none;
+  }
+
+  & .vizel-block-menu-item {
+    justify-content: center;
+    min-inline-size: 0;
+    min-block-size: 2.25rem;
+    gap: 0.125rem;
+    padding: 0.25rem 0.125rem;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vizel-border) 70%, transparent);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  & .vizel-block-menu-item-label {
+    flex: 0 1 auto;
+  }
+
+  & .vizel-block-menu-submenu-trigger::after {
+    margin-left: 0;
+  }
+
+  &[data-page='table'] .vizel-block-menu-item-label {
+    text-wrap: balance;
+  }
+
+  & .vizel-block-menu-item:disabled {
+    background: transparent;
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.md-editor-block-heading-options {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.125rem;
+  margin-block-end: 0.125rem;
+
+  & .vizel-block-menu-item {
+    justify-content: center;
+    padding: 0.25rem;
+  }
+
+  & .vizel-block-menu-item-icon,
+  & .vizel-block-menu-item-icon svg {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+  }
+}
+
+.md-editor-block-menu .vizel-block-menu-item[aria-current='true'] {
+  background: var(--vizel-primary-bg);
+  color: var(--vizel-primary);
+  opacity: 1;
+  cursor: default;
+}
+
+.md-editor-block-sheet-menu .vizel-block-menu-item-shortcut {
+  display: none;
+}

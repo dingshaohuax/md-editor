@@ -1,0 +1,284 @@
+.md-editor-math-dialog {
+  inline-size: min(42rem, calc(100% - 1.5rem));
+  block-size: 27.25rem;
+  max-block-size: calc(100dvh - 1.5rem);
+  padding: 0;
+  overflow: hidden;
+  --mathtype-background: var(--vizel-background);
+  --mathtype-surface: var(--vizel-background-secondary);
+  --mathtype-text: var(--vizel-foreground);
+  --mathtype-muted: var(--vizel-foreground-secondary);
+  --mathtype-border: var(--vizel-border);
+  --mathtype-primary: var(--vizel-primary);
+
+  &[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  & p {
+    margin: 0;
+  }
+}
+
+.md-editor-math-body {
+  flex: 1;
+  min-block-size: 0;
+  padding: 0.75rem 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.md-editor-math-dialog .react-mathtype-editor {
+  &,
+  & .mathBody {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+    min-inline-size: 0;
+  }
+
+  & .modeSegmented {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    background: var(--mathtype-background);
+  }
+}
+
+.md-editor-math-inline {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+  min-block-size: 2.5rem;
+  color: var(--vizel-foreground-secondary);
+  font-size: 0.8125rem;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--vizel-primary);
+    outline-offset: 1px;
+    border-radius: 0.25rem;
+  }
+
+  &[data-disabled] {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.md-editor-math-inline-track {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  inline-size: 1.625rem;
+  block-size: 0.9375rem;
+  padding: 0.125rem;
+  border-radius: 1rem;
+  background: var(--vizel-border);
+}
+
+.md-editor-math-inline-thumb {
+  inline-size: 0.6875rem;
+  block-size: 0.6875rem;
+  border-radius: 50%;
+  background: var(--vizel-foreground-secondary);
+}
+
+.md-editor-math-inline[data-checked] {
+  & .md-editor-math-inline-track {
+    justify-content: flex-end;
+    background: var(--vizel-primary);
+  }
+
+  & .md-editor-math-inline-thumb {
+    background: var(--vizel-primary-foreground);
+  }
+}
+
+@media (max-width: 28rem) {
+  .md-editor-math-dialog {
+    & .mode-label-suffix {
+      display: none;
+    }
+
+    & .react-mathtype-editor .modeSegmented {
+      gap: 0.3125rem;
+    }
+
+    & .react-mathtype-editor .segmented .segmented-item {
+      padding-inline: 0.3125rem;
+      font-size: 0.75rem;
+    }
+  }
+}
+
+@media (max-width: 22rem) {
+  .md-editor-math-body {
+    padding-inline: 0.75rem;
+  }
+}
+
+.md-editor-math-dialog .react-mathtype-editor {
+  & .editContent {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    block-size: 7rem;
+    gap: 0.5rem;
+  }
+
+  & .editContent:has(.previewKatax) {
+    grid-template-rows: minmax(0, 1fr) 3.25rem;
+  }
+
+  & .editKatax {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    min-inline-size: 0;
+    min-block-size: 0;
+    margin: 0;
+  }
+
+  & .previewTitle {
+    padding: 0;
+    color: var(--mathtype-muted);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  & :is(math-field, .latex-textarea) {
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 0;
+    border-radius: 0.5rem;
+  }
+
+  & math-field {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    block-size: 100%;
+    padding: 0;
+    cursor: text;
+  }
+
+  & .latex-textarea {
+    min-block-size: 100%;
+    max-block-size: 100%;
+    padding: 0.5rem;
+  }
+
+  /* 让 MathLive 接收点击的容器占满输入框，公式和键盘按钮仍排在顶部。 */
+  & math-field::part(container) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+    block-size: 100%;
+    padding: 0.75rem;
+    pointer-events: auto;
+  }
+
+  & math-field::part(content) {
+    box-sizing: border-box;
+  }
+
+  & math-field::part(virtual-keyboard-toggle) {
+    display: flex;
+  }
+
+  & math-field::part(virtual-keyboard-toggle)::after {
+    inset-inline-end: 0;
+  }
+
+  & .previewKatax {
+    min-inline-size: 0;
+    gap: 0.5rem;
+    padding: 0.25rem 0.5rem;
+    overflow: hidden;
+    border: 1px solid var(--mathtype-border);
+    border-radius: 0.5rem;
+    background: var(--mathtype-surface);
+  }
+
+  & .previewKatax > div {
+    flex: 1;
+    min-inline-size: 0;
+    max-block-size: 100%;
+    overflow: auto;
+  }
+
+  & .previewKatax .katex-display {
+    margin: 0;
+    text-align: start;
+  }
+
+  & .previewKatax .katex {
+    max-inline-size: none;
+    overflow: visible;
+  }
+
+  & .mathTabs {
+    block-size: 14.5rem;
+    margin: 0;
+    gap: 0.5rem;
+  }
+
+  & .tabs-nav {
+    gap: 0.5rem;
+  }
+
+  & .tabs-nav .tabs-nav-item {
+    margin: 0;
+    padding: 0.5rem;
+  }
+
+  & .tabs-content {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 5rem), 1fr));
+    align-content: start;
+    gap: 0.375rem;
+    padding: 0;
+    scrollbar-gutter: stable;
+  }
+
+  & .kataxBody {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    place-items: center;
+    min-inline-size: 0;
+    min-block-size: 3rem;
+    padding: 0.25rem 0.5rem;
+    overflow: clip;
+    border-radius: 0.375rem;
+    background: color-mix(in srgb, var(--mathtype-text) 4%, var(--mathtype-background));
+  }
+
+  & .kataxBody > .katex {
+    inline-size: max-content;
+  }
+
+  & .kataxBody:hover {
+    background: color-mix(in srgb, var(--mathtype-primary) 10%, var(--mathtype-background));
+  }
+}
+
+.md-editor-math-dialog .md-editor-math-error {
+  flex: none;
+  padding: 0.5rem 1rem;
+  color: var(--vizel-destructive, #b91c1c);
+  font-size: 0.875rem;
+}
+
+.md-editor-math-keyboard {
+  flex: none;
+  --keycap-height: 2.5rem;
+  --keyboard-accent-color: var(--vizel-primary);
+
+  & > .ML__keyboard.is-visible {
+    height: var(--_keyboard-height);
+  }
+}

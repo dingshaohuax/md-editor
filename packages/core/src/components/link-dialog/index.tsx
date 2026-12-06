@@ -3,7 +3,7 @@ import type { Editor, Range } from '@tiptap/react'
 import type {} from '@tiptap/starter-kit' // Load the link command declarations.
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { LuExternalLink, LuUnlink2 } from 'react-icons/lu'
-import EditorDialog from './editor-dialog'
+import EditorDialog from '../editor-dialog'
 
 export type LinkDraft = {
     doc: ProseMirrorNode

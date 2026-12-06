@@ -2,6 +2,7 @@ import type { EditorOutlineItem } from '@dingshaohuax/md-editor'
 import { useEffect, useRef, useState } from 'react'
 import { LuCircleChevronUp } from 'react-icons/lu'
 import Skeleton from 'react-loading-skeleton'
+import './style.css'
 
 export type PlaygroundOutlineItem = EditorOutlineItem & { fragment: string }
 

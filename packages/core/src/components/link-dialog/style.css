@@ -1,0 +1,59 @@
+.md-editor-link-dialog {
+  container-type: inline-size;
+  padding: 0;
+  border-radius: var(--vizel-radius-2xl);
+  box-shadow: var(--vizel-shadow-2xl);
+
+  &::backdrop {
+    background: rgb(15 23 42 / 32%);
+    backdrop-filter: blur(2px);
+  }
+
+  & .md-editor-dialog-header {
+    padding: 0.75rem clamp(0.75rem, 4vw, 1.125rem);
+  }
+}
+
+.md-editor-link-field {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0 clamp(0.75rem, 4vw, 1.125rem) 1rem;
+
+  & input {
+    min-block-size: 2.625rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--vizel-radius-lg);
+
+    &:focus {
+      border-color: var(--vizel-primary);
+      outline: 0;
+      box-shadow: 0 0 0 3px var(--vizel-primary-bg);
+    }
+
+    &[aria-invalid='true'] {
+      border-color: var(--vizel-destructive);
+      box-shadow: 0 0 0 3px var(--vizel-destructive-bg);
+    }
+  }
+
+  & p {
+    margin: 0;
+    color: var(--vizel-destructive);
+    font-size: 0.8125rem;
+  }
+}
+
+.md-editor-link-action {
+  font-weight: 550;
+}
+
+.md-editor-link-dialog .md-editor-link-remove:hover {
+  background: var(--vizel-destructive-bg);
+  color: var(--vizel-destructive);
+}
+
+@container (max-width: 15rem) {
+  .md-editor-link-action span {
+    display: none;
+  }
+}

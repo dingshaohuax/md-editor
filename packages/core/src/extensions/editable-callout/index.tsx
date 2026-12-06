@@ -4,8 +4,8 @@ import { ReactRenderer } from '@tiptap/react'
 import { useContext, type RefObject } from 'react'
 import type { IconType } from 'react-icons'
 import { LuArrowRight, LuBookmark, LuCheck, LuChevronDown, LuFlame, LuInfo, LuLightbulb, LuNotebookText, LuOctagonAlert, LuTriangleAlert } from 'react-icons/lu'
-import Callout, { calloutDOMAttributes, convertCalloutToGithub, getKindOptions, getTitle, renderCallout, type CalloutKind } from './callout'
-import { EditorControlsContext } from './editor-controls'
+import Callout, { calloutDOMAttributes, convertCalloutToGithub, getKindOptions, getTitle, renderCallout, type CalloutKind } from '../callout'
+import { EditorControlsContext } from '../../components/editor-controls'
 
 const kindNames: Record<CalloutKind, string> = {
     note: '备注',

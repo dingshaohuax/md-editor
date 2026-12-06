@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import EditorMarkdown from '../src/components/editor-markdown.ts'
-import InlineMath, { canUseInlineMath } from '../src/components/inline-math.ts'
-import BlockMath from '../src/components/math-block.ts'
+import EditorMarkdown from '../src/extensions/editor-markdown.ts'
+import InlineMath, { canUseInlineMath } from '../src/extensions/inline-math.ts'
+import BlockMath from '../src/extensions/math-block/index.ts'
 
 function createEditor(t, content, contentType = 'markdown') {
   const editor = new Editor({

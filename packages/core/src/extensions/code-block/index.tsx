@@ -4,8 +4,8 @@ import { ReactRenderer } from '@tiptap/react'
 import { common, createLowlight } from 'lowlight'
 import { useContext } from 'react'
 import { LuCheck, LuChevronDown } from 'react-icons/lu'
-import CodeCopyButton from './code-copy-button'
-import { EditorControlsContext } from './editor-controls'
+import CodeCopyButton from '../../components/code-copy-button'
+import { EditorControlsContext } from '../../components/editor-controls'
 
 const lowlight = createLowlight(common)
 const languageNames = new Map([

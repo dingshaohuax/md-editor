@@ -3,7 +3,8 @@ import { DragDropProvider, DragOverlay, useDraggable, useDroppable, type DragEnd
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { LuEllipsisVertical, LuFilePlus, LuLink2, LuTrash2, LuUpload } from 'react-icons/lu'
 import Skeleton from 'react-loading-skeleton'
-import type { DocumentPlacement, PlaygroundDocumentNode } from '../api'
+import type { DocumentPlacement, PlaygroundDocumentNode } from '../../api'
+import './style.css'
 
 interface DocumentSidebarProps {
   id: string

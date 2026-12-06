@@ -1,0 +1,142 @@
+.playground .playground-outline {
+  --outline-inset: 20px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: calc(var(--playground-topbar-height) + var(--playground-padding-block));
+  align-self: start;
+  min-width: 0;
+  max-height: calc(100vh - var(--playground-topbar-height) - 2 * var(--playground-padding-block));
+  max-height: calc(100dvh - var(--playground-topbar-height) - 2 * var(--playground-padding-block));
+  border-inline-start: 1px solid var(--playground-divider);
+}
+
+.playground .playground-outline-title {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding-inline: var(--outline-inset);
+  color: var(--playground-text);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 32px;
+}
+
+.playground .playground-outline-progress {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.playground .playground-outline-list {
+  min-height: 0;
+  max-height: 70vh;
+  margin: 0;
+  padding: 4px var(--outline-inset);
+  overflow-y: auto;
+  overscroll-behavior: contain none;
+  scrollbar-width: none;
+  mask-image: linear-gradient(transparent, #000 8px calc(100% - 8px), transparent);
+  list-style: none;
+
+  & li + li {
+    margin-block-start: 10px;
+  }
+}
+
+.playground .playground-outline-item,
+.playground .playground-outline-top {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--playground-nav-text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.playground .playground-outline-item {
+  display: block;
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  line-height: 1.4rem;
+  text-align: start;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+
+  &[aria-current="location"] {
+    color: var(--playground-accent, #07f);
+  }
+
+  &[aria-current="location"]::before {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: calc(-1 * var(--outline-inset));
+    width: 1px;
+    background: var(--playground-progress);
+    content: "";
+  }
+}
+
+.playground .playground-outline-item:focus-visible,
+.playground .playground-outline-top:focus-visible {
+  outline: 2px solid var(--playground-focus, #07f);
+}
+
+.playground .playground-outline-divider {
+  flex: none;
+  height: 1px;
+  margin: 16px var(--outline-inset);
+  border: 0;
+  background: var(--playground-divider);
+}
+
+.playground .playground-outline-top {
+  display: inline-flex;
+  flex: none;
+  align-self: start;
+  align-items: center;
+  gap: 8px;
+  margin-inline: var(--outline-inset);
+  line-height: 20px;
+
+  &:hover {
+    color: var(--playground-text);
+  }
+}
+
+.playground .playground-outline-empty {
+  margin: 0;
+  padding-inline: var(--outline-inset);
+  color: var(--playground-nav-text);
+  font-size: 14px;
+  line-height: 1.4rem;
+}
+
+@media (max-width: 62rem) {
+  .playground .playground-outline {
+    inset-inline-end: 0;
+    width: min(268px, 100%);
+    max-height: calc(100vh - var(--playground-mobile-header-height));
+    max-height: calc(100dvh - var(--playground-mobile-header-height));
+    padding-block: 20px;
+    border-radius: 8px;
+    background: var(--playground-surface);
+    box-shadow: 0 3px 12px rgb(0 0 0 / 6%), 0 1px 4px rgb(0 0 0 / 7%);
+    overflow: hidden;
+    backdrop-filter: blur(25px);
+  }
+
+  .playground .playground-outline-title {
+    display: none;
+  }
+
+  .playground .playground-outline-list {
+    max-height: 60vh;
+    max-height: 60dvh;
+  }
+}

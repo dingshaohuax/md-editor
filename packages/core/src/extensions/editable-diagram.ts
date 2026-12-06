@@ -1,5 +1,5 @@
 import { ReactRenderer } from '@tiptap/react'
-import DiagramToolbar from './diagram-toolbar'
+import DiagramToolbar from '../components/diagram-toolbar'
 import MarkdownDiagram from './diagram'
 
 const EditableDiagram = MarkdownDiagram.extend({

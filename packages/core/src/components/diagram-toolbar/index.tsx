@@ -2,9 +2,9 @@ import type { MermaidWysiwygEditor } from '@visimer/core'
 import type { MermaidCanvasView } from '@visimer/dom'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { LuCodeXml, LuLink2, LuPlus, LuWorkflow } from 'react-icons/lu'
-import CodeCopyButton from './code-copy-button'
-import { EditorControlsContext } from './editor-controls'
-import EditorDialog from './editor-dialog'
+import CodeCopyButton from '../code-copy-button'
+import { EditorControlsContext } from '../editor-controls'
+import EditorDialog from '../editor-dialog'
 
 type DiagramToolbarProps = {
     readCode: () => string

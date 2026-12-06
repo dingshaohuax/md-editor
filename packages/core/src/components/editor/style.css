@@ -1,0 +1,148 @@
+/* 编辑区和菜单共用主题变量，外层不参与布局。 */
+.md-editor-theme {
+  display: contents;
+  color-scheme: light;
+
+  &[data-vizel-theme='dark'] {
+    color-scheme: dark;
+  }
+}
+
+/* 占满父容器分配的空间，边框、底色和圆角在这里统一设置。 */
+.md-editor {
+  display: flex;
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  /* border: #e7ebf0 solid 1px; */
+  background-color: white;
+  color: var(--vizel-foreground);
+  border-radius: 6px;
+}
+
+.md-editor-theme[data-vizel-theme='dark'] > .md-editor {
+  border-color: var(--vizel-border);
+  background-color: var(--vizel-background);
+}
+
+.md-editor-theme .md-editor-content a[href] {
+  color: color-mix(in oklab, var(--vizel-primary), var(--vizel-foreground) 16%);
+  text-decoration: none;
+
+  &:is(:hover, :focus-visible) {
+    color: var(--vizel-primary-hover);
+  }
+}
+
+.md-editor-theme[data-vizel-theme='dark'] .md-editor-content {
+  & blockquote {
+    color: var(--vizel-foreground-secondary);
+  }
+
+  & hr {
+    border-color: var(--vizel-border);
+  }
+
+  & :where(:not(pre) > code) {
+    background-color: var(--vizel-background-secondary);
+  }
+}
+
+/* 内容在编辑区内滚动，左侧内边距给六点拖拽手柄留空间。 */
+.md-editor-content {
+  box-sizing: border-box;
+  width: 100%;
+  overflow: auto;
+  padding-block: 0.75rem;
+  padding-inline: 2rem 1rem;
+  outline: none; /* 去掉编辑区原生的焦点外框。 */
+}
+
+.md-editor:has(> .md-editor-content[data-md-editor-scroll-mode='page']) {
+  box-sizing: border-box;
+  flex: none;
+  width: 100%;
+  height: auto;
+}
+
+.md-editor-content[data-md-editor-scroll-mode='page'] {
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+
+.md-editor-content .tableWrapper {
+  overflow-x: auto;
+}
+
+.md-editor-content img {
+  max-inline-size: 100%;
+  block-size: auto;
+  vertical-align: middle;
+}
+
+.md-editor-content [data-resize-container][data-node='image'] {
+  max-inline-size: 100%;
+  vertical-align: middle;
+
+  & > [data-resize-wrapper] {
+    min-inline-size: 0;
+  }
+
+  & img {
+    display: block;
+    /* Keep the image proportional when its saved width exceeds the viewport. */
+    block-size: auto !important;
+  }
+}
+
+.md-editor-content[contenteditable='false'] .ProseMirror-selectednode[data-node='image'],
+.md-editor-content[contenteditable='false'] .ProseMirror-selectednode [data-resize-wrapper] img {
+  outline: none;
+}
+
+.md-editor-image-upload-status {
+  position: fixed;
+  inset-inline-end: 1rem;
+  inset-block-end: 1rem;
+  z-index: var(--vizel-z-popover);
+  max-inline-size: min(24rem, calc(100vw - 2rem));
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--vizel-border);
+  border-radius: 0.5rem;
+  color: var(--vizel-foreground);
+  background: var(--vizel-background);
+  box-shadow: var(--vizel-shadow-lg);
+  font-size: 0.875rem;
+  pointer-events: none;
+}
+
+.md-editor-content [data-resize-handle='bottom-right'] {
+  display: none;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  cursor: nwse-resize;
+  touch-action: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    right: 0.125rem;
+    bottom: 0.125rem;
+    inline-size: 0.5rem;
+    block-size: 0.5rem;
+    border: 1px solid var(--vizel-background);
+    border-radius: 0.125rem;
+    background: var(--vizel-primary);
+  }
+}
+
+@media (any-pointer: fine) {
+  .md-editor-content[contenteditable='true']
+    [data-resize-container][data-node='image']:is(:hover, .ProseMirror-selectednode, [data-resize-state='true'])
+    [data-resize-handle='bottom-right'] {
+    display: block;
+  }
+}

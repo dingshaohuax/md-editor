@@ -1,0 +1,54 @@
+.md-editor-code-language-trigger svg,
+.md-editor-code-language-option svg,
+.md-editor-callout-kind-trigger svg,
+.md-editor-callout-kind-option svg,
+.md-editor-callout-convert svg,
+.md-editor-code-copy svg,
+.md-editor-diagram-edit svg {
+  flex: none;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
+:is(.md-editor-code-language-popup, .md-editor-callout-kind-popup) {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  max-block-size: min(17rem, var(--available-height, 17rem));
+  padding: 0.25rem;
+  border: 1px solid var(--vizel-border);
+  border-radius: 0.5rem;
+  background: var(--vizel-background);
+  color: var(--vizel-foreground);
+  box-shadow: var(--vizel-shadow-lg);
+  font: 0.875rem/1.4 var(--vizel-font-sans, system-ui, sans-serif);
+}
+
+.md-editor-code-language-search:focus-visible,
+.md-editor-code-language-trigger:focus-visible,
+.md-editor-code-copy:focus-visible,
+.md-editor-diagram-edit:focus-visible {
+  outline: 1px solid var(--vizel-primary);
+  outline-offset: 1px;
+}
+
+:is(.md-editor-code-language-list, .md-editor-callout-kind-list) {
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+:is(.md-editor-code-language-option, .md-editor-callout-kind-option) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.25rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+:is(.md-editor-code-language-option, .md-editor-callout-kind-option)[data-highlighted] {
+  background: var(--vizel-hover-bg);
+}

@@ -2,10 +2,10 @@ import { Switch } from '@base-ui/react/switch'
 import katex from 'katex'
 import type { MathTypeEditorProps } from 'react-mathtype-editor'
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react'
-import EditorDialog from './editor-dialog'
-import { canUseInlineMath } from './inline-math'
-import { mathRenderOptions } from './math-block'
-import type { MathKind } from './math-edit'
+import EditorDialog from '../editor-dialog'
+import { canUseInlineMath } from '../../extensions/inline-math'
+import { mathRenderOptions } from '../../extensions/math-block'
+import type { MathKind } from '../../extensions/math-edit'
 
 export type MathDraft = {
     kind: MathKind

@@ -35,7 +35,10 @@
       "alwaysBundle": ["react-mathtype-editor"]
     },
     "css": {
-      "inject": true
+      "inject": true,
+      "lightningcss": {
+        "include": 1
+      }
     }
   },
   "exports": {

@@ -3,10 +3,10 @@ import { test } from 'node:test'
 import { history } from '@tiptap/pm/history'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import EditorMarkdown from '../src/components/editor-markdown.ts'
-import MarkdownInlineMath from '../src/components/inline-math.ts'
-import MarkdownMathBlock from '../src/components/math-block.ts'
-import { applyMathEdit, canPlaceMath } from '../src/components/math-edit.ts'
+import EditorMarkdown from '../src/extensions/editor-markdown.ts'
+import MarkdownInlineMath from '../src/extensions/inline-math.ts'
+import MarkdownMathBlock from '../src/extensions/math-block/index.ts'
+import { applyMathEdit, canPlaceMath } from '../src/extensions/math-edit.ts'
 
 function createEditor(t, content) {
   const editor = new Editor({

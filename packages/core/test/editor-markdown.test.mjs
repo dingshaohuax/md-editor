@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import EditorMarkdown from '../src/components/editor-markdown.ts'
-import { textColorExtensions } from '../src/components/text-colors.ts'
+import EditorMarkdown from '../src/extensions/editor-markdown.ts'
+import { textColorExtensions } from '../src/extensions/text-colors.ts'
 
 function createEditor(t, content) {
   const editor = new Editor({

@@ -4,7 +4,7 @@ import { Markdown } from '@tiptap/markdown'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { Marked } from 'marked'
-import Callout, { convertCalloutToGithub } from '../src/components/callout.ts'
+import Callout, { convertCalloutToGithub } from '../src/extensions/callout.ts'
 
 function createEditor(t, content) {
   const editor = new Editor({
