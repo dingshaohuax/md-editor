@@ -20,9 +20,12 @@ export type DocumentPlacement = 'before' | 'after' | 'inside'
 
 type DocumentListResponse = { documents: DocumentSummary[] }
 type DocumentImportResponse = DocumentListResponse & { imported_ids: number[] }
+type UploadFolder = `documents/${number}` | `imports/${string}`
+type UploadResponse = { url?: string; error?: string }
 
 const api = axios.create({ timeout: 10_000 })
 const writeHeaders = { Authorization: 'Bearer md-editor-playground-save' }
+const maxUploadBytes = 50 * 1024 * 1024
 
 function collectionUrl(): string {
   if (import.meta.env.DEV) {
@@ -80,6 +83,36 @@ export async function importPlaygroundDocuments(parentId: number | null, documen
     { headers: writeHeaders, timeout: 30_000 },
   )
   return { nodes: buildDocumentTree(data.documents), importedIds: data.imported_ids }
+}
+
+export async function uploadFile(file: File, signal: AbortSignal, folder: UploadFolder): Promise<string> {
+  if (file.size > maxUploadBytes) {
+    throw new Error('文件大小不能超过 50 MiB。')
+  }
+
+  const extension = file.name.match(/\.[a-z0-9]{1,10}$/i)?.[0].toLowerCase() ?? ''
+  const params = new URLSearchParams({ folder, extension })
+  const url = `${collectionUrl()}/assets?${params}`
+  let response: Response
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      credentials: 'omit',
+      headers: { ...writeHeaders, 'Content-Type': file.type || 'application/octet-stream' },
+      body: file,
+      signal,
+    })
+  } catch (error) {
+    if (signal.aborted) throw error
+    throw new Error('无法连接文档上传服务，请检查网络。')
+  }
+
+  const data: UploadResponse | null = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new Error(data?.error || `文件上传失败（HTTP ${response.status}）。`)
+  }
+  if (!data?.url) throw new Error('上传服务未返回有效的文件地址。')
+  return data.url
 }
 
 export async function savePlaygroundDocument(id: number, content: string): Promise<void> {

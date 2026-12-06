@@ -13,6 +13,7 @@ import {
   movePlaygroundDocument,
   readPlaygroundDocument,
   setPlaygroundDocumentSlug,
+  uploadFile,
   type CreatedPlaygroundDocument,
   type DocumentPlacement,
   type PlaygroundDocumentNode,
@@ -22,7 +23,6 @@ import { countDocuments, findDocument, moveDocumentBranch, updateDocumentNode, t
 import { usePlaygroundAutosave, type PlaygroundSaveStatus } from '../../hooks/use-playground-autosave'
 import { playgroundDocumentPath, readPlaygroundDocumentKey, restorePlaygroundPathFromFallback } from '../../playground-path'
 import { defaultPlaygroundTheme, playgroundColorThemes, playgroundThemeStorageKey, type PlaygroundThemePreference } from '../../playground-theme'
-import { uploadFile } from '../../upload-file'
 import DeleteDocumentDialog from '../document-dialogs/delete-document-dialog'
 import DocumentSlugDialog from '../document-dialogs/document-slug-dialog'
 import DocumentNavigation from '../document-navigation'
@@ -982,7 +982,7 @@ export default function Demo() {
                     }
                   }}
                   onUpdate={({ editor }) => scheduleRichDraft(entry, editor)}
-                  onUpload={uploadFile}
+                  onUpload={(file, signal) => uploadFile(file, signal, `documents/${entry.selection.id}`)}
                   onOutlineChange={active ? (items) => handleOutlineChange(entry.selection, items) : undefined}
                   onActiveAnchorChange={active && !sourceVisible ? (id) => handleActiveAnchorChange(entry.selection, id) : undefined}
                 />

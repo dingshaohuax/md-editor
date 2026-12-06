@@ -10,5 +10,12 @@
       "database_id": "ab5dc8e7-8fd4-4c8d-ae65-786bf78c384e",
       "remote": true
     }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "file-hub",
+      "remote": true
+    }
   ]
 }

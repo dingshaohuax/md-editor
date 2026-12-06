@@ -18,6 +18,7 @@ import {
 export type WorkerEnvironment = {
   Bindings: {
     DB: D1Database
+    FILES: R2Bucket
     WRITE_TOKEN?: string
   }
   Variables: {
@@ -71,6 +72,11 @@ function authorizeWrite(allowPlayground: boolean) {
 
 const requireWriteToken = authorizeWrite(false)
 const requirePlaygroundOrWriteToken = authorizeWrite(true)
+const maxAssetBytes = 50 * 1024 * 1024
+const assetBaseUrl = 'https://file-hub.dingshaohua.com'
+const documentAssetFolder = /^documents\/([1-9]\d*)$/
+const importAssetFolder = /^imports\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+const assetExtension = /^\.[a-z0-9]{1,10}$/
 const maxImportDocuments = 1_000
 const maxImportDocumentBytes = 1_900_000 // Leave room for D1's row metadata under its 2 MB limit.
 const maxImportContentBytes = 20 * 1024 * 1024
@@ -114,6 +120,39 @@ const readInput = createMiddleware<WorkerEnvironment>(async (c, next) => {
 })
 
 export const router = new Hono<WorkerEnvironment>()
+
+router.use('/assets', allowMethods(['POST', 'OPTIONS']))
+router.options('/assets', documentCors)
+router.post('/assets', requirePlaygroundOrWriteToken, bodyLimit({
+  maxSize: maxAssetBytes,
+  onError: (c) => c.json({ error: '文件大小不能超过 50 MiB。' }, 413),
+}), async (c) => {
+  const folder = c.req.query('folder') ?? ''
+  const documentId = documentAssetFolder.exec(folder)?.[1]
+  const isDocumentFolder = documentId !== undefined && isInteger(Number(documentId))
+  if (!isDocumentFolder && !importAssetFolder.test(folder)) {
+    return c.json({ error: '无效的资源目录。' }, 400)
+  }
+
+  const extension = c.req.query('extension') ?? ''
+  if (extension && !assetExtension.test(extension)) {
+    return c.json({ error: '无效的文件扩展名。' }, 400)
+  }
+
+  const key = `md-editor/${folder}/${crypto.randomUUID()}${extension}`
+  try {
+    const object = await c.env.FILES.put(key, c.req.raw.body, {
+      httpMetadata: { contentType: c.req.header('Content-Type') || 'application/octet-stream' },
+      onlyIf: new Headers({ 'If-None-Match': '*' }),
+    })
+    if (!object) return c.json({ error: '文件名冲突，请重试。' }, 409)
+  } catch (error) {
+    console.error('Asset upload failed', error)
+    return c.json({ error: '无法保存文件，请重试。' }, 500)
+  }
+
+  return c.json({ url: `${assetBaseUrl}/${key}` }, 201)
+})
 
 router.use('/import', allowMethods(['POST', 'OPTIONS']))
 router.options('/import', documentCors)

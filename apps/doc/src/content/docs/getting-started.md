@@ -23,7 +23,7 @@ export function MarkdownEditor() {
 
 编辑和只读模式都支持 `![替代文字](图片地址)`。在编辑模式下，打开指定块的六点菜单，选择「插入 → 图片」。在弹窗中填写「图片地址」，再点击右上角带勾号的「插入」按钮。编辑器会直接引用该地址，此功能无需配置 `onUpload`。
 
-传入 `<Editor onUpload={uploadFile} />` 后，可点击图片地址下方的「上传」选择本地图片，也可直接粘贴截图或拖入图片。`uploadFile` 的类型是 `FileUploadHandler`，接收文件和 `AbortSignal`，返回 `Promise<string>`。编辑器会把返回的浏览器可访问 URL 写入 Markdown。发起请求时可透传 `signal`，让请求随编辑器取消。在线演示把文件上传到 File Hub R2 的 `md-editor/` 目录，使用该存储空间的「免登录操作」。[File Hub 接入说明](https://github.com/dingshaohuax/file-hub#免登录操作)
+传入 `<Editor onUpload={uploadFile} />` 后，可点击图片地址下方的「上传」选择本地图片，也可直接粘贴截图或拖入图片。`uploadFile` 的类型是 `FileUploadHandler`，接收文件和 `AbortSignal`，返回 `Promise<string>`。编辑器会把返回的浏览器可访问 URL 写入 Markdown。发起请求时可透传 `signal`，让请求随编辑器取消。在线演示通过[文档 API](../backend/worker/)上传到 File Hub 的 R2 存储桶。编辑器上传按文档 ID 归类，ZIP 导入的附件按导入批次归类。
 
 点选已有图片并点击「替换」，「替换图片」弹窗会显示当前地址。修改地址后，点击右上角带勾号的「保存」按钮，无需配置 `onUpload`。启用上传后，也可以点击地址下方的「上传」选择本地图片，上传成功后会自动替换。
 

@@ -1,5 +1,4 @@
-import type { ImportedDocument } from './api'
-import { uploadFile } from './upload-file'
+import { uploadFile, type ImportedDocument } from './api'
 
 const MiB = 1024 * 1024
 const maxArchiveBytes = 256 * MiB
@@ -242,13 +241,14 @@ async function importZip(file: File, signal: AbortSignal): Promise<ImportedDocum
   }
   if (documentBytes + assetBytes > maxArchiveBytes) throw new Error('ZIP 中待导入的章节和资源解压后不能超过 256 MiB。')
   const resources = await readArchiveFiles(bytes, entries, resourcePaths, signal)
+  const batchId = crypto.randomUUID()
   const uploaded = new Map<string, string>()
   for (const [path, contents] of resources) {
     const name = path.split('/').at(-1)!
     const extension = name.split('.').at(-1)!.toLowerCase()
     const type = Object.hasOwn(assetTypes, extension) ? assetTypes[extension] : 'application/octet-stream'
     signal.throwIfAborted()
-    uploaded.set(path, await uploadFile(new File([contents], name, { type }), signal))
+    uploaded.set(path, await uploadFile(new File([contents], name, { type }), signal, `imports/${batchId}`))
   }
 
   const rewritten = new Map(chaptersWithReferences.map(({ path, markdown, references }) => {
