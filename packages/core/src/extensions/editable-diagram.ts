@@ -1,3 +1,4 @@
+import { NodeSelection } from '@tiptap/pm/state'
 import type { NodeView } from '@tiptap/pm/view'
 import { ReactRenderer } from '@tiptap/react'
 import DiagramToolbar from '../components/diagram-toolbar'
@@ -30,19 +31,34 @@ const EditableDiagram = MarkdownDiagram.extend({
             let currentNode = props.node
             const { editor, getPos, view } = props
             let openingSource = false
-            const blockImplicitSourceOpen = (event: MouseEvent) => {
-                if (!editor.isEditable || openingSource) return
-                const { target } = event
-                if (target === dom || (target instanceof Node && preview.contains(target))) event.stopImmediatePropagation()
-            }
-            // Vizel opens its source editor on clicks to both the node and its preview.
-            dom.addEventListener('click', blockImplicitSourceOpen, true)
-
             const readCode = () => String(currentNode.attrs.code ?? '')
             const editablePosition = () => {
                 const position = getPos()
                 return editor.isEditable && position !== undefined && view.state.doc.nodeAt(position) === currentNode ? position : undefined
             }
+
+            const handleDiagramClick = (event: MouseEvent) => {
+                if (!editor.isEditable || openingSource) return
+                const { target } = event
+                if (target !== dom && (!(target instanceof Node) || !preview.contains(target))) return
+
+                // The toolbar opens the source editor explicitly.
+                event.stopImmediatePropagation()
+                if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+                if (target instanceof Element && target.closest('a[*|href]')) return
+                const position = editablePosition()
+                if (position === undefined) return
+
+                // ProseMirror skips mouse-based node selection after a touch.
+                event.preventDefault()
+                const selection = NodeSelection.create(view.state.doc, position)
+                if (!view.state.selection.eq(selection)) {
+                    view.dispatch(view.state.tr.setSelection(selection).setMeta('pointer', true))
+                }
+                if (!view.hasFocus()) view.focus()
+            }
+            dom.addEventListener('click', handleDiagramClick, true)
+
             const writeCode = (position: number, code: string) => {
                 view.dispatch(view.state.tr.setNodeMarkup(position, undefined, { ...currentNode.attrs, code }))
             }
@@ -110,7 +126,7 @@ const EditableDiagram = MarkdownDiagram.extend({
                     (event.target instanceof Node && toolbar.contains(event.target)) ||
                     (!props.editor.isEditable && event.type === 'mousedown'),
                 destroy() {
-                    dom.removeEventListener('click', blockImplicitSourceOpen, true)
+                    dom.removeEventListener('click', handleDiagramClick, true)
                     toolbarRenderer.destroy()
                     nodeView.destroy?.()
                 },
