@@ -349,8 +349,6 @@ function Editor({
 
     if (!editor) return null
 
-    const menuOptions = { scrollTarget: resolveEditorScrollTarget(editor.view.dom, scrollMode) ?? undefined }
-
     return (
         <Tiptap editor={editor}>
             <div ref={portalContainer} className="md-editor-theme" data-vizel-theme={theme}>
@@ -368,7 +366,7 @@ function Editor({
                         />
                         <BubbleMenu
                             editor={editor}
-                            options={menuOptions}
+                            scrollTarget={resolveEditorScrollTarget(editor.view.dom, scrollMode)}
                             portalContainer={portalContainer}
                             dialogOpen={!!(sourceDraft || mathDraft)}
                             onEditMath={editMath}

@@ -3,18 +3,19 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import { getMarkRange, useEditorState, type Editor } from '@tiptap/react'
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus'
 import type {} from '@tiptap/starter-kit' // Load the extension command declarations.
-import { useRef, useState, type ReactElement, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react'
 import { LuArrowRightLeft, LuBold, LuItalic, LuLink, LuPencil, LuStrikethrough, LuTrash2, LuUnderline } from 'react-icons/lu'
 import { canUseInlineMath } from '../../extensions/inline-math'
 import LinkDialog, { type LinkDraft } from '../link-dialog'
 import { applyMathEdit, canPlaceMath, isMathSelection, type MathKind } from '../../extensions/math-edit'
 import type { MediaKind } from '../../extensions/media'
+import { getScrollViewport } from '../../scroll-target'
 import TextColorPicker, { type TextColorKind } from '../text-color-picker'
 import MediaMenu from './media-menu'
 
 interface Props {
     editor: Editor
-    options?: BubbleMenuProps['options']
+    scrollTarget: HTMLElement | Window | null
     portalContainer: RefObject<HTMLDivElement | null>
     dialogOpen: boolean
     onReplaceImage?: (position: number) => void
@@ -47,7 +48,7 @@ function getMathConversion(doc: ProseMirrorNode, selection: NodeSelection) {
     return { kind, latex, disabledReason }
 }
 
-export default function MyBubbleMenu({ editor, options, portalContainer, dialogOpen, onReplaceImage, onReplaceMedia, onEditMath }: Props): ReactElement {
+export default function MyBubbleMenu({ editor, scrollTarget, portalContainer, dialogOpen, onReplaceImage, onReplaceMedia, onEditMath }: Props): ReactElement {
     const { bold, italic, strike, underline, linkActive, canSetLink, canSetTextColor, canSetHighlight, textColor, highlight, mathConversion } = useEditorState({
         editor,
         selector: ({ editor }) => {
@@ -73,6 +74,27 @@ export default function MyBubbleMenu({ editor, options, portalContainer, dialogO
     const textMenu = useRef<HTMLDivElement>(null)
     const [openColor, setOpenColor] = useState<TextColorKind | null>(null)
     const [linkDraft, setLinkDraft] = useState<LinkDraft | null>(null)
+    const [viewportPaddingTop, setViewportPaddingTop] = useState(0)
+
+    useLayoutEffect(() => {
+        if (!scrollTarget || !('scrollY' in scrollTarget)) {
+            setViewportPaddingTop(0)
+            return
+        }
+
+        const updatePadding = () => setViewportPaddingTop(getScrollViewport(scrollTarget).paddingTop)
+        updatePadding()
+        scrollTarget.addEventListener('resize', updatePadding)
+        return () => scrollTarget.removeEventListener('resize', updatePadding)
+    }, [scrollTarget])
+
+    const offset = 8
+    const options: BubbleMenuProps['options'] = {
+        scrollTarget: scrollTarget ?? undefined,
+        offset,
+        // Tiptap checks for collisions before applying the gap beside the selection.
+        flip: viewportPaddingTop > 0 ? { padding: { top: viewportPaddingTop + offset, bottom: offset } } : true,
+    }
 
     function updateColorPicker(kind: TextColorKind, open: boolean) {
         if (open) setOpenColor(kind)
@@ -110,7 +132,6 @@ export default function MyBubbleMenu({ editor, options, portalContainer, dialogO
                     ...options,
                     onHide() {
                         setOpenColor(null)
-                        options?.onHide?.()
                     },
                 }}
                 updateDelay={0}
@@ -194,6 +215,7 @@ export default function MyBubbleMenu({ editor, options, portalContainer, dialogO
             </BubbleMenu>
             <MediaMenu
                 editor={editor}
+                viewportPaddingTop={viewportPaddingTop}
                 portalContainer={portalContainer}
                 dialogOpen={dialogOpen || linkDraft !== null}
                 onReplaceImage={onReplaceImage}

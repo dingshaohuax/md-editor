@@ -12,6 +12,7 @@ import WidthDialog, { type WidthKind } from './width-dialog'
 
 type Props = {
     editor: Editor
+    viewportPaddingTop: number
     portalContainer: RefObject<HTMLDivElement | null>
     dialogOpen: boolean
     onReplaceImage?: (position: number) => void
@@ -55,7 +56,7 @@ function clearMediaSelection(editor: Editor) {
     if (!next.eq(selection)) editor.view.dispatch(tr.setSelection(next))
 }
 
-export default function MediaMenu({ editor, portalContainer, dialogOpen, onReplaceImage, onReplaceMedia }: Props) {
+export default function MediaMenu({ editor, viewportPaddingTop, portalContainer, dialogOpen, onReplaceImage, onReplaceMedia }: Props) {
     const { selection } = useEditorState({
         editor,
         selector: ({ editor }) => ({ doc: editor.state.doc, selection: editor.state.selection }),
@@ -169,7 +170,7 @@ export default function MediaMenu({ editor, portalContainer, dialogOpen, onRepla
                         positionMethod="fixed"
                         side="top"
                         sideOffset={6}
-                        collisionPadding={8}
+                        collisionPadding={{ top: viewportPaddingTop + 8, right: 8, bottom: 8, left: 8 }}
                         className="md-editor-media-positioner"
                         onPointerEnter={onMenuPointerEnter}
                         onPointerLeave={onMenuPointerLeave}
