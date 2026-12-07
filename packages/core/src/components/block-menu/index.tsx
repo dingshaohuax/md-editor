@@ -1,7 +1,6 @@
 import { Drawer } from '@base-ui/react/drawer'
 import { Menu } from '@base-ui/react/menu'
 import { defaultRules, type DragHandleOptions } from '@tiptap/extension-drag-handle'
-import { GapCursor } from '@tiptap/pm/gapcursor'
 import { NodeSelection, Plugin, PluginKey, Selection } from '@tiptap/pm/state'
 import { TableMap, cellAround, type TableRect } from '@tiptap/pm/tables'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
@@ -13,6 +12,8 @@ import {
     createVizelDragHandleExtension,
     createVizelLocale,
     createVizelNodeTypes,
+    renderVizelIcon,
+    VIZEL_BLOCK_MENU_EVENT,
     type VizelBlockMenuOpenDetail,
     type VizelNodeTypeOption,
 } from '@vizel/core'
@@ -40,7 +41,8 @@ interface Props {
 type Submenu = 'transform' | 'insert' | 'table'
 type TableAction = 'addRowAfter' | 'addColumnAfter' | 'deleteRow' | 'deleteColumn'
 type TableTarget = TableRect & { cellPos: number }
-type OpenedBlock = VizelBlockMenuOpenDetail & { tableTarget: TableTarget | null; sheet: boolean; insertionSelection: Selection | null }
+type BlockMenuOpenDetail = VizelBlockMenuOpenDetail & { anchor?: HTMLButtonElement }
+type OpenedBlock = BlockMenuOpenDetail & { tableTarget: TableTarget | null; sheet: boolean; insertionSelection: Selection | null }
 
 const blockMenuLocale = createVizelLocale({
     blockMenu: {
@@ -73,6 +75,7 @@ const blockMenuNonHeadingTypes = blockMenuNodeTypes.filter((nodeType) => !blockM
 const blockMenuActions = createVizelBlockMenuActions(blockMenuLocale).filter(({ id }) => id !== 'duplicate')
 const blockHighlightKey = new PluginKey<DecorationSet>('mdEditorBlockHighlight')
 const enabledItem = 'button[role="menuitem"]:not(:disabled, [aria-disabled="true"])'
+const wholeTableMenuLabel = '整表操作'
 
 function focusFirstItem(menu: HTMLElement | null) {
     menu?.querySelector<HTMLElement>(enabledItem)?.focus({ preventScroll: true })
@@ -89,11 +92,13 @@ function focusDesktopMenu(menu: HTMLDivElement | null) {
 
 export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHandleExtension> {
     const dragHandle = createVizelDragHandleExtension({ locale: blockMenuLocale })
+    let handle: HTMLElement | undefined
     let targetsCell = false
 
     return dragHandle.configure({
         render() {
             const element: HTMLElement = dragHandle.options.render()
+            handle = element
             element.addEventListener('dragstart', (event) => {
                 if (!targetsCell) return
                 event.preventDefault()
@@ -104,6 +109,8 @@ export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHa
         onNodeChange(change) {
             const role = change.node?.type.spec.tableRole
             targetsCell = role === 'cell' || role === 'header_cell'
+            if (role === 'table' || targetsCell) handle?.setAttribute('data-md-editor-table-target', targetsCell ? 'cell' : 'table')
+            else handle?.removeAttribute('data-md-editor-table-target')
             dragHandle.options.onNodeChange?.(change)
         },
         nested: {
@@ -113,12 +120,40 @@ export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHa
                 ...defaultRules.filter(({ id }) => id !== 'tableStructure'),
                 {
                     id: 'tableStructure',
-                    // Cell padding can open the block menu without making the cell draggable.
-                    evaluate: ({ node }) => node.type.spec.tableRole === 'row' ? 1000 : 0,
+                    evaluate: ({ node, pos, $pos }) => {
+                        const cell = cellAround($pos)
+                        // Use the cell edge for both its content and padding.
+                        return node.type.spec.tableRole === 'row' || (cell && pos > cell.pos) ? 1000 : 0
+                    },
                 },
             ],
         },
     } satisfies Partial<DragHandleOptions>)
+}
+
+export function createTableBlockMenuHandle(editor: Editor, ownerDocument: Document, getPos: () => number | undefined): HTMLButtonElement {
+    const handle = ownerDocument.createElement('button')
+    handle.type = 'button'
+    handle.contentEditable = 'false'
+    handle.className = 'vizel-drag-handle is-visible md-editor-table-menu-handle'
+    handle.setAttribute('aria-label', wholeTableMenuLabel)
+    handle.setAttribute('aria-haspopup', 'menu')
+    handle.title = wholeTableMenuLabel
+    const grip = ownerDocument.createElement('span')
+    grip.className = 'vizel-drag-handle-grip'
+    grip.setAttribute('aria-hidden', 'true')
+    grip.innerHTML = renderVizelIcon('grip', { width: 14, height: 14 })
+    handle.append(grip)
+
+    handle.addEventListener('click', () => {
+        const pos = getPos()
+        if (pos === undefined || !editor.isEditable || editor.isDestroyed) return
+        const node = editor.state.doc.nodeAt(pos)
+        if (node?.type.spec.tableRole !== 'table') return
+        const detail: BlockMenuOpenDetail = { editor, pos, node, handleRect: handle.getBoundingClientRect(), anchor: handle }
+        ownerDocument.dispatchEvent(new CustomEvent(VIZEL_BLOCK_MENU_EVENT, { detail }))
+    })
+    return handle
 }
 
 function getTableTarget({ editor, pos, node }: VizelBlockMenuOpenDetail): TableTarget | null {
@@ -215,21 +250,54 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
         const { dom } = editorView
         const { ownerDocument } = dom
         const view = ownerDocument.defaultView
-        if (!view) return
+        const surface = dom.parentElement
+        if (!view || !surface) return
 
         let openTimer: number | undefined
         let focusedBeforeHandlePress = false
 
+        const clearTableHover = () => {
+            surface.removeAttribute('data-md-editor-table-border-hover')
+            surface.removeAttribute('data-md-editor-table-cell-hover')
+        }
+
+        const onPointerMove = (event: PointerEvent) => {
+            let target = event.target instanceof view.Element ? event.target : null
+            const borderTolerance = 1.5
+            if (target === dom || target === surface || target?.closest('[data-vizel-drag-handle]')) {
+                // The cell grip or editor gutter can receive the event on the outermost line.
+                const tableHitAt = (x: number) => {
+                    const hit = editorView.root.elementFromPoint(x, event.clientY)
+                    return hit?.closest('.md-editor-table-block') ? hit : null
+                }
+                target = tableHitAt(event.clientX + borderTolerance) ?? tableHitAt(event.clientX - borderTolerance) ?? target
+            }
+            const tableBlock = target?.closest('.md-editor-table-block')
+            const table = tableBlock && dom.contains(tableBlock) ? tableBlock.querySelector('table') : null
+            if (!table) {
+                clearTableHover()
+                return
+            }
+
+            const cell = target?.closest('td, th')
+            const hitCell = cell?.closest('table') === table ? cell : null
+            const { left, right, top, bottom } = (hitCell ?? table).getBoundingClientRect()
+            const distance = Math.min(event.clientX - left, right - event.clientX, event.clientY - top, bottom - event.clientY)
+            // A collapsed border can resolve to either adjacent cell or to the table itself.
+            surface.toggleAttribute('data-md-editor-table-border-hover', distance >= -borderTolerance && (!hitCell || distance <= borderTolerance))
+            surface.toggleAttribute('data-md-editor-table-cell-hover', !!hitCell && distance > borderTolerance)
+        }
+
         const onPointerDown = (event: PointerEvent) => {
             view.clearTimeout(openTimer)
-            const handle = dom.parentElement?.querySelector('[data-vizel-drag-handle]')
+            const handle = event.target instanceof view.Element
+                ? event.target.closest('[data-vizel-drag-handle], .md-editor-table-menu-handle') : null
             // The drag handle opens on mouseup, after the editor may have lost focus.
-            focusedBeforeHandlePress = event.target instanceof view.Node && handle?.contains(event.target) === true
-                && dom.contains(editorView.root.activeElement)
+            focusedBeforeHandlePress = !!handle && dom.parentElement?.contains(handle) === true && dom.contains(editorView.root.activeElement)
         }
 
         const trigger = createVizelBlockMenuTriggerController({
-            onOpen: (detail) => {
+            onOpen: (detail: BlockMenuOpenDetail) => {
                 if (detail.editor !== editor || editor.isDestroyed || !editor.isEditable) return
                 view.clearTimeout(openTimer)
                 const sheet = view.matchMedia('(max-width: 34rem), (hover: none) and (pointer: coarse)').matches
@@ -247,7 +315,7 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
 
                     returnFocusTo.current = null
                     setSubmenu(null)
-                    const tableTarget = getTableTarget(detail)
+                    const tableTarget = detail.node.type.spec.tableRole === 'table' ? null : getTableTarget(detail)
                     const child = detail.pos === tableTarget?.cellPos ? detail.node.firstChild : null
                     setOpened(child
                         ? { ...detail, pos: detail.pos + 1, node: child, tableTarget, sheet, insertionSelection }
@@ -262,9 +330,14 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
                 }
             },
         })
+        surface.addEventListener('pointermove', onPointerMove, true)
+        surface.addEventListener('pointerleave', clearTableHover)
         ownerDocument.addEventListener('pointerdown', onPointerDown, true)
         trigger.mount()
         return () => {
+            surface.removeEventListener('pointermove', onPointerMove, true)
+            surface.removeEventListener('pointerleave', clearTableHover)
+            clearTableHover()
             ownerDocument.removeEventListener('pointerdown', onPointerDown, true)
             view.clearTimeout(openTimer)
             trigger.unmount()
@@ -274,7 +347,7 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
     useLayoutEffect(() => {
         if (!opened) return
         const { doc } = editor.state
-        const { pos, node, tableTarget } = opened
+        const { pos, node, tableTarget, anchor } = opened
         const highlights = doc.nodeAt(pos) === node
             ? [Decoration.node(pos, pos + node.nodeSize, { class: 'md-editor-block-highlight' })]
             : []
@@ -300,8 +373,11 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
             },
             props: { decorations: (state) => blockHighlightKey.getState(state) },
         }))
+        const handle = anchor ?? editor.view.dom.parentElement?.querySelector('[data-vizel-drag-handle]')
+        handle?.setAttribute('aria-expanded', 'true')
         editor.commands.lockDragHandle()
         return () => {
+            handle?.removeAttribute('aria-expanded')
             if (editor.isDestroyed) return
             editor.unregisterPlugin(blockHighlightKey)
             editor.commands.unlockDragHandle()
@@ -321,7 +397,8 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
     }, [opened, submenu])
 
     if (!opened) return null
-    const { pos, node, tableTarget, sheet, insertionSelection } = opened
+    const { pos, node, tableTarget, sheet, insertionSelection, anchor } = opened
+    const wholeTable = node.type.spec.tableRole === 'table'
     const closeMenu = sheet ? dismiss : closePopover
     const MenuItem = sheet ? MenuButton : DesktopMenuItem
     const turnIntoOptions = blockMenuNonHeadingTypes.filter((nodeType) => nodeType.name === 'paragraph' || !nodeType.isActive(editor))
@@ -340,7 +417,7 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
         setSubmenu(null)
     }
 
-    async function writeBlockToClipboard() {
+    async function writeBlockToClipboard(cut: boolean) {
         const { view } = editor
         const { ownerDocument } = view.dom
         const browser = ownerDocument.defaultView
@@ -354,6 +431,9 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
                     'text/html': new Blob([dom.innerHTML], { type: 'text/html' }),
                     'text/plain': new Blob([text], { type: 'text/plain' }),
                 })])
+                if (cut && !editor.isDestroyed && editor.isEditable && editor.state.doc.nodeAt(pos) === node) {
+                    editor.commands.deleteRange({ from: pos, to: pos + node.nodeSize })
+                }
                 return
             } catch {
                 // The editor can still handle the browser's native clipboard event.
@@ -364,8 +444,8 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
         const { doc, selection, storedMarks } = view.state
         editor.commands.setNodeSelection(pos)
         view.focus()
-        ownerDocument.execCommand('copy')
-        if (!editor.isDestroyed && view.state.doc === doc) {
+        ownerDocument.execCommand(cut ? 'cut' : 'copy')
+        if (!cut && !editor.isDestroyed && view.state.doc === doc) {
             view.dispatch(view.state.tr.setSelection(selection).setStoredMarks(storedMarks))
         }
     }
@@ -427,19 +507,17 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
     }
 
     function insertTable() {
-        closeMenu()
-        if (editor.state.doc.nodeAt(pos) !== node) return
-
-        editor.chain().command(({ tr }) => {
-            const block = tr.doc.resolve(pos)
-            if (block.depth === 0 && node.type.name === 'paragraph' && node.childCount === 0) {
-                tr.setSelection(NodeSelection.create(tr.doc, pos))
-            } else {
-                const end = block.depth === 0 ? pos + node.nodeSize : block.after(1)
-                tr.setSelection(new GapCursor(tr.doc.resolve(end)))
-            }
-            return true
-        }).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).focus().run()
+        // Each cell needs its own node identity for the hover handle to follow it.
+        insertAndClose({
+            type: 'table',
+            content: Array.from({ length: 3 }, (_, row) => ({
+                type: 'tableRow',
+                content: Array.from({ length: 3 }, () => ({
+                    type: row === 0 ? 'tableHeader' : 'tableCell',
+                    content: [{ type: 'paragraph' }],
+                })),
+            })),
+        }, 4) // table → row → cell → paragraph content
     }
 
     function runTableAction(action: TableAction) {
@@ -636,8 +714,11 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
                             disabled={action.isEnabled ? !action.isEnabled(editor, node) : undefined}
                             onClick={() => {
                                 if (editor.state.doc.nodeAt(pos) === node) {
-                                    if (action.id === 'copy') void writeBlockToClipboard()
-                                    else action.run(editor, pos, node)
+                                    if (action.id === 'copy' || (wholeTable && action.id === 'cut')) {
+                                        void writeBlockToClipboard(action.id === 'cut')
+                                    } else {
+                                        action.run(editor, pos, node)
+                                    }
                                 }
                                 closeMenu()
                             }}
@@ -646,14 +727,14 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
                 </div>
             ))}
             <div className="vizel-block-menu-divider" />
-            {renderSubmenu('transform', spec.submenuTrigger.iconName, spec.submenuTrigger.label, transformItems)}
+            {!wholeTable && renderSubmenu('transform', spec.submenuTrigger.iconName, spec.submenuTrigger.label, transformItems)}
             {renderSubmenu('insert', 'plus', '插入', insertItems)}
             {tableTarget && renderSubmenu('table', 'table', '表格操作', tableItems)}
         </>
     )
 
     if (sheet) {
-        const title = submenu ? submenuLabel : '块操作'
+        const title = submenu ? submenuLabel : wholeTable ? wholeTableMenuLabel : '块操作'
         const items = submenu === 'insert' ? insertItems : submenu === 'table' ? tableItems : submenu === 'transform' ? transformItems : primaryItems
         return (
             <Drawer.Root open onOpenChange={(open, details) => {
@@ -702,7 +783,7 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
         )
     }
 
-    const handle = editor.view.dom.parentElement?.querySelector('[data-vizel-drag-handle]')
+    const handle = anchor ?? editor.view.dom.parentElement?.querySelector('[data-vizel-drag-handle]')
     return (
         <Menu.Root open modal={false} onOpenChange={(open, { reason }) => {
             if (!open) {
@@ -717,7 +798,7 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
                         finalFocus={false}
                         className="vizel-block-menu md-editor-block-menu"
                         data-vizel-block-menu=""
-                        aria-label={spec.root['aria-label']}
+                        aria-label={wholeTable ? wholeTableMenuLabel : spec.root['aria-label']}
                         onKeyDownCapture={(event) => {
                             if (event.key !== 'Tab') return
                             // The external drag handle opens the menu. Resume tab order from the editor.

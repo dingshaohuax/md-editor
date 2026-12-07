@@ -3,6 +3,59 @@
   visibility: hidden;
 }
 
+.md-editor-table-block {
+  position: relative;
+}
+
+.md-editor .vizel-drag-handle.md-editor-table-menu-handle {
+  box-sizing: content-box;
+  inset-block-start: 0;
+  inset-inline-end: 100%;
+  z-index: 11;
+  border: 0;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition-property: background-color, color;
+}
+
+/* Extend the corner's hover area into the top margin, above the first cell. */
+.md-editor-content[contenteditable='true'] .md-editor-table-menu-handle::after {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: calc(100% + 3rem);
+  block-size: 1rem;
+  content: '';
+  pointer-events: auto;
+}
+
+.md-editor:is([data-md-editor-table-border-hover], :has(.vizel-drag-handle[aria-expanded='true']))
+  .md-editor-table-menu-handle:not([aria-expanded='true'])::after {
+  pointer-events: none;
+}
+
+.md-editor:not(:has(.vizel-drag-handle[aria-expanded='true']))
+  .md-editor-content[contenteditable='true'] .md-editor-table-menu-handle:is(:hover, :focus-visible),
+.md-editor-content[contenteditable='true'] .md-editor-table-menu-handle[aria-expanded='true'] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.md-editor:has(.md-editor-table-menu-handle:is(:hover, :focus-visible, [aria-expanded='true']))
+  [data-vizel-drag-handle]:not([aria-expanded='true']),
+.md-editor [data-md-editor-table-target='table']:not([aria-expanded='true']),
+.md-editor:not([data-md-editor-table-cell-hover]) [data-md-editor-table-target='cell']:not(:hover, [aria-expanded='true']),
+.md-editor:not([data-md-editor-table-cell-hover]):has(.md-editor-table-block:hover) [data-vizel-drag-handle]:not([aria-expanded='true']),
+.md-editor[data-md-editor-table-border-hover] .vizel-drag-handle:not([aria-expanded='true']) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.md-editor-content[contenteditable='false'] .md-editor-table-menu-handle {
+  display: none;
+}
+
 .md-editor-theme {
   & .md-editor-content .md-editor-block-highlight {
     background-color: var(--vizel-primary-bg);

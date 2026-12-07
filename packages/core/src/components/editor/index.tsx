@@ -24,7 +24,7 @@ import { useActiveAnchor } from '../../hooks/use-active-anchor'
 import { useEditorOutline, type EditorOutlineItem } from '../../hooks/use-editor-outline'
 import { getImageFileError, useImageUpload, type FileUploadHandler } from '../../hooks/use-image-upload'
 import { resolveEditorScrollTarget, type EditorScrollMode } from '../../scroll-target'
-import BlockMenu, { createBlockMenuDragHandle } from '../block-menu'
+import BlockMenu, { createBlockMenuDragHandle, createTableBlockMenuHandle } from '../block-menu'
 import BubbleMenu from '../bubble-menu'
 import { EditorControlsContext } from '../editor-controls'
 import ImageDialog from '../image-dialog'
@@ -33,6 +33,28 @@ import MediaDialog from '../media-dialog'
 
 const [table, ...tableParts] = createVizelTableExtensions({ controls: false })
 const markdownTable = table.extend({
+    addNodeView() {
+        const createTableView = this.parent?.()
+        if (!createTableView) return null
+
+        return (props) => {
+            const tableView = createTableView(props)
+            const { ownerDocument } = props.view.dom
+            const container = ownerDocument.createElement('div')
+            const handle = createTableBlockMenuHandle(props.editor, ownerDocument, props.getPos)
+            container.className = 'md-editor-table-block'
+            container.append(handle, tableView.dom)
+            return {
+                dom: container,
+                contentDOM: tableView.contentDOM,
+                update: tableView.update?.bind(tableView),
+                stopEvent: (event) => handle.contains(event.target as Node),
+                ignoreMutation: (mutation) => mutation.target === container || handle.contains(mutation.target)
+                    || tableView.ignoreMutation?.(mutation) === true,
+                destroy: tableView.destroy?.bind(tableView),
+            }
+        }
+    },
     addProseMirrorPlugins() {
         return [
             ...(this.parent?.() ?? []),
@@ -53,7 +75,7 @@ const markdownTable = table.extend({
             }),
         ]
     },
-}).configure({ renderWrapper: true })
+}).configure({ renderWrapper: true, allowTableNodeSelection: true })
 const markdownTables = [markdownTable, ...tableParts]
 const staleSourceDraftMessage = '文档内容已变化，请关闭弹窗后重试。'
 
