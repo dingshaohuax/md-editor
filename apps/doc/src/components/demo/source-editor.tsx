@@ -100,6 +100,9 @@ export default function SourceEditor(props: SourceEditorProps) {
 
     const editorWindow = parent.ownerDocument.defaultView ?? window
     const viewport = editorWindow.visualViewport
+    const touchScreen = editorWindow.matchMedia('(any-pointer: coarse)')
+    let layoutWidth = editorWindow.innerWidth
+    let fullLayoutHeight = editorWindow.innerHeight
     const initial = latest.current
     const access = new Compartment()
     const theme = new Compartment()
@@ -135,15 +138,20 @@ export default function SourceEditor(props: SourceEditorProps) {
     }
 
     const revealCaretAboveKeyboard = () => {
-      if (!viewport) return
-
       view.requestMeasure({
         key: revealCaretAboveKeyboard,
         read(view) {
-          const layoutHeight = editorWindow.innerHeight
-          if (!view.hasFocus || view.state.readOnly || viewport.height * viewport.scale >= layoutHeight - 1) return null
+          const { innerHeight: layoutHeight, innerWidth } = editorWindow
+          fullLayoutHeight = innerWidth === layoutWidth ? Math.max(fullLayoutHeight, layoutHeight) : layoutHeight
+          layoutWidth = innerWidth
 
-          const visibleBottom = viewport.offsetTop + viewport.height
+          const visibleHeight = viewport?.height ?? layoutHeight
+          // Android WebViews can resize both viewports when the keyboard opens.
+          const layoutShrank = touchScreen.matches && layoutHeight < fullLayoutHeight - 1
+          const visualShrank = visibleHeight * (viewport?.scale ?? 1) < layoutHeight - 1
+          if (!view.hasFocus || view.state.readOnly || !(layoutShrank || visualShrank)) return null
+
+          const visibleBottom = (viewport?.offsetTop ?? 0) + visibleHeight
           const { head, assoc } = view.state.selection.main
           const caret = view.coordsAtPos(head, assoc || 1)
           return {
@@ -203,6 +211,7 @@ export default function SourceEditor(props: SourceEditorProps) {
       }),
     })
 
+    editorWindow.addEventListener('resize', revealCaretAboveKeyboard)
     viewport?.addEventListener('resize', revealCaretAboveKeyboard)
 
     function bindEditContext(next: EventTarget | null) {
@@ -247,6 +256,7 @@ export default function SourceEditor(props: SourceEditorProps) {
     return () => {
       compositionVersion++
       if (finishFrame !== null) editorWindow.cancelAnimationFrame(finishFrame)
+      editorWindow.removeEventListener('resize', revealCaretAboveKeyboard)
       viewport?.removeEventListener('resize', revealCaretAboveKeyboard)
       parent.style.removeProperty('padding-block-end')
       bindEditContext(null)
