@@ -6,6 +6,7 @@ allowBuilds:
   esbuild: true
   workerd: true
 patchedDependencies:
+  '@tiptap/extension-drag-handle@3.35.0': patches/@tiptap__extension-drag-handle@3.35.0.patch
   mathlive@0.111.4: patches/mathlive@0.111.4.patch
   react-mathtype-editor@1.0.6: patches/react-mathtype-editor@1.0.6.patch
 overrides:

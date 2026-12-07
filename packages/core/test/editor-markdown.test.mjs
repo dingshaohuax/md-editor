@@ -4,18 +4,44 @@ import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import EditorMarkdown from '../src/extensions/editor-markdown.ts'
 import MarkdownParagraph from '../src/extensions/paragraph.ts'
+import { taskListExtensions } from '../src/extensions/task-list.ts'
 import { textColorExtensions } from '../src/extensions/text-colors.ts'
 
 function createEditor(t, content) {
   const editor = new Editor({
     element: null,
-    extensions: [StarterKit.configure({ paragraph: false }), MarkdownParagraph, ...textColorExtensions, EditorMarkdown],
+    extensions: [StarterKit.configure({ paragraph: false }), MarkdownParagraph, ...textColorExtensions, ...taskListExtensions, EditorMarkdown],
     content,
     contentType: 'markdown',
   })
   t.after(() => editor.destroy())
   return editor
 }
+
+test('task checks persist when Markdown is regenerated and reopened', (t) => {
+  const editor = createEditor(t, '- [ ] 待完成\n- [x] 已完成')
+  const initialList = editor.state.doc.firstChild
+  assert.equal(initialList.type.name, 'taskList')
+  assert.deepEqual(initialList.content.content.map(item => item.attrs.checked), [false, true])
+
+  editor.commands.setTextSelection(3)
+  assert.equal(editor.commands.updateAttributes('taskItem', { checked: true }), true)
+  const saved = editor.getMarkdown()
+  assert.equal(saved, '- [x] 待完成\n- [x] 已完成')
+  assert.deepEqual(createEditor(t, saved).getJSON(), editor.getJSON())
+})
+
+test('empty task markers survive reopening while examples in code remain literal', (t) => {
+  const editor = createEditor(t, '    - [x] 缩进代码\n\n- [x]\n- [ ]\n\n```less\n- [ ] 围栏代码\n```')
+  const [indented, tasks, fenced] = editor.state.doc.content.content
+  assert.equal(indented.type.name, 'codeBlock')
+  assert.equal(indented.textContent, '- [x] 缩进代码')
+  assert.equal(tasks.type.name, 'taskList')
+  assert.deepEqual(tasks.content.content.map(item => item.attrs.checked), [true, false])
+  assert.equal(fenced.type.name, 'codeBlock')
+  assert.equal(fenced.textContent, '- [ ] 围栏代码')
+  assert.deepEqual(createEditor(t, editor.getMarkdown()).getJSON(), editor.getJSON())
+})
 
 test('strike and overlapping underline survive Markdown round trips inside Chinese text', (t) => {
   const editor = createEditor(t, '之前（删除文字）之后')

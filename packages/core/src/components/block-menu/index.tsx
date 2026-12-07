@@ -20,7 +20,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Compone
 import type { IconType } from 'react-icons'
 import {
     LuArrowDown, LuArrowLeft, LuArrowRight, LuArrowRightLeft, LuArrowUp, LuAudioLines, LuClipboard, LuCode, LuGitGraph,
-    LuHeading1, LuHeading2, LuHeading3, LuHeading4, LuHeading5, LuHeading6, LuImage, LuList, LuListOrdered,
+    LuHeading1, LuHeading2, LuHeading3, LuHeading4, LuHeading5, LuHeading6, LuImage, LuList, LuListOrdered, LuListTodo,
     LuMessageSquareWarning, LuPilcrow, LuPlus, LuQuote, LuScissors, LuSettings, LuSigma, LuTable, LuTrash2, LuVideo, LuX,
 } from 'react-icons/lu'
 import { defaultDiagramCode } from '../../extensions/diagram'
@@ -60,6 +60,7 @@ const blockMenuLocale = createVizelLocale({
         heading6: '六级标题',
         bulletList: '无序列',
         numberedList: '有序列',
+        taskList: '任务列',
         quote: '引用',
         code: '代码块',
     },
@@ -67,7 +68,7 @@ const blockMenuLocale = createVizelLocale({
         ariaLabel: '拖动排序，点击打开块菜单',
     },
 })
-const blockMenuNodeTypes = createVizelNodeTypes(blockMenuLocale).filter(({ name }) => name !== 'taskList')
+const blockMenuNodeTypes = createVizelNodeTypes(blockMenuLocale)
 const blockMenuHeadingTypes = blockMenuNodeTypes.filter(({ name }) => /^heading[1-6]$/.test(name))
 const blockMenuNonHeadingTypes = blockMenuNodeTypes.filter((nodeType) => !blockMenuHeadingTypes.includes(nodeType))
 const blockMenuActions = createVizelBlockMenuActions(blockMenuLocale).filter(({ id }) => id !== 'duplicate')
@@ -111,6 +112,8 @@ export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHa
             if (role === 'table' || targetsCell) handle?.setAttribute('data-md-editor-table-target', targetsCell ? 'cell' : 'table')
             else handle?.removeAttribute('data-md-editor-table-target')
             dragHandle.options.onNodeChange?.(change)
+            // Task checkboxes use the same gutter as bullet markers.
+            if (change.node?.type.name === 'taskItem') handle?.classList.add('is-marker-list-target')
         },
         nested: {
             edgeDetection: 'none',
@@ -193,6 +196,7 @@ const blockMenuIcons: Partial<Record<VizelIconProps['name'], IconType>> = {
     scissors: LuScissors,
     settings: LuSettings,
     table: LuTable,
+    taskList: LuListTodo,
     trash: LuTrash2,
     video: LuVideo,
 }
@@ -400,7 +404,10 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
     const wholeTable = node.type.spec.tableRole === 'table'
     const closeMenu = sheet ? dismiss : closePopover
     const MenuItem = sheet ? MenuButton : DesktopMenuItem
-    const turnIntoOptions = blockMenuNonHeadingTypes.filter((nodeType) => nodeType.name === 'paragraph' || !nodeType.isActive(editor))
+    const turnIntoOptions = blockMenuNonHeadingTypes.filter((nodeType) => {
+        if (nodeType.name === 'taskList') return node.type.name !== 'taskItem' && node.type.name !== 'taskList'
+        return nodeType.name === 'paragraph' || !nodeType.isActive(editor)
+    })
     const spec = buildVizelBlockMenuSpec(blockMenuActions, turnIntoOptions, submenu === 'transform', blockMenuLocale)
     const submenuLabel = submenu === 'table' ? tableMenuLabel : submenu === 'insert' ? '插入' : spec.submenu.root['aria-label']
     const currentHeading = node.type.name === 'heading' ? `heading${node.attrs.level}` : null

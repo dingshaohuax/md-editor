@@ -46,9 +46,19 @@ export function installTouchBlockMenu(editor: Editor, surface: HTMLElement): () 
         button.hidden = rect.bottom <= top || rect.top >= bottom
         if (button.hidden) return
 
-        const edge = (block.closest('.md-editor-table-block') ?? block).getBoundingClientRect().left
-        button.style.left = `${Math.max(editorRect.left, edge - button.offsetWidth)}px`
-        button.style.top = `${Math.max(top, Math.min(rect.top + (rect.height - button.offsetHeight) / 2, bottom - button.offsetHeight))}px`
+        const taskMarker = block.matches('.vizel-task-item') ? block.querySelector(':scope > label') : null
+        const markerRect = taskMarker?.getBoundingClientRect()
+        const edge = markerRect?.left ?? (block.closest('.md-editor-table-block') ?? block).getBoundingClientRect().left
+        let left = edge - button.offsetWidth
+        if (markerRect) {
+            // Keep the whole button visible, even when the viewport clips the gutter.
+            if (left < (viewport?.offsetLeft ?? 0)) left = markerRect.right
+        } else {
+            left = Math.max(editorRect.left, left)
+        }
+        const row = markerRect ?? rect
+        button.style.left = `${left}px`
+        button.style.top = `${Math.max(top, Math.min(row.top + (row.height - button.offsetHeight) / 2, bottom - button.offsetHeight))}px`
     }
 
     function schedulePosition() {

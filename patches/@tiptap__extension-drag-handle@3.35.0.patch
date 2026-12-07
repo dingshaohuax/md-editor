@@ -1,0 +1,100 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 68918b0008d27d2548b002ce98cb4b43e9ae87cd..0c6c39f5e4f1328e5b47ad59607ba0fc8dce4825 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -855,14 +855,18 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
+ 						else element.draggable = true;
+ 						if (view.state.doc.eq(oldState.doc) || currentNodePos === -1) return;
+ 						let domNode = view.nodeDOM(currentNodePos);
+-						domNode = getOuterDomNode(view, domNode);
++						const taskItem = currentNode?.type.name === "taskItem" ? view.state.doc.nodeAt(currentNodePos) : null;
++						const checkedChanged = taskItem && currentNode && taskItem.type === currentNode.type
++							&& taskItem.attrs.checked !== currentNode.attrs.checked && taskItem.content.eq(currentNode.content);
++						if (!checkedChanged) domNode = getOuterDomNode(view, domNode);
+ 						if (domNode === view.dom) return;
+ 						if ((domNode === null || domNode === void 0 ? void 0 : domNode.nodeType) !== 1) return;
+-						const domNodePos = view.posAtDOM(domNode, 0);
+-						const outerNode = getOuterNode(editor.state.doc, domNodePos);
+-						const outerNodePos = getOuterNodePos(editor.state.doc, domNodePos);
+-						currentNode = outerNode;
+-						currentNodePos = outerNodePos;
++						if (checkedChanged) currentNode = taskItem;
++						else {
++							const domNodePos = view.posAtDOM(domNode, 0);
++							currentNode = getOuterNode(editor.state.doc, domNodePos);
++							currentNodePos = getOuterNodePos(editor.state.doc, domNodePos);
++						}
+ 						currentNodeRelPos = getRelativePos(view.state, currentNodePos);
+ 						onNodeChange === null || onNodeChange === void 0 || onNodeChange({
+ 							editor,
+diff --git a/dist/index.js b/dist/index.js
+index 260b9cce27da1eeab3772c703300a52d29dde06c..66f7cca94fa6d1b46554971bf739a8ad483728e9 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -851,14 +851,18 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
+ 						else element.draggable = true;
+ 						if (view.state.doc.eq(oldState.doc) || currentNodePos === -1) return;
+ 						let domNode = view.nodeDOM(currentNodePos);
+-						domNode = getOuterDomNode(view, domNode);
++						const taskItem = currentNode?.type.name === "taskItem" ? view.state.doc.nodeAt(currentNodePos) : null;
++						const checkedChanged = taskItem && currentNode && taskItem.type === currentNode.type
++							&& taskItem.attrs.checked !== currentNode.attrs.checked && taskItem.content.eq(currentNode.content);
++						if (!checkedChanged) domNode = getOuterDomNode(view, domNode);
+ 						if (domNode === view.dom) return;
+ 						if ((domNode === null || domNode === void 0 ? void 0 : domNode.nodeType) !== 1) return;
+-						const domNodePos = view.posAtDOM(domNode, 0);
+-						const outerNode = getOuterNode(editor.state.doc, domNodePos);
+-						const outerNodePos = getOuterNodePos(editor.state.doc, domNodePos);
+-						currentNode = outerNode;
+-						currentNodePos = outerNodePos;
++						if (checkedChanged) currentNode = taskItem;
++						else {
++							const domNodePos = view.posAtDOM(domNode, 0);
++							currentNode = getOuterNode(editor.state.doc, domNodePos);
++							currentNodePos = getOuterNodePos(editor.state.doc, domNodePos);
++						}
+ 						currentNodeRelPos = getRelativePos(view.state, currentNodePos);
+ 						onNodeChange === null || onNodeChange === void 0 || onNodeChange({
+ 							editor,
+diff --git a/src/drag-handle-plugin.ts b/src/drag-handle-plugin.ts
+index 448cea086c2b892add517eb24d73d67089b9c2ff..b4eb3f474e0703508d48102eb316d25eba45d5e4 100644
+--- a/src/drag-handle-plugin.ts
++++ b/src/drag-handle-plugin.ts
+@@ -394,9 +394,16 @@ export const DragHandlePlugin = ({
+             // Get domNode from (new) position.
+             let domNode = view.nodeDOM(currentNodePos) as HTMLElement
+ 
++            // Changing a checkbox keeps the task item at the same mapped position.
++            const taskItem = currentNode?.type.name === 'taskItem' ? view.state.doc.nodeAt(currentNodePos) : null
++            const checkedChanged = taskItem && currentNode && taskItem.type === currentNode.type
++              && taskItem.attrs.checked !== currentNode.attrs.checked && taskItem.content.eq(currentNode.content)
++
+             // Since old element could have been wrapped, we need to find
+             // the outer node and take its position and node data.
+-            domNode = getOuterDomNode(view, domNode)
++            if (!checkedChanged) {
++              domNode = getOuterDomNode(view, domNode)
++            }
+ 
+             // Skip if domNode is editor dom.
+             if (domNode === view.dom) {
+@@ -408,12 +415,13 @@ export const DragHandlePlugin = ({
+               return
+             }
+ 
+-            const domNodePos = view.posAtDOM(domNode, 0)
+-            const outerNode = getOuterNode(editor.state.doc, domNodePos)
+-            const outerNodePos = getOuterNodePos(editor.state.doc, domNodePos) // TODO: needed?
+-
+-            currentNode = outerNode
+-            currentNodePos = outerNodePos
++            if (checkedChanged) {
++              currentNode = taskItem
++            } else {
++              const domNodePos = view.posAtDOM(domNode, 0)
++              currentNode = getOuterNode(editor.state.doc, domNodePos)
++              currentNodePos = getOuterNodePos(editor.state.doc, domNodePos)
++            }
+ 
+             // Memorize relative position to retrieve absolute position in case of collaboration
+             currentNodeRelPos = getRelativePos(view.state, currentNodePos)

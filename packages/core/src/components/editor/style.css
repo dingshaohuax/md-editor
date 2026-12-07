@@ -71,6 +71,29 @@
   overflow-wrap: anywhere;
 }
 
+.md-editor-content .vizel-task-item {
+  & > label {
+    min-block-size: 1lh;
+  }
+
+  & > label > input[type='checkbox'] {
+    margin: 0;
+  }
+
+  &[data-checked='true'] > div {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  & > div > p:first-child {
+    margin-block-start: 0;
+  }
+
+  & > div > p:last-child {
+    margin-block-end: 0;
+  }
+}
+
 .md-editor-content .tableWrapper {
   overflow-x: auto;
 }

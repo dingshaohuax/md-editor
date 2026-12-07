@@ -18,6 +18,7 @@ import { applyMathEdit, canPlaceMath, isMathSelection, type MathKind, type MathR
 import { mediaExtensions, readMediaUrl, type MediaKind } from '../../extensions/media'
 import { applyMediaInsertion } from '../../extensions/media-insert'
 import MarkdownParagraph from '../../extensions/paragraph'
+import { taskListExtensions } from '../../extensions/task-list'
 import { textColorExtensions } from '../../extensions/text-colors'
 import { trackEditorPosition } from '../../extensions/track-editor-position'
 import { useActiveAnchor } from '../../hooks/use-active-anchor'
@@ -188,7 +189,7 @@ function Editor({
     }
 
     const editor = useEditor({
-        extensions: [StarterKit.configure({ paragraph: false, codeBlock: false, link: false }), ...textColorExtensions, MarkdownParagraph, MarkdownCodeBlock, MarkdownLink, EditableDiagram, ...mathExtensions, MarkdownImage, ...mediaExtensions, EditableCallout, ...markdownTables, EditorMarkdown, dragHandle, tableOfContents],
+        extensions: [StarterKit.configure({ paragraph: false, codeBlock: false, link: false }), ...textColorExtensions, MarkdownParagraph, MarkdownCodeBlock, MarkdownLink, EditableDiagram, ...mathExtensions, MarkdownImage, ...mediaExtensions, EditableCallout, ...markdownTables, ...taskListExtensions, EditorMarkdown, dragHandle, tableOfContents],
         content: initialMarkdown,
         contentType: 'markdown',
         editable,
