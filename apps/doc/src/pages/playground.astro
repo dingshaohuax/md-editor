@@ -215,6 +215,11 @@ const playgroundColorThemeIds = playgroundColorThemes.map(({ id }) => id);
 				}
 			}
 
+			/* 编辑器浮层位于页面导航和移动端侧栏遮罩下方。 */
+			.playground :global(.md-editor-theme) {
+				--vizel-z-popover: 30;
+			}
+
 			.playground :global(.md-editor-theme[data-vizel-theme="light"]) {
 				--vizel-foreground: var(--playground-text);
 			}
