@@ -123,8 +123,8 @@ export async function uploadFile(file: File, signal: AbortSignal, folder: Upload
   return data.url
 }
 
-export async function savePlaygroundDocument(id: number, content: string): Promise<void> {
-  await api.patch(getPlaygroundDocumentApiUrl(id), { content }, { headers: writeHeaders })
+export async function savePlaygroundDocument(id: number, changes: { content?: string; title?: string }): Promise<void> {
+  await api.patch(getPlaygroundDocumentApiUrl(id), changes, { headers: writeHeaders })
 }
 
 export async function movePlaygroundDocument(id: number, targetId: number, placement: DocumentPlacement): Promise<PlaygroundDocumentNode[]> {

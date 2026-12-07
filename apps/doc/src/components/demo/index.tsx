@@ -40,7 +40,8 @@ type EditorInstance = Parameters<EditorCreate>[0]['editor']
 type DocumentSelection = { id: number; attempt: number; initialMarkdown?: string }
 type HistoryMethod = 'pushState' | 'replaceState'
 type DocumentLinkChange = { method: HistoryMethod; preserveHash: boolean }
-type DocumentSelectOptions = { focus?: boolean; initialMarkdown?: string; history?: HistoryMethod; preserveHash?: boolean }
+type DocumentFocus = 'title' | 'body'
+type DocumentSelectOptions = { focus?: DocumentFocus; initialMarkdown?: string; history?: HistoryMethod; preserveHash?: boolean }
 type AnchorRequest = { documentId: number; hash: string }
 type DocumentList = { nodes: PlaygroundDocumentNode[] } | { error: string }
 type ChildInsertion =
@@ -51,6 +52,7 @@ type DocumentDeletion = { id: number; title: string; hasChildren: boolean; pendi
 type SlugChange = { id: number; title: string; slug: string | null; saving: boolean; error: string }
 type RemovedDocumentBranch = { nodes: PlaygroundDocumentNode[]; removedIds: Set<number>; fallbackId: number | null }
 type LoadedArticle = { selection: DocumentSelection; markdown: string }
+type TitleEdit = { selection: DocumentSelection; value: string }
 type DocumentEditor = { article: LoadedArticle; instance: EditorInstance; initialRichMarkdown: string }
 // richMarkdown 为 null 时，源码改动尚未应用到可视化编辑器。
 type MarkdownEdit = { article: LoadedArticle; text: string; richMarkdown: string | null }
@@ -91,6 +93,7 @@ const importErrorMessages: Partial<Record<number, string>> = {
 const skeletonDelay = 180
 const minimumSkeletonTime = 120
 const richDraftDelay = 250
+const untitledDocumentTitle = '未命名文档'
 const editableStorageKey = 'md-editor:playground-editable'
 const savedTimeFormat = new Intl.DateTimeFormat('zh-CN', {
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
@@ -104,6 +107,14 @@ function getSaveLabel(status: PlaygroundSaveStatus | undefined): string {
     case 'error': return status.mode === 'auto' ? '自动保存失败' : status.message
     default: return ''
   }
+}
+
+function combineSaveStatus(content: PlaygroundSaveStatus | undefined, title: PlaygroundSaveStatus | undefined) {
+  if (content?.state === 'saved' && title?.state === 'saved') return title.savedAt > content.savedAt ? title : content
+  return content?.state === 'error' ? content
+    : title?.state === 'error' ? title
+    : content?.state === 'saving' || content?.state === 'pending' ? content
+    : title ?? content
 }
 
 function readDocumentLink(nodes: PlaygroundDocumentNode[]) {
@@ -171,6 +182,9 @@ export default function Demo() {
   const [theme, setTheme] = useState(defaultPlaygroundTheme)
   const [editable, setEditable] = useState(false)
   const [sourceMode, setSourceMode] = useState(false)
+  const [titleEdit, setTitleEdit] = useState<TitleEdit | null>(null)
+  const [editedTitles, setEditedTitles] = useState(() => new Map<number, string>())
+  const titleComposing = useRef<DocumentSelection | null>(null)
   // Keep the current source view mounted across mode switches to retain its selection and history.
   const [sourceArticle, setSourceArticle] = useState<LoadedArticle>()
   const [markdownEdit, setMarkdownEdit] = useState<MarkdownEdit | null>(null)
@@ -187,9 +201,15 @@ export default function Demo() {
   const nextLinkChange = useRef<DocumentLinkChange>({ method: 'replaceState', preserveHash: true })
   const [anchorRequest, setAnchorRequest] = useState<AnchorRequest | null>(null)
   const [unresolvedLink, setUnresolvedLink] = useState(false)
-  const focusSelection = useRef<DocumentSelection | null>(null)
+  const titleInput = useRef<HTMLInputElement>(null)
+  const focusRequest = useRef<{ selection: DocumentSelection; target: DocumentFocus } | null>(null)
   const [article, setArticle] = useState<LoadedArticle | { selection: DocumentSelection; markdown: null } | null>(null)
-  const { status: saveStatus, getDraft, restoreDraft, initialize, updateDraft, saveNow, flush, forget } = usePlaygroundAutosave(selection?.id ?? null)
+  const { status: contentSaveStatus, getDraft, restoreDraft, initialize, updateDraft, saveNow, flush, forget } = usePlaygroundAutosave(selection?.id ?? null)
+  const {
+    status: titleSaveStatus, restoreDraft: restoreTitleDraft, initialize: initializeTitle,
+    updateDraft: updateTitleDraft, saveNow: saveTitleNow, flush: flushTitle, forget: forgetTitle,
+  } = usePlaygroundAutosave(selection?.id ?? null, 'title')
+  const saveStatus = combineSaveStatus(contentSaveStatus, titleSaveStatus)
   const [displayedEditor, setDisplayedEditor] = useState<DocumentEditor | null>(null)
   const [preparedEditor, setPreparedEditor] = useState<DocumentEditor | null>(null)
   const skeletonShownAt = useRef<number | null>(null)
@@ -227,11 +247,17 @@ export default function Demo() {
   const showSource = editable && sourceMode
   const showToolbarOverflow = compactToolbar && editable
   const confirmedDocuments = documentList && 'nodes' in documentList ? documentList.nodes : null
-  // Replay pending moves over each confirmed tree so an earlier response cannot undo a later drag.
-  const documents = useMemo(() => confirmedDocuments && pendingMoves.reduce(
-    (nodes, move) => moveDocumentBranch(nodes, move) ?? nodes,
-    confirmedDocuments,
-  ), [confirmedDocuments, pendingMoves])
+  const documents = useMemo(() => {
+    if (!confirmedDocuments) return null
+
+    // A move or import response can contain an older snapshot of a locally edited title.
+    let titledDocuments = confirmedDocuments
+    for (const [id, title] of editedTitles) {
+      titledDocuments = updateDocumentNode(titledDocuments, id, (node) => node.title === title ? node : { ...node, title })
+    }
+    return pendingMoves.reduce((nodes, move) => moveDocumentBranch(nodes, move) ?? nodes, titledDocuments)
+  }, [confirmedDocuments, editedTitles, pendingMoves])
+  const selectedTitle = selection && documents ? findDocument(documents, (node) => node.id === selection.id)?.title : undefined
   const articleError = article?.markdown === null
   const editorLoading = documentList === null || (selection !== null && !articleError && editor === null)
   const showSkeleton = editorLoading && !displayedEditor
@@ -335,6 +361,21 @@ export default function Demo() {
     return () => controller.abort()
   }, [listAttempt])
 
+  const showEditedTitle = useCallback((id: number, title: string) => {
+    setEditedTitles((previous) => {
+      if (previous.get(id) === title) return previous
+      return new Map(previous).set(id, title)
+    })
+  }, [])
+
+  useEffect(() => {
+    if (!selection || selectedTitle === undefined) return
+
+    const draft = restoreTitleDraft(selection.id)
+    if (draft === undefined) initializeTitle(selection.id, selectedTitle)
+    else showEditedTitle(selection.id, draft)
+  }, [initializeTitle, restoreTitleDraft, selectedTitle, selection, showEditedTitle])
+
   useEffect(() => {
     if (!selection) return
 
@@ -401,8 +442,9 @@ export default function Demo() {
 
   const connectSourceInput = useCallback((input: SourceEditorHandle | null) => {
     sourceInput.current = input
-    if (input && focusSelection.current && focusSelection.current === currentSelection.current) {
-      focusSelection.current = null
+    const request = focusRequest.current
+    if (input && request?.target === 'body' && request.selection === currentSelection.current) {
+      focusRequest.current = null
       input.focus()
     }
   }, [])
@@ -417,14 +459,23 @@ export default function Demo() {
     }
   }, [])
 
-  useEffect(() => {
-    if (!editable || !editor || focusSelection.current !== selection) return
-    if (showSource && !sourceInput.current) return
+  const focusDocument = useCallback((target: DocumentFocus, instance: EditorInstance, source: boolean) => {
+    if (target === 'body' && !source) {
+      instance.commands.focus()
+      return true
+    }
+    const input = target === 'title' ? titleInput.current : sourceInput.current
+    if (!input) return false
+    input.focus()
+    return true
+  }, [])
 
-    focusSelection.current = null
-    if (showSource) sourceInput.current?.focus()
-    else editor.commands.focus()
-  }, [editable, editor, selection, showSource])
+  useEffect(() => {
+    const request = focusRequest.current
+    if (editable && editor && request?.selection === selection && focusDocument(request.target, editor, showSource)) {
+      focusRequest.current = null
+    }
+  }, [editable, editor, focusDocument, selection, showSource])
 
   const recordDraft = useCallback((entry: LoadedArticle, markdown: string) => {
     setOperationStatus('')
@@ -496,6 +547,15 @@ export default function Demo() {
     if (!sourceComposing.current) recordDraft(entry, markdown)
   }
 
+  function recordTitleDraft(selection: DocumentSelection, value: string) {
+    if (currentSelection.current !== selection) return
+
+    const title = value.trim() || untitledDocumentTitle
+    setOperationStatus('')
+    showEditedTitle(selection.id, title)
+    updateTitleDraft(selection.id, title)
+  }
+
   function switchToRichEditor() {
     const edit = latestMarkdownEdit.current
     if (displayedEditor && edit?.article === displayedEditor.article && edit.richMarkdown === null && !displayedEditor.instance.isDestroyed) {
@@ -512,8 +572,10 @@ export default function Demo() {
     commitRichDraft()
     const edit = latestMarkdownEdit.current
     setOperationStatus('')
-    saveNow(selection.id, edit?.article === displayedArticle ? edit.text : displayedArticle.markdown)
-  }, [commitRichDraft, displayedArticle, editable, editor, saveNow, selection])
+    const savingTitle = titleComposing.current !== selection && saveTitleNow(selection.id)
+    const markdown = edit?.article === displayedArticle ? edit.text : displayedArticle.markdown
+    saveNow(selection.id, savingTitle ? undefined : markdown)
+  }, [commitRichDraft, displayedArticle, editable, editor, saveNow, saveTitleNow, selection])
 
   useEffect(() => {
     if (!editable || !editor || deletion || slugChange || showExport) return
@@ -567,31 +629,30 @@ export default function Demo() {
   }
 
   const selectDocument = useCallback((id: number | null, {
-    focus = false, initialMarkdown, history = 'pushState', preserveHash = false,
+    focus, initialMarkdown, history = 'pushState', preserveHash = false,
   }: DocumentSelectOptions = {}) => {
     closeMobilePanel()
     setChildInsertion((insertion) => insertion?.state === 'failed' ? null : insertion)
     setUnresolvedLink(false)
-    focusSelection.current = null
-    if (id === currentSelection.current?.id && article?.markdown !== null) {
-      if (focus) {
-        if (showSource && editor) sourceInput.current?.focus()
-        else if (editor) editor.commands.focus()
-        else focusSelection.current = currentSelection.current
+    focusRequest.current = null
+    const previousSelection = currentSelection.current
+    if (id === previousSelection?.id && article?.markdown !== null) {
+      if (focus && (!editor || !focusDocument(focus, editor, showSource))) {
+        focusRequest.current = { selection: previousSelection, target: focus }
       }
       return
     }
 
-    const previousSelection = currentSelection.current
     if (previousSelection) {
       commitRichDraft()
       flush(previousSelection.id)
+      flushTitle(previousSelection.id)
     }
     const nextSelection = id === null ? null : { id, attempt: (previousSelection?.attempt ?? 0) + 1, initialMarkdown }
     currentSelection.current = nextSelection
     nextLinkChange.current = { method: history, preserveHash }
     setAnchorRequest(preserveHash && id !== null ? { documentId: id, hash: window.location.hash } : null)
-    if (focus) focusSelection.current = nextSelection
+    if (focus && nextSelection) focusRequest.current = { selection: nextSelection, target: focus }
     currentAnchor.current = null
     setSelection(nextSelection)
     setArticle(null)
@@ -603,7 +664,7 @@ export default function Demo() {
       setDisplayedEditor(null)
       setOutline(null)
     }
-  }, [article?.markdown, closeMobilePanel, commitRichDraft, editor, flush, showSource])
+  }, [article?.markdown, closeMobilePanel, commitRichDraft, editor, flush, flushTitle, focusDocument, showSource])
 
   const handleDocumentSelect = useCallback((id: number | null, options?: DocumentSelectOptions) => {
     finishSourceCompositionBefore(() => selectDocument(id, options))
@@ -761,7 +822,7 @@ export default function Demo() {
     const { parentId, document: { id, title, slug, content } } = childInsertion
     const child = { id, title, slug: slug ?? null, children: [] }
     updateListedDocument(parentId, (node) => ({ ...node, children: [...node.children, child] }))
-    handleDocumentSelect(id, { focus: editable, initialMarkdown: content ?? '' })
+    handleDocumentSelect(id, { focus: editable ? 'title' : undefined, initialMarkdown: content ?? '' })
     treeMutationInProgress.current = null
     setChildInsertion(null)
   }, [childInsertion, editable, handleDocumentSelect, updateListedDocument])
@@ -791,8 +852,10 @@ export default function Demo() {
         pendingRichDraft.current = null
       }
       forget(removed.removedIds)
+      forgetTitle(removed.removedIds)
+      setEditedTitles((previous) => new Map([...previous].filter(([id]) => !removed.removedIds.has(id))))
       if (deletedSelection) {
-        handleDocumentSelect(removed.fallbackId, { focus: true, history: 'replaceState' })
+        handleDocumentSelect(removed.fallbackId, { focus: 'body', history: 'replaceState' })
       }
       setOperationStatus('已删除')
     } catch (error) {
@@ -889,7 +952,7 @@ export default function Demo() {
               } else {
                 commitRichDraft()
                 if (mobilePanel === 'outline') setMobilePanel(null)
-                focusSelection.current = selection
+                if (selection) focusRequest.current = { selection, target: 'body' }
                 setSourceMode(true)
               }
             }}
@@ -1006,6 +1069,7 @@ export default function Demo() {
             const visible = entry === displayedArticle
             const active = visible && entry.selection === selection
             const sourceVisible = visible && showSource
+            const title = documents ? findDocument(documents, (node) => node.id === entry.selection.id)?.title : undefined
             return (
               <div
                 className="playground-document-editor"
@@ -1015,6 +1079,38 @@ export default function Demo() {
                 inert={!active}
                 onCompositionEnd={active && editor && !sourceVisible ? () => queueMicrotask(() => scheduleRichDraft(entry, editor)) : undefined}
               >
+                {title !== undefined && (
+                  <div className="playground-document-header">
+                    {editable && active ? (
+                      <input
+                        ref={titleInput}
+                        type="text"
+                        className="playground-document-title"
+                        aria-label="文档标题"
+                        placeholder="请输入标题"
+                        value={titleEdit?.selection === entry.selection ? titleEdit.value : title === untitledDocumentTitle ? '' : title}
+                        onChange={(event) => {
+                          const { value } = event.currentTarget
+                          setTitleEdit({ selection: entry.selection, value })
+                          if (titleComposing.current !== entry.selection) recordTitleDraft(entry.selection, value)
+                        }}
+                        onCompositionStart={() => { titleComposing.current = entry.selection }}
+                        onCompositionEnd={(event) => {
+                          titleComposing.current = null
+                          recordTitleDraft(entry.selection, event.currentTarget.value)
+                        }}
+                        onBlur={() => setTitleEdit(null)}
+                        onKeyDown={(event) => {
+                          if (event.key !== 'Enter' || event.nativeEvent.isComposing || titleComposing.current === entry.selection) return
+                          event.preventDefault()
+                          if (!sourceVisible) editor?.commands.focus('start')
+                          else if (sourceInput.current) sourceInput.current.focus()
+                          else focusRequest.current = { selection: entry.selection, target: 'body' }
+                        }}
+                      />
+                    ) : <h1 className="playground-document-title">{title}</h1>}
+                  </div>
+                )}
                 <Editor
                   initialMarkdown={entry.markdown}
                   scrollMode="page"
@@ -1197,8 +1293,11 @@ export default function Demo() {
               const nextEditable = !editable
               if (!nextEditable) {
                 commitRichDraft()
-                if (currentSelection.current) flush(currentSelection.current.id)
-                focusSelection.current = null
+                if (currentSelection.current) {
+                  flush(currentSelection.current.id)
+                  flushTitle(currentSelection.current.id)
+                }
+                focusRequest.current = null
                 setShowAiCopy(false)
                 if (sourceMode) switchToRichEditor()
               }

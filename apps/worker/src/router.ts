@@ -255,12 +255,12 @@ router.post('/:id/children', requirePlaygroundOrWriteToken, async (c) => {
 
 router.patch('/:id', requirePlaygroundOrWriteToken, readInput, async (c) => {
   const { documentId, documentInput } = c.var
-  const { content, ...metadata } = documentInput
-  const updatesMetadata = Object.values(metadata).some((value) => value !== undefined)
-  if (updatesMetadata && c.req.header('Authorization') === playgroundAuthorization) {
-    return c.json({ error: 'Playground can only update document content' }, 403)
+  const { content, title, parent_id, sort_order } = documentInput
+  const updatesPosition = parent_id !== undefined || sort_order !== undefined
+  if (updatesPosition && c.req.header('Authorization') === playgroundAuthorization) {
+    return c.json({ error: 'Playground can only update document title and content' }, 403)
   }
-  if (content === undefined && !updatesMetadata) {
+  if (content === undefined && title === undefined && !updatesPosition) {
     return c.json({ error: 'Provide at least one document field to update' }, 400)
   }
 

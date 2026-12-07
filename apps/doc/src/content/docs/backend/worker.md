@@ -42,7 +42,7 @@ Worker 位于 `apps/worker/`。Hono 负责路由和请求校验。Worker 通过 
 
 ## 写入授权
 
-读取接口可直接调用。写入接口要求 `Authorization` 请求头。Playground 保存正文、插入子文档、设置别名、移动和删除文档、批量导入及上传附件时会自动发送演示令牌。通过 `POST /api/documents` 通用新建文档，或通过 `PATCH /api/documents/:id` 更新标题、上级或排序时，必须使用 `Authorization: Bearer <WRITE_TOKEN>`。
+读取接口可直接调用。写入接口要求 `Authorization` 请求头。Playground 保存标题和正文、插入子文档、设置别名、移动和删除文档、批量导入及上传附件时会自动发送演示令牌。通过 `POST /api/documents` 通用新建文档，或通过 `PATCH /api/documents/:id` 直接更新上级或排序时，必须使用 `Authorization: Bearer <WRITE_TOKEN>`。
 
 「复制给 AI」生成的说明提供 API 基础地址和请求示例。外部客户端调用时同样需要按所用接口设置写入授权。带 JSON 请求体的请求使用 `Content-Type: application/json`。
 
@@ -73,7 +73,7 @@ curl -i http://localhost:8787/api/documents
 pnpm -F md-editor-worker exec wrangler d1 migrations apply DB --remote
 ```
 
-需要调用通用新建接口或更新标题、上级和排序时，用 Wrangler 设置生产环境的 `WRITE_TOKEN` Secret。
+需要调用通用新建接口或直接更新上级和排序时，用 Wrangler 设置生产环境的 `WRITE_TOKEN` Secret。
 
 ```bash
 pnpm -F md-editor-worker exec wrangler secret put WRITE_TOKEN
