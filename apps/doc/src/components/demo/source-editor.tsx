@@ -5,7 +5,7 @@ import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { openSearchPanel, search, searchPanelOpen } from '@codemirror/search'
 import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state'
 import { EditorView, highlightActiveLine, keymap } from '@codemirror/view'
-import { tags } from '@lezer/highlight'
+import { Tag, styleTags, tags } from '@lezer/highlight'
 import { GFM } from '@lezer/markdown'
 import { useImperativeHandle, useLayoutEffect, useRef, type Ref } from 'react'
 import { createSourceSearchPanel, sourceSearchKeymap } from './source-search-panel'
@@ -37,9 +37,12 @@ const codeLanguages = new Map([
   ['typescript', typescriptLanguage], ['ts', typescriptLanguage], ['mts', typescriptLanguage], ['cts', typescriptLanguage],
   ['jsx', jsxLanguage], ['tsx', tsxLanguage],
 ])
+const quoteMark = Tag.define()
 const markdownHighlighting = syntaxHighlighting(HighlightStyle.define([
   { tag: tags.heading, color: 'var(--source-editor-accent)', fontWeight: '600' },
-  { tag: [tags.comment, tags.quote], color: 'var(--playground-muted)' },
+  { tag: tags.comment, color: 'var(--playground-muted)' },
+  { tag: tags.quote, class: 'source-quote' },
+  { tag: quoteMark, class: 'source-quote-mark' },
   { tag: [tags.link, tags.url], color: 'var(--source-editor-accent)', textDecoration: 'underline' },
   { tag: [tags.monospace, tags.labelName], color: 'var(--source-editor-code)' },
   { tag: tags.emphasis, fontStyle: 'italic' },
@@ -261,7 +264,10 @@ export default function SourceEditor(props: SourceEditorProps) {
           keymap.of([...sourceSearchKeymap, ...historyKeymap, ...defaultKeymap]),
           search({ top: true, createPanel: createSourceSearchPanel }),
           searchPhrases,
-          markdown({ extensions: GFM, codeLanguages: (name) => codeLanguages.get(name.toLowerCase()) ?? null }),
+          markdown({
+            extensions: [GFM, { props: [styleTags({ QuoteMark: quoteMark })] }],
+            codeLanguages: (name) => codeLanguages.get(name.toLowerCase()) ?? null,
+          }),
           markdownHighlighting,
           EditorView.domEventObservers({
             blur: finishComposition,

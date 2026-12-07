@@ -43,6 +43,16 @@
   padding-inline: var(--playground-document-padding-inline);
 }
 
+.playground-source-editor .cm-line:has(:where(.source-quote, .source-quote-mark)) {
+  background-color: color-mix(in srgb, var(--source-editor-accent) 5%, transparent);
+  background-clip: content-box;
+}
+
+.playground-source-editor .source-quote-mark {
+  color: var(--source-editor-accent);
+  font-weight: 600;
+}
+
 .playground-source-editor .cm-activeLine {
   background: var(--source-editor-line);
 }
