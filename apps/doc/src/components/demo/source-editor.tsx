@@ -99,6 +99,7 @@ export default function SourceEditor(props: SourceEditorProps) {
     if (!parent) return
 
     const editorWindow = parent.ownerDocument.defaultView ?? window
+    const viewport = editorWindow.visualViewport
     const initial = latest.current
     const access = new Compartment()
     const theme = new Compartment()
@@ -133,6 +134,33 @@ export default function SourceEditor(props: SourceEditorProps) {
       })
     }
 
+    const revealCaretAboveKeyboard = () => {
+      if (!viewport) return
+
+      view.requestMeasure({
+        key: revealCaretAboveKeyboard,
+        read(view) {
+          const layoutHeight = editorWindow.innerHeight
+          if (!view.hasFocus || view.state.readOnly || viewport.height * viewport.scale >= layoutHeight - 1) return null
+
+          const visibleBottom = viewport.offsetTop + viewport.height
+          const { head, assoc } = view.state.selection.main
+          const caret = view.coordsAtPos(head, assoc || 1)
+          return {
+            inset: Math.max(0, Math.ceil(layoutHeight - visibleBottom)),
+            scrollDelta: caret ? caret.bottom + 12 - visibleBottom : 0,
+          }
+        },
+        write(measurement) {
+          // The layout viewport can stay full height, leaving the last line with no room to scroll.
+          parent.style.paddingBlockEnd = measurement?.inset ? `${measurement.inset}px` : ''
+          if (measurement && measurement.scrollDelta > 0) {
+            editorWindow.scrollBy({ top: measurement.scrollDelta, behavior: 'instant' })
+          }
+        },
+      })
+    }
+
     const view = new EditorView({
       parent,
       state: EditorState.create({
@@ -162,6 +190,9 @@ export default function SourceEditor(props: SourceEditorProps) {
             compositionend: finishComposition,
           }),
           EditorView.updateListener.of((update) => {
+            if (update.focusChanged || update.selectionSet || update.startState.readOnly !== update.state.readOnly) {
+              revealCaretAboveKeyboard()
+            }
             if (!update.docChanged || update.transactions.some((transaction) => transaction.annotation(syncFromProps))) return
 
             const text = update.state.doc.toString()
@@ -171,6 +202,8 @@ export default function SourceEditor(props: SourceEditorProps) {
         ],
       }),
     })
+
+    viewport?.addEventListener('resize', revealCaretAboveKeyboard)
 
     function bindEditContext(next: EventTarget | null) {
       if (next === editContext) return
@@ -214,6 +247,8 @@ export default function SourceEditor(props: SourceEditorProps) {
     return () => {
       compositionVersion++
       if (finishFrame !== null) editorWindow.cancelAnimationFrame(finishFrame)
+      viewport?.removeEventListener('resize', revealCaretAboveKeyboard)
+      parent.style.removeProperty('padding-block-end')
       bindEditContext(null)
       view.destroy()
       active.current = null
