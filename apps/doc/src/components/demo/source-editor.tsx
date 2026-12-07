@@ -101,8 +101,14 @@ export default function SourceEditor(props: SourceEditorProps) {
     const editorWindow = parent.ownerDocument.defaultView ?? window
     const viewport = editorWindow.visualViewport
     const touchScreen = editorWindow.matchMedia('(any-pointer: coarse)')
+    const reducedMotion = editorWindow.matchMedia('(prefers-reduced-motion: reduce)')
     let layoutWidth = editorWindow.innerWidth
     let fullLayoutHeight = editorWindow.innerHeight
+    let keyboardOpen = false
+    let keyboardPadding = 0
+    let scrollBeforeKeyboard: number | null = null
+    let scrollFrame: number | null = null
+    let scrollTarget = 0
     const initial = latest.current
     const access = new Compartment()
     const theme = new Compartment()
@@ -137,6 +143,42 @@ export default function SourceEditor(props: SourceEditorProps) {
       })
     }
 
+    const setKeyboardPadding = (padding: number) => {
+      if (padding === keyboardPadding) return
+      keyboardPadding = padding
+      parent.style.paddingBlockEnd = padding ? `${padding}px` : ''
+    }
+
+    function cancelScrollAnimation() {
+      if (scrollFrame !== null) editorWindow.cancelAnimationFrame(scrollFrame)
+      scrollFrame = null
+    }
+
+    function releaseKeyboardScroll() {
+      scrollBeforeKeyboard = null
+      cancelScrollAnimation()
+      if (!keyboardOpen) setKeyboardPadding(0)
+    }
+
+    function animateScroll(top: number) {
+      if (scrollFrame !== null && Math.abs(top - scrollTarget) < 1) return
+      cancelScrollAnimation()
+      scrollTarget = top
+      const from = editorWindow.scrollY
+      const start = editorWindow.performance.now()
+      const duration = reducedMotion.matches ? 0 : 200
+
+      function step(now: number) {
+        const progress = duration ? Math.max(0, Math.min(1, (now - start) / duration)) : 1
+        const eased = 1 - (1 - progress) ** 3
+        editorWindow.scrollTo({ top: from + (top - from) * eased, behavior: 'instant' })
+        scrollFrame = progress < 1 ? editorWindow.requestAnimationFrame(step) : null
+        if (scrollFrame === null && !keyboardOpen) releaseKeyboardScroll()
+      }
+
+      scrollFrame = editorWindow.requestAnimationFrame(step)
+    }
+
     const revealCaretAboveKeyboard = () => {
       view.requestMeasure({
         key: revealCaretAboveKeyboard,
@@ -149,21 +191,50 @@ export default function SourceEditor(props: SourceEditorProps) {
           // Android WebViews can resize both viewports when the keyboard opens.
           const layoutShrank = touchScreen.matches && layoutHeight < fullLayoutHeight - 1
           const visualShrank = visibleHeight * (viewport?.scale ?? 1) < layoutHeight - 1
-          if (!view.hasFocus || view.state.readOnly || !(layoutShrank || visualShrank)) return null
+          const open = layoutShrank || visualShrank
+          const scrollTop = editorWindow.scrollY
+          if (!open || !view.hasFocus || view.state.readOnly) return { open, scrollTop, target: scrollTop, padding: 0 }
 
           const visibleBottom = (viewport?.offsetTop ?? 0) + visibleHeight
           const { head, assoc } = view.state.selection.main
           const caret = view.coordsAtPos(head, assoc || 1)
+          const target = caret ? scrollTop + Math.max(0, caret.bottom + 12 - visibleBottom) : scrollTop
+          const scrollHeight = parent.ownerDocument.scrollingElement?.scrollHeight ?? layoutHeight
+          const closedScrollLimit = Math.max(0, scrollHeight - keyboardPadding - fullLayoutHeight)
           return {
-            inset: Math.max(0, Math.ceil(layoutHeight - visibleBottom)),
-            scrollDelta: caret ? caret.bottom + 12 - visibleBottom : 0,
+            open,
+            scrollTop,
+            target,
+            // Keep the page scrollable during the return animation, even at the last line.
+            padding: Math.ceil(Math.max(keyboardPadding, layoutHeight - visibleBottom, target - closedScrollLimit)),
           }
         },
-        write(measurement) {
-          // The layout viewport can stay full height, leaving the last line with no room to scroll.
-          parent.style.paddingBlockEnd = measurement?.inset ? `${measurement.inset}px` : ''
-          if (measurement && measurement.scrollDelta > 0) {
-            editorWindow.scrollBy({ top: measurement.scrollDelta, behavior: 'instant' })
+        write({ open, scrollTop, target, padding }, view) {
+          if (view.state.readOnly) {
+            keyboardOpen = false
+            releaseKeyboardScroll()
+            return
+          }
+
+          if (open !== keyboardOpen) cancelScrollAnimation()
+          keyboardOpen = open
+          if (!open) {
+            if (scrollBeforeKeyboard !== null && scrollTop > scrollBeforeKeyboard) animateScroll(scrollBeforeKeyboard)
+            else if (scrollFrame === null) releaseKeyboardScroll()
+            return
+          }
+
+          if (!view.hasFocus) {
+            cancelScrollAnimation()
+            return
+          }
+
+          setKeyboardPadding(padding)
+          if (target - scrollTop >= 1) {
+            scrollBeforeKeyboard ??= scrollTop
+            animateScroll(target)
+          } else {
+            cancelScrollAnimation()
           }
         },
       })
@@ -213,6 +284,8 @@ export default function SourceEditor(props: SourceEditorProps) {
 
     editorWindow.addEventListener('resize', revealCaretAboveKeyboard)
     viewport?.addEventListener('resize', revealCaretAboveKeyboard)
+    editorWindow.addEventListener('touchmove', releaseKeyboardScroll, { passive: true })
+    editorWindow.addEventListener('wheel', releaseKeyboardScroll, { passive: true })
 
     function bindEditContext(next: EventTarget | null) {
       if (next === editContext) return
@@ -258,7 +331,10 @@ export default function SourceEditor(props: SourceEditorProps) {
       if (finishFrame !== null) editorWindow.cancelAnimationFrame(finishFrame)
       editorWindow.removeEventListener('resize', revealCaretAboveKeyboard)
       viewport?.removeEventListener('resize', revealCaretAboveKeyboard)
-      parent.style.removeProperty('padding-block-end')
+      editorWindow.removeEventListener('touchmove', releaseKeyboardScroll)
+      editorWindow.removeEventListener('wheel', releaseKeyboardScroll)
+      cancelScrollAnimation()
+      setKeyboardPadding(0)
       bindEditContext(null)
       view.destroy()
       active.current = null
