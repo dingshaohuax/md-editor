@@ -48,4 +48,5 @@ export function MarkdownEditor({ darkMode = false }: { darkMode?: boolean }) {
 ```
 
 - [在线演示](../playground/)
+- [在线演示使用指南](../playground-guide/)
 - [本地运行模板](../foundation/)

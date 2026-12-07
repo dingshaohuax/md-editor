@@ -66,7 +66,7 @@ export default defineConfig({
 				},
 				{
 					label: '组件使用',
-					items: ['getting-started'],
+					items: ['getting-started', 'playground-guide'],
 				},
 				{
 					label: '后端',

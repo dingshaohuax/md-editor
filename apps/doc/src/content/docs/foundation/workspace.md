@@ -22,7 +22,7 @@ packages/core/src/index.ts → tsdown → packages/core/dist/ → apps/doc
 | `tsdown.css.inject` | 让 JS 入口导入构建出来的 `style.css`。 |
 | `tsdown.css.lightningcss.include` | `1` 对应 Lightning CSS 的 `Features.Nesting`，在发布前展开原生 CSS 嵌套。 |
 | `peerDependencies` | React 由使用方提供。 |
-| `files` | npm 包带上 `dist`。 |
+| `files` | npm 包带上 `dist` 和 `THIRD_PARTY_NOTICES.txt`。 |
 
 ## 换包名时一起改
 

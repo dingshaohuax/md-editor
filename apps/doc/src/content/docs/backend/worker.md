@@ -10,20 +10,41 @@ Worker 位于 `apps/worker/`。Hono 负责路由和请求校验。Worker 通过 
 | 方法与路径 | 行为 |
 | --- | --- |
 | `GET /api/documents` | 返回 `{ documents }`。列表包含文档 ID、上级 ID 和 `slug`，省略正文，按上级、`sort_order`、`id` 排序。 |
-| `GET /api/documents/:id` | 返回 `{ document }`，包含正文 `content` 和可为空的 `slug`。 |
-| `POST /api/documents` | 新建文档。JSON 必填 `title`，可传 `parent_id`、`content` 和 `sort_order`。返回 `201` 和 `{ document }`。 |
+| `GET /api/documents/:id` | 按数字 ID 返回 `{ document }`，包含正文 `content` 和可为空的 `slug`。目标不存在时返回 `404`。 |
+| `POST /api/documents` | 新建文档。JSON 必填 `title`，可传 `parent_id`、`content` 和 `sort_order`。返回 `201`、`{ document }` 和指向新文档的 `Location`。指定的父文档不存在时返回 `409`。 |
 | `POST /api/documents/:id/children` | 在指定文档的子文档列表末尾插入「未命名文档」，正文为空。请求不带正文。返回 `201`、`{ document }` 和指向新文档的 `Location`。父文档不存在时返回 `404`。 |
-| `POST /api/documents/assets` | 请求正文为文件，最大 50 MiB。查询参数 `folder` 为 `documents/<文档ID>` 或 `imports/<批次UUID>`，`extension` 可带 `.png` 之类的扩展名。返回 `201` 和 `{ url }`。 |
-| `PATCH /api/documents/:id` | 更新 JSON 中提供的字段。传 `parent_id: null` 可移到顶层，传 `content: null` 可清空正文。 |
+| `POST /api/documents/import` | 批量导入 Markdown 文档树。返回 `201` 和 `{ documents, imported_ids }`。 |
+| `POST /api/documents/assets` | 请求正文为文件，最大 50 MiB。查询参数 `folder` 为 `documents/<文档ID>` 或 `imports/<批次UUIDv4>`，`extension` 可带 `.png` 之类的扩展名。返回 `201` 和 `{ url }`。 |
+| `PATCH /api/documents/:id` | 更新 JSON 中提供的字段。传 `parent_id: null` 可移到顶层，传 `content: null` 可清空正文。返回 `200` 和 `{ document }`。文档不存在时返回 `404`，上级不存在或移动会造成循环时返回 `409`。 |
 | `PATCH /api/documents/:id/slug` | 使用 `{ "slug": "别名" }` 设置链接别名，或 `{ "slug": null }` 清除。返回 `200` 和 `{ document }`。无效别名返回 `400`，目标不存在返回 `404`，别名已占用返回 `409`。 |
 | `PATCH /api/documents/:id/position` | 使用 `target_id` 和 `placement` 移动文档。`before` 和 `after` 分别放在目标前后，`inside` 放在目标的子文档末尾。成功返回 `200` 和重新排序的 `{ documents }`。参数无效返回 `400`，文档或目标不存在返回 `404`，移向自身或后代返回 `409`。 |
 | `DELETE /api/documents/:id` | 删除文档，成功返回 `204`。省略 `recursive` 或传 `recursive=false` 时，有子文档返回 `409`。传 `recursive=true` 会一并删除所有后代。目标不存在时返回 `404`，重复或无效的 `recursive` 参数返回 `400`。 |
 
 新建文档的 `slug` 默认为 `null`。别名去除首尾空白，转为小写并使用 Unicode NFC 规范化。别名最多 80 个 Unicode 码点，可用连字符分隔字母、数字和其后的组合标记。纯 ASCII 数字保留给文档 ID 链接。Playground 使用 `/playground/<slug>/` 分享有别名的文档，其余文档使用 `/playground/<id>/`。目录链接可跳到文档内的标题，例如 `/playground/guide/#quick-start`。编辑模式下，可以从文档的三点菜单设置或清除别名。
 
-Playground 保存正文、插入子文档、设置别名、移动和删除文档以及上传附件时自动发送固定公开令牌。调用通用新建接口或通过 `PATCH /api/documents/:id` 更新标题、上级和排序时，写入请求需带上 `Authorization: Bearer <WRITE_TOKEN>`。新建时指定的父文档必须存在。移动时，原有子文档随文档一起移动。
+## 批量导入与附件
 
-本地和已部署的 Playground 都可以在编辑模式下从文档的三点菜单选择「删除文档」，再在弹窗中确认。删除有子文档的文档会一并删除所有后代。
+导入接口接收 JSON。`parent_id` 传 `null` 时导入到顶层，传数字 ID 时导入到该文档下。`documents` 按父文档在前的顺序提交，每项包含 `title`、`content` 和 `parent_index`。`parent_index` 为 `null` 时使用 `parent_id`，其余情况使用同一批次中较早条目的下标，从 `0` 开始。
+
+```json
+{
+  "parent_id": null,
+  "documents": [
+    { "parent_index": null, "title": "指南", "content": "# 指南" },
+    { "parent_index": 0, "title": "安装", "content": "# 安装" }
+  ]
+}
+```
+
+响应中的 `documents` 是更新后的文档列表，`imported_ids` 按输入顺序列出新文档的 ID。格式无效返回 `400`，指定的上级文档不存在返回 `404`。每批最多 1,000 篇，请求体最多 32 MiB。标题和正文以 UTF-8 计，每篇合计最多 1,900,000 字节，每批合计最多 20 MiB。超限返回 `413`。
+
+附件上传后，R2 对象键为 `md-editor/<folder>/<文件UUID><扩展名>`，响应返回可访问的 URL。编辑时上传的媒体使用 `documents/<文档ID>`。Playground 导入 ZIP 时，先把引用的包内资源上传到 `imports/<批次UUIDv4>`，再用改写了资源链接的正文提交文档树。
+
+## 写入授权
+
+读取接口可直接调用。写入接口要求 `Authorization` 请求头。Playground 保存正文、插入子文档、设置别名、移动和删除文档、批量导入及上传附件时会自动发送演示令牌。通过 `POST /api/documents` 通用新建文档，或通过 `PATCH /api/documents/:id` 更新标题、上级或排序时，必须使用 `Authorization: Bearer <WRITE_TOKEN>`。
+
+「复制给 AI」生成的说明提供 API 基础地址和请求示例。外部客户端调用时同样需要按所用接口设置写入授权。带 JSON 请求体的请求使用 `Content-Type: application/json`。
 
 ## 本地运行
 
