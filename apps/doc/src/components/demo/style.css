@@ -49,14 +49,6 @@
   }
 }
 
-.topbar .playground-toolbar-controls > .playground-ai-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-
 .topbar .playground-toolbar-popover {
   --playground-popover-fallback-right: max(1rem, (100% - var(--playground-page-max-width)) / 2);
   box-sizing: border-box;

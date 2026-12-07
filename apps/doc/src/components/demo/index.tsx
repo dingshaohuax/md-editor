@@ -906,8 +906,7 @@ export default function Demo() {
             disabled={!editor}
             onClick={() => setShowAiCopy(true)}
           >
-            <LuSparkles size={15} aria-hidden="true" />
-            AI
+            <LuSparkles aria-hidden="true" />
           </button>
           <button
             type="button"
