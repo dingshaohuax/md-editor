@@ -27,15 +27,23 @@ const api = axios.create({ timeout: 10_000 })
 const writeHeaders = { Authorization: 'Bearer md-editor-playground-save' }
 const maxUploadBytes = 50 * 1024 * 1024
 
-function collectionUrl(): string {
+export function getPlaygroundApiBaseUrl(): string {
   if (import.meta.env.DEV) {
     const base = import.meta.env.BASE_URL.replace(/\/+$/, '')
-    return `${base}/api/documents`
+    return `${base}/api`
   }
 
   const origin = import.meta.env.PUBLIC_DOCUMENTS_API_ORIGIN?.trim()
   if (!origin) throw new Error('文档 API 尚未配置（PUBLIC_DOCUMENTS_API_ORIGIN）。')
-  return `${origin.replace(/\/+$/, '')}/api/documents`
+  return `${origin.replace(/\/+$/, '')}/api`
+}
+
+function collectionUrl(): string {
+  return `${getPlaygroundApiBaseUrl()}/documents`
+}
+
+function getPlaygroundDocumentApiUrl(id: number): string {
+  return `${collectionUrl()}/${id}`
 }
 
 function buildDocumentTree(documents: DocumentSummary[]): PlaygroundDocumentNode[] {
@@ -61,7 +69,7 @@ export async function listPlaygroundDocuments(signal?: AbortSignal): Promise<Pla
 
 export async function readPlaygroundDocument(id: number, signal?: AbortSignal): Promise<string> {
   const { data } = await api.get<{ document: { content: string | null } }>(
-    `${collectionUrl()}/${id}`,
+    getPlaygroundDocumentApiUrl(id),
     { signal },
   )
   return data.document.content ?? ''
@@ -116,7 +124,7 @@ export async function uploadFile(file: File, signal: AbortSignal, folder: Upload
 }
 
 export async function savePlaygroundDocument(id: number, content: string): Promise<void> {
-  await api.patch(`${collectionUrl()}/${id}`, { content }, { headers: writeHeaders })
+  await api.patch(getPlaygroundDocumentApiUrl(id), { content }, { headers: writeHeaders })
 }
 
 export async function movePlaygroundDocument(id: number, targetId: number, placement: DocumentPlacement): Promise<PlaygroundDocumentNode[]> {

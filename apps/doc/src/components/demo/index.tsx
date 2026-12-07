@@ -2,7 +2,7 @@ import Editor, { getEditorScrollTarget, scrollToAnchor, type EditorOutlineItem }
 import { isAxiosError } from 'axios'
 import { Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { createPortal } from 'react-dom'
-import { LuArrowUp, LuCheck, LuChevronDown, LuCloud, LuCloudOff, LuCodeXml, LuDownload, LuEllipsis, LuEye, LuMenu, LuMoon, LuPalette, LuPencil, LuSave, LuSun, LuUpload } from 'react-icons/lu'
+import { LuArrowUp, LuCheck, LuChevronDown, LuCloud, LuCloudOff, LuCodeXml, LuDownload, LuEllipsis, LuEye, LuMenu, LuMoon, LuPalette, LuPencil, LuSave, LuSparkles, LuSun, LuUpload } from 'react-icons/lu'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
 import {
@@ -24,6 +24,7 @@ import { usePlaygroundAutosave, type PlaygroundSaveStatus } from '../../hooks/us
 import { playgroundDocumentPath, readPlaygroundDocumentKey, restorePlaygroundPathFromFallback } from '../../playground-path'
 import { defaultPlaygroundTheme, playgroundColorThemes, playgroundThemeStorageKey, type PlaygroundThemePreference } from '../../playground-theme'
 import DeleteDocumentDialog from '../document-dialogs/delete-document-dialog'
+import DocumentAiCopyDialog from '../document-dialogs/document-ai-copy-dialog'
 import DocumentSlugDialog from '../document-dialogs/document-slug-dialog'
 import DocumentNavigation from '../document-navigation'
 import DocumentSidebar from '../document-sidebar'
@@ -210,6 +211,7 @@ export default function Demo() {
   const [deletion, setDeletion] = useState<DocumentDeletion | null>(null)
   const [slugChange, setSlugChange] = useState<SlugChange | null>(null)
   const [showExport, setShowExport] = useState(false)
+  const [showAiCopy, setShowAiCopy] = useState(false)
   const [outline, setOutline] = useState<DocumentOutline | null>(null)
   const currentAnchor = useRef<string | null>(null)
   const [mobilePanel, setMobilePanel] = useState<MobilePanel | null>(null)
@@ -594,6 +596,7 @@ export default function Demo() {
     setSelection(nextSelection)
     setArticle(null)
     setPreparedEditor(null)
+    setShowAiCopy(false)
     setOperationStatus('')
     if (id === null) {
       skeletonShownAt.current = null
@@ -896,6 +899,18 @@ export default function Demo() {
           </button>
           <button
             type="button"
+            className="playground-ai-button"
+            aria-label="复制给 AI"
+            aria-haspopup="dialog"
+            title="复制给 AI"
+            disabled={!editor}
+            onClick={() => setShowAiCopy(true)}
+          >
+            <LuSparkles size={15} aria-hidden="true" />
+            AI
+          </button>
+          <button
+            type="button"
             className="playground-import-button"
             aria-label="导入"
             title="导入"
@@ -1115,6 +1130,17 @@ export default function Demo() {
           onSave={(slug) => void handleSaveSlug(slug)}
         />
       )}
+      {editable && showAiCopy && selection && editor && (
+        <DocumentAiCopyDialog
+          documentId={selection.id}
+          onClose={() => setShowAiCopy(false)}
+          onCopied={() => {
+            if (currentSelection.current !== selection) return
+            setShowAiCopy(false)
+            setOperationStatus('已复制给 AI')
+          }}
+        />
+      )}
       {showExport && documents && (
         <Suspense fallback={null}>
           <DocumentExportDialog
@@ -1174,6 +1200,7 @@ export default function Demo() {
                 commitRichDraft()
                 if (currentSelection.current) flush(currentSelection.current.id)
                 focusSelection.current = null
+                setShowAiCopy(false)
                 if (sourceMode) switchToRichEditor()
               }
               setEditable(nextEditable)
