@@ -1,5 +1,5 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { NodeSelection, TextSelection } from '@tiptap/pm/state'
+import { AllSelection, NodeSelection, TextSelection, type EditorState } from '@tiptap/pm/state'
 import { getMarkRange, useEditorState, type Editor } from '@tiptap/react'
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus'
 import type {} from '@tiptap/starter-kit' // Load the extension command declarations.
@@ -27,6 +27,26 @@ function hasMenuFocus({ editor, element, view }: Parameters<NonNullable<BubbleMe
     return editor.isEditable && (view.hasFocus() || element.contains(element.ownerDocument.activeElement))
 }
 
+function getSelectedFormatting({ doc, schema, selection }: EditorState) {
+    const headings: number[] = []
+    let hasMarks = false
+    if ((selection instanceof TextSelection || selection instanceof AllSelection) && !selection.empty) {
+        const { from, to } = selection
+        doc.nodesBetween(from, to, (node, pos) => {
+            hasMarks ||= node.marks.length > 0
+            if (node.type === schema.nodes.heading && to > pos + 1 && from < pos + node.nodeSize - 1) {
+                headings.push(pos)
+            }
+        })
+    }
+    return { hasMarks, headings }
+}
+
+function canToggleTextMarks(editor: Editor) {
+    const commands = editor.can()
+    return commands.toggleBold() || commands.toggleItalic() || commands.toggleStrike() || commands.toggleUnderline()
+}
+
 function getSelectedLink(editor: Editor) {
     const { doc, schema, selection } = editor.state
     if (!(selection instanceof TextSelection)) return null
@@ -49,11 +69,12 @@ function getMathConversion(doc: ProseMirrorNode, selection: NodeSelection) {
 }
 
 export default function MyBubbleMenu({ editor, scrollTarget, portalContainer, dialogOpen, onReplaceImage, onReplaceMedia, onEditMath }: Props): ReactElement {
-    const { bold, italic, strike, underline, linkActive, canSetLink, canSetTextColor, canSetHighlight, textColor, highlight, mathConversion } = useEditorState({
+    const { bold, italic, strike, underline, canToggleMarks, canClearFormatting, linkActive, canSetLink, canSetTextColor, canSetHighlight, textColor, highlight, mathConversion } = useEditorState({
         editor,
         selector: ({ editor }) => {
             const { selection } = editor.state
             const hasTextSelection = selection instanceof TextSelection && !selection.empty
+            const { hasMarks, headings } = getSelectedFormatting(editor.state)
             const textColor: string | null = editor.getAttributes('textStyle').color
             const highlight: string | null = editor.getAttributes('highlight').color
             return {
@@ -61,6 +82,8 @@ export default function MyBubbleMenu({ editor, scrollTarget, portalContainer, di
                 italic: editor.isActive('italic'),
                 strike: editor.isActive('strike'),
                 underline: editor.isActive('underline'),
+                canToggleMarks: !selection.empty && !(selection instanceof NodeSelection) && canToggleTextMarks(editor),
+                canClearFormatting: hasMarks || headings.length > 0,
                 linkActive: !!getSelectedLink(editor),
                 canSetLink: hasTextSelection && editor.can().setLink({ href: '#' }),
                 canSetTextColor: hasTextSelection && editor.can().setMark('textStyle'),
@@ -113,6 +136,20 @@ export default function MyBubbleMenu({ editor, scrollTarget, portalContainer, di
         })
     }
 
+    function clearFormatting() {
+        const { state } = editor
+        const { hasMarks, headings } = getSelectedFormatting(state)
+        if (!editor.isEditable || (!hasMarks && !headings.length)) return
+
+        editor.chain().focus().unsetAllMarks({ ignoreClearable: true }).command(({ tr }) => {
+            for (const pos of headings) {
+                const from = tr.mapping.map(pos)
+                tr.setBlockType(from, from + 1, state.schema.nodes.paragraph)
+            }
+            return true
+        }).run()
+    }
+
     function convertMath() {
         const { doc, selection } = editor.state
         if (!editor.isEditable || !isMathSelection(selection)) return
@@ -143,44 +180,49 @@ export default function MyBubbleMenu({ editor, scrollTarget, portalContainer, di
                     if (!hasMenuFocus(context) || state.selection instanceof NodeSelection || state.selection.empty) return false
                     if (!state.doc.textBetween(from, to)) return false
 
-                    const commands = editor.can()
-                    return commands.toggleBold() || commands.toggleItalic() || commands.toggleStrike() || commands.toggleUnderline()
+                    if (canToggleTextMarks(editor)) return true
+                    const { hasMarks, headings } = getSelectedFormatting(state)
+                    return hasMarks || headings.length > 0
                 }}
             >
-                <button
-                    type="button"
-                    aria-label="Bold"
-                    aria-pressed={bold}
-                    onClick={() => editor.chain().focus().toggleBold().run()}
-                >
-                    <LuBold aria-hidden="true" />
-                </button>
-                <button
-                    type="button"
-                    aria-label="Italic"
-                    aria-pressed={italic}
-                    onClick={() => editor.chain().focus().toggleItalic().run()}
-                >
-                    <LuItalic aria-hidden="true" />
-                </button>
-                <button
-                    type="button"
-                    aria-label="Strikethrough"
-                    aria-pressed={strike}
-                    title="删除线"
-                    onClick={() => editor.chain().focus().toggleStrike().run()}
-                >
-                    <LuStrikethrough aria-hidden="true" />
-                </button>
-                <button
-                    type="button"
-                    aria-label="Underline"
-                    aria-pressed={underline}
-                    title="下划线"
-                    onClick={() => editor.chain().focus().toggleUnderline().run()}
-                >
-                    <LuUnderline aria-hidden="true" />
-                </button>
+                {canToggleMarks && (
+                    <>
+                        <button
+                            type="button"
+                            aria-label="Bold"
+                            aria-pressed={bold}
+                            onClick={() => editor.chain().focus().toggleBold().run()}
+                        >
+                            <LuBold aria-hidden="true" />
+                        </button>
+                        <button
+                            type="button"
+                            aria-label="Italic"
+                            aria-pressed={italic}
+                            onClick={() => editor.chain().focus().toggleItalic().run()}
+                        >
+                            <LuItalic aria-hidden="true" />
+                        </button>
+                        <button
+                            type="button"
+                            aria-label="Strikethrough"
+                            aria-pressed={strike}
+                            title="删除线"
+                            onClick={() => editor.chain().focus().toggleStrike().run()}
+                        >
+                            <LuStrikethrough aria-hidden="true" />
+                        </button>
+                        <button
+                            type="button"
+                            aria-label="Underline"
+                            aria-pressed={underline}
+                            title="下划线"
+                            onClick={() => editor.chain().focus().toggleUnderline().run()}
+                        >
+                            <LuUnderline aria-hidden="true" />
+                        </button>
+                    </>
+                )}
                 {canSetLink && (
                     <button
                         type="button"
@@ -211,6 +253,14 @@ export default function MyBubbleMenu({ editor, scrollTarget, portalContainer, di
                         open={openColor === 'highlight'}
                         onOpenChange={(open) => updateColorPicker('highlight', open)}
                     />
+                )}
+                {canClearFormatting && (
+                    <button type="button" aria-label="清除格式" title="清除格式" onClick={clearFormatting}>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M2.5 19 8.5 4l4 10M4.5 14h8" />
+                            <path d="m11.5 18 7-7 4 4-7 7zM14 15.5l4 4" />
+                        </svg>
+                    </button>
                 )}
             </BubbleMenu>
             <MediaMenu

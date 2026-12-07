@@ -9,6 +9,12 @@ const MarkdownParagraph = Paragraph.extend({
         }
         return this.parent!(token, helpers)
     },
+    renderMarkdown(node, helpers, context) {
+        // Clearing marks can expose a literal Markdown block marker at the start of a paragraph.
+        return this.parent!(node, helpers, context)
+            .replace(/^( {0,3})(?=(?:#{1,6}|[-+])(?:[ \t]|$)|-(?:[ \t]*-){2,}[ \t]*$)/, '$1\\')
+            .replace(/^( {0,3}\d{1,9})(?=[.)](?:[ \t]|$))/, '$1\\')
+    },
 })
 
 export default MarkdownParagraph

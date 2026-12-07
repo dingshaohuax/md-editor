@@ -20,7 +20,7 @@ import { VizelIcon, useVizelIconContext, type VizelIconProps } from '@vizel/reac
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactElement, type ReactNode, type RefObject } from 'react'
 import type { IconType } from 'react-icons'
 import {
-    LuArrowDown, LuArrowLeft, LuArrowRight, LuArrowRightLeft, LuAudioLines, LuClipboard, LuCode, LuCopyPlus, LuGitGraph,
+    LuArrowDown, LuArrowLeft, LuArrowRight, LuArrowRightLeft, LuAudioLines, LuClipboard, LuCode, LuGitGraph,
     LuHeading1, LuHeading2, LuHeading3, LuHeading4, LuHeading5, LuHeading6, LuImage, LuList, LuListOrdered,
     LuMessageSquareWarning, LuPilcrow, LuPlus, LuQuote, LuScissors, LuSigma, LuTable, LuTrash2, LuVideo, LuX,
 } from 'react-icons/lu'
@@ -46,7 +46,6 @@ const blockMenuLocale = createVizelLocale({
     blockMenu: {
         label: '块菜单',
         delete: '删除',
-        duplicate: '复制块',
         copy: '复制',
         cut: '剪切',
         turnInto: '转化为',
@@ -71,7 +70,7 @@ const blockMenuLocale = createVizelLocale({
 const blockMenuNodeTypes = createVizelNodeTypes(blockMenuLocale).filter(({ name }) => name !== 'taskList')
 const blockMenuHeadingTypes = blockMenuNodeTypes.filter(({ name }) => /^heading[1-6]$/.test(name))
 const blockMenuNonHeadingTypes = blockMenuNodeTypes.filter((nodeType) => !blockMenuHeadingTypes.includes(nodeType))
-const blockMenuActions = createVizelBlockMenuActions(blockMenuLocale)
+const blockMenuActions = createVizelBlockMenuActions(blockMenuLocale).filter(({ id }) => id !== 'duplicate')
 const blockHighlightKey = new PluginKey<DecorationSet>('mdEditorBlockHighlight')
 const enabledItem = 'button[role="menuitem"]:not(:disabled, [aria-disabled="true"])'
 
@@ -153,7 +152,6 @@ const blockMenuIcons: Partial<Record<VizelIconProps['name'], IconType>> = {
     callout: LuMessageSquareWarning,
     clipboard: LuClipboard,
     codeBlock: LuCode,
-    copyPlus: LuCopyPlus,
     heading1: LuHeading1,
     heading2: LuHeading2,
     heading3: LuHeading3,
@@ -340,6 +338,36 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
     function closeSubmenu() {
         returnFocusTo.current = submenu
         setSubmenu(null)
+    }
+
+    async function writeBlockToClipboard() {
+        const { view } = editor
+        const { ownerDocument } = view.dom
+        const browser = ownerDocument.defaultView
+        const clipboard = browser?.navigator.clipboard
+
+        if (browser && clipboard?.write && browser.ClipboardItem) {
+            const selection = NodeSelection.create(editor.state.doc, pos)
+            const { dom, text } = view.serializeForClipboard(selection.content())
+            try {
+                await clipboard.write([new browser.ClipboardItem({
+                    'text/html': new Blob([dom.innerHTML], { type: 'text/html' }),
+                    'text/plain': new Blob([text], { type: 'text/plain' }),
+                })])
+                return
+            } catch {
+                // The editor can still handle the browser's native clipboard event.
+            }
+        }
+
+        if (editor.isDestroyed || !editor.isEditable || editor.state.doc.nodeAt(pos) !== node) return
+        const { doc, selection, storedMarks } = view.state
+        editor.commands.setNodeSelection(pos)
+        view.focus()
+        ownerDocument.execCommand('copy')
+        if (!editor.isDestroyed && view.state.doc === doc) {
+            view.dispatch(view.state.tr.setSelection(selection).setStoredMarks(storedMarks))
+        }
     }
 
     function turnInto(nodeType: VizelNodeTypeOption) {
@@ -607,7 +635,10 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
                             className={isDestructive ? 'is-destructive' : undefined}
                             disabled={action.isEnabled ? !action.isEnabled(editor, node) : undefined}
                             onClick={() => {
-                                action.run(editor, pos, node)
+                                if (editor.state.doc.nodeAt(pos) === node) {
+                                    if (action.id === 'copy') void writeBlockToClipboard()
+                                    else action.run(editor, pos, node)
+                                }
                                 closeMenu()
                             }}
                         />

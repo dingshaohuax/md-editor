@@ -3,12 +3,13 @@ import { test } from 'node:test'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import EditorMarkdown from '../src/extensions/editor-markdown.ts'
+import MarkdownParagraph from '../src/extensions/paragraph.ts'
 import { textColorExtensions } from '../src/extensions/text-colors.ts'
 
 function createEditor(t, content) {
   const editor = new Editor({
     element: null,
-    extensions: [StarterKit, ...textColorExtensions, EditorMarkdown],
+    extensions: [StarterKit.configure({ paragraph: false }), MarkdownParagraph, ...textColorExtensions, EditorMarkdown],
     content,
     contentType: 'markdown',
   })
@@ -106,6 +107,17 @@ test('literal double equals remain ordinary text', (t) => {
   const editor = createEditor(t, source)
   assert.deepEqual(editor.getJSON().content[0].content, [{ type: 'text', text: source }])
   assert.equal(editor.getMarkdown(), source)
+})
+
+test('cleared formatting leaves literal Markdown block markers as paragraph text', (t) => {
+  const editor = createEditor(t, '正文')
+
+  for (const text of ['# heading', '- bullet', '+ bullet', '1. numbered', '1) numbered', '---']) {
+    editor.commands.setContent(`**${text}**`, { contentType: 'markdown' })
+    editor.chain().selectAll().unsetAllMarks().run()
+    editor.commands.setContent(editor.getMarkdown(), { contentType: 'markdown' })
+    assert.deepEqual(editor.getJSON().content, [{ type: 'paragraph', content: [{ type: 'text', text }] }])
+  }
 })
 
 test('invalid styles cannot add HTML attributes to Markdown output', (t) => {
