@@ -44,7 +44,7 @@ Worker 位于 `apps/worker/`。Hono 负责路由和请求校验。Worker 通过 
 
 读取接口可直接调用。写入接口要求 `Authorization` 请求头。Playground 保存标题和正文、插入子文档、设置别名、移动和删除文档、批量导入及上传附件时会自动发送演示令牌。通过 `POST /api/documents` 通用新建文档，或通过 `PATCH /api/documents/:id` 直接更新上级或排序时，必须使用 `Authorization: Bearer <WRITE_TOKEN>`。
 
-「复制给 AI」生成的说明提供 API 基础地址和请求示例。外部客户端调用时同样需要按所用接口设置写入授权。带 JSON 请求体的请求使用 `Content-Type: application/json`。
+「复制给 AI」生成的说明包含 API 基础地址、请求示例，以及 Playground 写入操作可直接使用的公开演示授权头。它不会读取或复制私密的 `WRITE_TOKEN`。需要私密令牌的操作，请在客户端环境中设置 `WRITE_TOKEN`，值须与 Worker 的配置一致。带 JSON 请求体的请求使用 `Content-Type: application/json`。
 
 ## 本地运行
 

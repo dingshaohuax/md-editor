@@ -24,7 +24,8 @@ type UploadFolder = `documents/${number}` | `imports/${string}`
 type UploadResponse = { url?: string; error?: string }
 
 const api = axios.create({ timeout: 10_000 })
-const writeHeaders = { Authorization: 'Bearer md-editor-playground-save' }
+export const playgroundWriteAuthorization = 'Bearer md-editor-playground-save'
+const writeHeaders = { Authorization: playgroundWriteAuthorization }
 const maxUploadBytes = 50 * 1024 * 1024
 
 export function getPlaygroundApiBaseUrl(): string {
