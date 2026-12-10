@@ -18,11 +18,15 @@ import {
   type DocumentPlacement,
   type PlaygroundDocumentNode,
 } from '../../api'
-import { exportDocuments } from '../../document-export'
-import { countDocuments, findDocument, moveDocumentBranch, updateDocumentNode, type DocumentMove } from '../../document-position'
+import { exportDocuments } from '../../documents/export'
+import { countDocuments, findDocument, moveDocumentBranch, updateDocumentNode, type DocumentMove } from '../../documents/tree'
 import { usePlaygroundAutosave, type PlaygroundSaveStatus } from '../../hooks/use-playground-autosave'
-import { playgroundDocumentPath, readPlaygroundDocumentKey, restorePlaygroundPathFromFallback } from '../../playground-path'
-import { defaultPlaygroundTheme, playgroundColorThemes, playgroundThemeStorageKey, type PlaygroundThemePreference } from '../../playground-theme'
+import { discardInitialArticle, readInitialSelection, usePlaygroundBootstrap } from '../../hooks/use-playground-bootstrap'
+import {
+  decodeHeadingHash, playgroundDocumentPath, pushHeadingHash, readDocumentLink, restorePlaygroundPathFromFallback,
+  syncDocumentCanonical, writeDocumentLink, type DocumentLinkChange,
+} from '../../playground/path'
+import { defaultPlaygroundTheme, playgroundColorThemes, playgroundThemeStorageKey, type PlaygroundThemePreference } from '../../playground/theme'
 import DeleteDocumentDialog from '../document-dialogs/delete-document-dialog'
 import DocumentAiCopyDialog from '../document-dialogs/document-ai-copy-dialog'
 import DocumentSlugDialog from '../document-dialogs/document-slug-dialog'
@@ -37,11 +41,9 @@ const SourceEditor = lazy(() => import('./source-editor'))
 
 type EditorCreate = NonNullable<ComponentProps<typeof Editor>['onCreate']>
 type EditorInstance = Parameters<EditorCreate>[0]['editor']
-type DocumentSelection = { id: number; attempt: number; initialMarkdown?: string }
-type HistoryMethod = 'pushState' | 'replaceState'
-type DocumentLinkChange = { method: HistoryMethod; preserveHash: boolean }
+type DocumentSelection = { id: number; attempt: number; initialMarkdown?: string; initialTitle?: string }
 type DocumentFocus = 'title' | 'body'
-type DocumentSelectOptions = { focus?: DocumentFocus; initialMarkdown?: string; history?: HistoryMethod; preserveHash?: boolean }
+type DocumentSelectOptions = { focus?: DocumentFocus; initialMarkdown?: string; history?: DocumentLinkChange['method']; preserveHash?: boolean }
 type AnchorRequest = { documentId: number; hash: string }
 type DocumentList = { nodes: PlaygroundDocumentNode[] } | { error: string }
 type ChildInsertion =
@@ -90,8 +92,7 @@ const importErrorMessages: Partial<Record<number, string>> = {
   503: '导入服务暂不可用。',
 }
 
-const skeletonDelay = 180
-const minimumSkeletonTime = 120
+const documentSwitchSkeletonDelay = 600
 const richDraftDelay = 250
 const untitledDocumentTitle = '未命名文档'
 const editableStorageKey = 'md-editor:playground-editable'
@@ -115,39 +116,6 @@ function combineSaveStatus(content: PlaygroundSaveStatus | undefined, title: Pla
     : title?.state === 'error' ? title
     : content?.state === 'saving' || content?.state === 'pending' ? content
     : title ?? content
-}
-
-function readDocumentLink(nodes: PlaygroundDocumentNode[]) {
-  const key = readPlaygroundDocumentKey(window.location.pathname)
-  if (key === null) return { id: nodes[0]?.id ?? null, unresolved: false }
-
-  const normalized = key.trim().normalize('NFC').toLowerCase().normalize('NFC')
-  const node = /^[0-9]+$/.test(normalized)
-    ? findDocument(nodes, (item) => item.id === Number(normalized))
-    : findDocument(nodes, (item) => item.slug === normalized)
-  return { id: node?.id ?? null, unresolved: !node }
-}
-
-function writeDocumentLink(node: PlaygroundDocumentNode | null, { method, preserveHash }: DocumentLinkChange) {
-  const path = playgroundDocumentPath(node ? (node.slug ?? String(node.id)) : null)
-  const { location, history } = window
-  const hash = preserveHash ? location.hash : ''
-  if (location.pathname === path && location.hash === hash && !location.search) return
-  history[method](history.state, '', path + hash)
-}
-
-function pushHeadingHash(fragment: string | null) {
-  const { location, history } = window
-  const hash = fragment === null ? '' : `#${encodeURIComponent(fragment)}`
-  if (location.hash !== hash) history.pushState(history.state, '', location.pathname + location.search + hash)
-}
-
-function decodeHeadingHash(hash: string): string | null {
-  try {
-    return decodeURIComponent(hash.slice(1))
-  } catch {
-    return null
-  }
 }
 
 function removeDocumentBranch(nodes: PlaygroundDocumentNode[], id: number, parentId: number | null = null): RemovedDocumentBranch | null {
@@ -201,7 +169,7 @@ export default function Demo() {
   const nextLinkChange = useRef<DocumentLinkChange>({ method: 'replaceState', preserveHash: true })
   const [anchorRequest, setAnchorRequest] = useState<AnchorRequest | null>(null)
   const [unresolvedLink, setUnresolvedLink] = useState(false)
-  const titleInput = useRef<HTMLInputElement>(null)
+  const titleInput = useRef<HTMLTextAreaElement>(null)
   const focusRequest = useRef<{ selection: DocumentSelection; target: DocumentFocus } | null>(null)
   const [article, setArticle] = useState<LoadedArticle | { selection: DocumentSelection; markdown: null } | null>(null)
   const { status: contentSaveStatus, getDraft, restoreDraft, initialize, updateDraft, saveNow, flush, forget } = usePlaygroundAutosave(selection?.id ?? null)
@@ -212,7 +180,7 @@ export default function Demo() {
   const saveStatus = combineSaveStatus(contentSaveStatus, titleSaveStatus)
   const [displayedEditor, setDisplayedEditor] = useState<DocumentEditor | null>(null)
   const [preparedEditor, setPreparedEditor] = useState<DocumentEditor | null>(null)
-  const skeletonShownAt = useRef<number | null>(null)
+  const [slowSelection, setSlowSelection] = useState<DocumentSelection | null>(null)
   const [toolbarTarget, setToolbarTarget] = useState<HTMLElement | null>(null)
   const [compactToolbar, setCompactToolbar] = useState(false)
   const toolbarPopoverId = useId()
@@ -257,14 +225,30 @@ export default function Demo() {
     }
     return pendingMoves.reduce((nodes, move) => moveDocumentBranch(nodes, move) ?? nodes, titledDocuments)
   }, [confirmedDocuments, editedTitles, pendingMoves])
-  const selectedTitle = selection && documents ? findDocument(documents, (node) => node.id === selection.id)?.title : undefined
+  const currentDocument = selection && documents ? findDocument(documents, (node) => node.id === selection.id) : undefined
+
+  function documentTitleFor(target: DocumentSelection) {
+    const node = target === selection ? currentDocument : documents && findDocument(documents, (item) => item.id === target.id)
+    return editedTitles.get(target.id) ?? node?.title ?? target.initialTitle
+  }
+
+  const selectedTitle = selection ? documentTitleFor(selection) : undefined
+  const pageTitle = selectedTitle ?? (documents ? '组件演示' : undefined)
   const articleError = article?.markdown === null
-  const editorLoading = documentList === null || (selection !== null && !articleError && editor === null)
-  const showSkeleton = editorLoading && !displayedEditor
+  const editorLoading = selection ? !articleError && editor === null : documentList === null
+  const pendingSwitch = displayedEditor && !editor && !articleError ? selection : null
+  const showSwitchSkeleton = pendingSwitch !== null && slowSelection === pendingSwitch
+  const showSkeleton = editorLoading && (!displayedEditor || showSwitchSkeleton)
   const outlineLoading = editorLoading || (editor !== null && outline?.selection !== selection)
-  const showOutlineSkeleton = outlineLoading && !outline?.items.length
+  const showOutlineSkeleton = outlineLoading && !displayedEditor && !outline?.items.length
   const activeTitle = outline?.items.find((item) => item.id === outline.activeId)?.title
   const scrollTarget = editor && !outlineLoading ? getEditorScrollTarget(editor) : null
+
+  useEffect(() => {
+    if (!pendingSwitch) return
+    const timeout = window.setTimeout(() => setSlowSelection(pendingSwitch), documentSwitchSkeletonDelay)
+    return () => window.clearTimeout(timeout)
+  }, [pendingSwitch])
 
   const closeMobilePanel = useCallback(() => {
     if (!mobilePanel) return
@@ -335,6 +319,12 @@ export default function Demo() {
 
   useEffect(() => {
     restorePlaygroundPathFromFallback()
+    const initialSelection = currentSelection.current === null ? readInitialSelection() : null
+    if (initialSelection) {
+      currentSelection.current = initialSelection
+      setSelection(initialSelection)
+      if (window.location.hash) setAnchorRequest({ documentId: initialSelection.id, hash: window.location.hash })
+    }
     const controller = new AbortController()
     void listPlaygroundDocuments(controller.signal).then(
       (nodes) => {
@@ -390,7 +380,6 @@ export default function Demo() {
       },
       () => {
         if (!controller.signal.aborted && currentSelection.current === selection) {
-          skeletonShownAt.current = null
           setDisplayedEditor(null)
           setArticle({ selection, markdown: null })
           setOutline({ selection, items: [], activeId: null })
@@ -400,35 +389,15 @@ export default function Demo() {
     return () => controller.abort()
   }, [restoreDraft, selection])
 
-  useEffect(() => {
-    if (!selection || !displayedEditor || editor || preparedEditor?.article.selection === selection) return
-
-    const timeout = window.setTimeout(() => {
-      if (currentSelection.current !== selection) return
-      skeletonShownAt.current = performance.now()
-      setDisplayedEditor(null)
-      setOutline(null)
-    }, skeletonDelay)
-    return () => window.clearTimeout(timeout)
-  }, [displayedEditor, editor, preparedEditor, selection])
-
-  useLayoutEffect(() => {
-    if (!preparedEditor || preparedEditor === displayedEditor || preparedEditor.article.selection !== selection) return
-
-    const reveal = () => {
-      if (currentSelection.current !== selection) return
-      skeletonShownAt.current = null
-      setDisplayedEditor(preparedEditor)
-    }
-
-    const remaining = skeletonShownAt.current === null ? 0 : minimumSkeletonTime - (performance.now() - skeletonShownAt.current)
-    if (remaining <= 0) {
-      reveal()
-      return
-    }
-    const timeout = window.setTimeout(reveal, remaining)
-    return () => window.clearTimeout(timeout)
-  }, [displayedEditor, preparedEditor, selection])
+  const nextEditor = preparedEditor?.article.selection === selection && preparedEditor !== displayedEditor ? preparedEditor : null
+  const revealEditor = useCallback(() => {
+    if (nextEditor && currentSelection.current === nextEditor.article.selection) setDisplayedEditor(nextEditor)
+  }, [nextEditor])
+  usePlaygroundBootstrap(
+    nextEditor && !nextEditor.instance.isDestroyed ? nextEditor.instance.view.dom : null,
+    editor && !editor.isDestroyed ? editor.view.dom : null,
+    revealEditor,
+  )
 
   useLayoutEffect(() => {
     if (selection?.attempt && (editor || showSkeleton || articleError)) {
@@ -547,8 +516,12 @@ export default function Demo() {
     if (!sourceComposing.current) recordDraft(entry, markdown)
   }
 
-  function recordTitleDraft(selection: DocumentSelection, value: string) {
+  function recordTitleDraft(selection: DocumentSelection, input: string) {
     if (currentSelection.current !== selection) return
+
+    const value = input.replace(/[\r\n]/g, '')
+    setTitleEdit({ selection, value })
+    if (titleComposing.current === selection) return
 
     const title = value.trim() || untitledDocumentTitle
     setOperationStatus('')
@@ -644,6 +617,8 @@ export default function Demo() {
     }
 
     if (previousSelection) {
+      // The initial fallback belongs to the document we are leaving, even if the next load fails.
+      discardInitialArticle()
       commitRichDraft()
       flush(previousSelection.id)
       flushTitle(previousSelection.id)
@@ -660,7 +635,6 @@ export default function Demo() {
     setShowAiCopy(false)
     setOperationStatus('')
     if (id === null) {
-      skeletonShownAt.current = null
       setDisplayedEditor(null)
       setOutline(null)
     }
@@ -692,13 +666,17 @@ export default function Demo() {
   }, [documents, handleDocumentSelect])
 
   useEffect(() => {
-    if (!documents || unresolvedLink || currentSelection.current !== selection) return
+    if (!documents || currentSelection.current !== selection || (selection && !currentDocument)) return
 
-    const node = selection ? findDocument(documents, (item) => item.id === selection.id) : null
-    if (node === undefined) return
-    writeDocumentLink(node, nextLinkChange.current)
+    const path = currentDocument ? playgroundDocumentPath(currentDocument.slug ?? String(currentDocument.id)) : null
+    if (!unresolvedLink) writeDocumentLink(path ?? playgroundDocumentPath(), nextLinkChange.current)
+    syncDocumentCanonical(path)
     nextLinkChange.current = { method: 'replaceState', preserveHash: true }
-  }, [documents, selection, unresolvedLink])
+  }, [currentDocument, documents, selection, unresolvedLink])
+
+  useEffect(() => {
+    if (pageTitle !== undefined && document.title !== pageTitle) document.title = pageTitle
+  }, [pageTitle])
 
   useEffect(() => {
     if (showSource || !anchorRequest || !editor || selection !== currentSelection.current || selection?.id !== anchorRequest.documentId) return
@@ -778,7 +756,7 @@ export default function Demo() {
     setChildInsertion(null)
 
     try {
-      const { prepareDocumentImport } = await import('../../document-import')
+      const { prepareDocumentImport } = await import('../../documents/import')
       const imported = await prepareDocumentImport(file, controller.signal)
       if (controller.signal.aborted) return
 
@@ -906,9 +884,17 @@ export default function Demo() {
     else setMobilePanel(panel)
   }
 
-  const listError = documentList && 'error' in documentList ? documentList.error : null
+  const listFeedback = documentList && 'error' in documentList ? (
+    <div className="playground-document-feedback">
+      <p role="status">{documentList.error}</p>
+      <button type="button" onClick={() => {
+        setDocumentList(null)
+        setListAttempt((attempt) => attempt + 1)
+      }}>重试</button>
+    </div>
+  ) : null
   const incomingArticle = article && article.selection === selection && article.markdown !== null && article !== displayedArticle ? article : null
-  const feedbackMessage = listError ?? (unresolvedLink ? '未找到此链接对应的文档。' : articleError ? '无法加载这篇文档。' : '暂无文档。')
+  const feedbackMessage = unresolvedLink ? '未找到此链接对应的文档。' : articleError ? '无法加载这篇文档。' : '暂无文档。'
   const creatingChild = childInsertion !== null && childInsertion.state !== 'failed'
   const treeActionsDisabled = creatingChild || importing || deletion !== null || slugChange !== null
   const importDisabled = documents === null || treeActionsDisabled || pendingMoves.length > 0
@@ -916,9 +902,6 @@ export default function Demo() {
   const toolbarFeedback = importing ? '正在导入…' : childStatus || operationStatus || (pendingMoves.length ? '正在保存目录…' : '')
   const toolbarSaveStatus = editable && !toolbarFeedback ? saveStatus : undefined
   const toolbarStatus = toolbarFeedback || getSaveLabel(toolbarSaveStatus)
-  const currentDocument = showExport && documents && selection
-    ? findDocument(documents, (node) => node.id === selection.id)
-    : undefined
   const exportMarkdown = displayedArticle?.selection === selection ? currentMarkdown
     : article?.selection === selection ? article.markdown : null
   const modeActionLabel = editable ? '只读' : '编辑'
@@ -1049,6 +1032,7 @@ export default function Demo() {
           id={documentMenuId}
           nodes={documents}
           loading={documentList === null}
+          fallback={selection ? listFeedback : null}
           selectedId={selection?.id ?? null}
           editable={editable}
           treeActionsDisabled={treeActionsDisabled}
@@ -1061,7 +1045,7 @@ export default function Demo() {
           onMoveDocument={handleMoveDocument}
         />
         <div className="playground-document-loading-status" role="status">
-          {editorLoading && (selection ? '正在加载文档…' : '正在加载文档列表…')}
+          {showSkeleton && (selection ? '正在加载文档…' : '正在加载文档列表…')}
         </div>
         <div className="playground-editor" ref={editorPane} tabIndex={-1} role="region" aria-label="文档正文" aria-busy={editorLoading || undefined}>
           {[displayedArticle, incomingArticle].map((entry) => {
@@ -1069,12 +1053,12 @@ export default function Demo() {
             const visible = entry === displayedArticle
             const active = visible && entry.selection === selection
             const sourceVisible = visible && showSource
-            const title = documents ? findDocument(documents, (node) => node.id === entry.selection.id)?.title : undefined
+            const title = documentTitleFor(entry.selection)
             return (
               <div
                 className="playground-document-editor"
                 key={entry.selection.attempt}
-                data-pending={!visible || undefined}
+                data-pending={!visible || showSwitchSkeleton || undefined}
                 data-source={sourceVisible || undefined}
                 inert={!active}
                 onCompositionEnd={active && editor && !sourceVisible ? () => queueMicrotask(() => scheduleRichDraft(entry, editor)) : undefined}
@@ -1082,18 +1066,14 @@ export default function Demo() {
                 {title !== undefined && (
                   <div className="playground-document-header">
                     {editable && active ? (
-                      <input
+                      <textarea
                         ref={titleInput}
-                        type="text"
+                        rows={1}
                         className="playground-document-title"
                         aria-label="文档标题"
                         placeholder="请输入标题"
                         value={titleEdit?.selection === entry.selection ? titleEdit.value : title === untitledDocumentTitle ? '' : title}
-                        onChange={(event) => {
-                          const { value } = event.currentTarget
-                          setTitleEdit({ selection: entry.selection, value })
-                          if (titleComposing.current !== entry.selection) recordTitleDraft(entry.selection, value)
-                        }}
+                        onChange={(event) => recordTitleDraft(entry.selection, event.currentTarget.value)}
                         onCompositionStart={() => { titleComposing.current = entry.selection }}
                         onCompositionEnd={(event) => {
                           titleComposing.current = null
@@ -1159,20 +1139,14 @@ export default function Demo() {
               <p><Skeleton count={3.7} /></p>
               <p><Skeleton count={2.45} /></p>
             </div>
-          ) : !editorLoading && !editor && (
+          ) : !editorLoading && !editor && (listFeedback ?? (
             <div className="playground-document-feedback">
               <p role="status">{feedbackMessage}</p>
-              {listError && (
-                <button type="button" onClick={() => {
-                  setDocumentList(null)
-                  setListAttempt((attempt) => attempt + 1)
-                }}>重试</button>
-              )}
               {articleError && selection && (
                 <button type="button" onClick={() => handleDocumentSelect(selection.id, { history: 'replaceState', preserveHash: true })}>重试</button>
               )}
             </div>
-          )}
+          ))}
           {editor && selection && documents && (
             <DocumentNavigation
               nodes={documents}

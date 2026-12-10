@@ -3,7 +3,7 @@ title: 文档站与在线演示
 description: 知道去哪里写文档、改导航、接组件演示。
 ---
 
-Astro 把文档和演示打成一个静态站。Starlight 提供侧栏和搜索，React 集成负责渲染组件。
+Astro 构建静态文档站和演示入口 `/playground/`。Starlight 提供文档侧栏和搜索。访问具体文章时，Worker 从 D1 读取已保存的标题和正文，将它们填入演示入口的 HTML，再返回文章页面。
 
 ## 加一页文档
 
@@ -25,3 +25,5 @@ import Demo from "../components/demo";
 ```
 
 正文链接用相对路径，Astro 页面用 `import.meta.env.BASE_URL` 拼站内链接。本地预览和 Pages 都从根路径提供文档和演示。
+
+在仓库根目录运行 `pnpm dev` 后，从 Astro 开发服务器打开一篇文档并刷新。Astro 会把文章请求转发给本地 Worker。查看网页源代码即可看到文章标题和正文，编辑器会用页面内嵌的 Markdown 初始化。生产环境的路由配置见[部署 Worker](../../backend/worker/#部署-worker)。

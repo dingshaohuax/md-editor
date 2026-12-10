@@ -1,7 +1,10 @@
 import { Hono } from 'hono'
+import { playgroundArticle } from './playground-article'
 import { documentCors, documentsPath, router, type WorkerEnvironment } from './router'
 
 const app = new Hono<WorkerEnvironment>({ strict: false })
+
+app.get('/playground/:document', playgroundArticle)
 
 // The document routes validate preflight paths before applying CORS.
 app.use('*', (c, next) => c.req.method === 'OPTIONS' ? next() : documentCors(c, next))

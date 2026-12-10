@@ -1,6 +1,6 @@
 import { EditorDialog } from '@dingshaohuax/md-editor'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import { playgroundDocumentPath } from '../../playground-path'
+import { normalizeDocumentSlug, playgroundDocumentPath } from '../../playground/path'
 
 interface DocumentSlugDialogProps {
   document: { id: number; title: string; slug: string | null }
@@ -16,7 +16,7 @@ export default function DocumentSlugDialog({ document, saving, error, onCancel, 
   const errorId = useId()
   const [value, setValue] = useState(document.slug ?? '')
   const slug = value.trim()
-  const preview = playgroundDocumentPath(slug.normalize('NFC').toLowerCase().normalize('NFC') || String(document.id))
+  const preview = playgroundDocumentPath(normalizeDocumentSlug(slug) || document.id)
 
   useLayoutEffect(() => {
     slugRef.current?.select()

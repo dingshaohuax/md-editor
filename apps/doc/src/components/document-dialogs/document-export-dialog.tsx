@@ -1,8 +1,8 @@
 import { EditorDialog } from '@dingshaohuax/md-editor'
 import { useId, useMemo, useState } from 'react'
 import { LuArchive, LuFileText } from 'react-icons/lu'
-import type { DocumentExportSelection } from '../../document-export'
-import { findAssetReferences } from '../../document-export-assets'
+import type { DocumentExportSelection } from '../../documents/export'
+import { findAssetReferences } from '../../documents/asset-references'
 
 interface DocumentExportDialogProps {
   currentDocumentCount: number

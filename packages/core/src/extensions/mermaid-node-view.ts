@@ -10,6 +10,7 @@ export function createMermaidNodeView({ node, editor, view }: NodeViewRendererPr
     dom.dataset.type = 'diagram'
     dom.dataset.vizelDiagram = ''
     dom.contentEditable = 'false'
+    dom.setAttribute('aria-busy', 'true')
 
     const label = ownerDocument.createElement('div')
     label.className = 'vizel-diagram-type'
@@ -46,15 +47,15 @@ export function createMermaidNodeView({ node, editor, view }: NodeViewRendererPr
 
         const target = editing ? draftPreview : preview
         const source = editing ? textarea.value : code
-        if (!source.trim()) {
-            const placeholder = ownerDocument.createElement('div')
-            placeholder.className = 'vizel-diagram-placeholder'
-            placeholder.textContent = '请输入 Mermaid 源码'
-            target.replaceChildren(placeholder)
-            return
-        }
-
+        dom.setAttribute('aria-busy', 'true')
         try {
+            if (!source.trim()) {
+                const placeholder = ownerDocument.createElement('div')
+                placeholder.className = 'vizel-diagram-placeholder'
+                placeholder.textContent = '请输入 Mermaid 源码'
+                target.replaceChildren(placeholder)
+                return
+            }
             renderer.initialize({ theme, fontFamily: 'var(--vizel-font-sans)' })
             const [{ svg }, { default: purify }] = await Promise.all([
                 renderer.render(`md-editor-diagram-${id}-${currentRevision}`, source),
@@ -76,6 +77,8 @@ export function createMermaidNodeView({ node, editor, view }: NodeViewRendererPr
             message.className = 'vizel-diagram-error-display'
             message.textContent = error instanceof Error ? error.message : '预览失败，请检查 Mermaid 源码。'
             target.replaceChildren(message)
+        } finally {
+            if (currentRevision === revision) dom.removeAttribute('aria-busy')
         }
     }
 

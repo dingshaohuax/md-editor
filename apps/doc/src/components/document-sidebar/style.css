@@ -28,10 +28,6 @@
 .playground .playground-sidebar-entry {
   position: relative;
   display: flow-root;
-
-  &[data-editable] > .playground-sidebar-link {
-    padding-inline-end: 2.5rem;
-  }
 }
 
 .playground .playground-sidebar-link {
@@ -40,6 +36,8 @@
   width: 100%;
   margin-block-start: 2px;
   padding: 6px 12px;
+  /* 两种模式都为操作按钮留位，避免切换时标题重新换行。 */
+  padding-inline-end: 2.5rem;
   border: 0;
   border-radius: 8px;
   background: transparent;

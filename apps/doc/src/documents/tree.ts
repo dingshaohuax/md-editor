@@ -1,4 +1,4 @@
-import type { DocumentPlacement, PlaygroundDocumentNode } from './api'
+import type { DocumentPlacement, PlaygroundDocumentNode } from '../api'
 
 export type DocumentMove = { id: number; targetId: number; placement: DocumentPlacement }
 

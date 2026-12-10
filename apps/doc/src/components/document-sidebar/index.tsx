@@ -1,6 +1,6 @@
 import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
 import { DragDropProvider, DragOverlay, useDraggable, useDroppable, type DragEndEvent, type DragMoveEvent } from '@dnd-kit/react'
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { LuEllipsisVertical, LuFilePlus, LuLink2, LuTrash2, LuUpload } from 'react-icons/lu'
 import Skeleton from 'react-loading-skeleton'
 import type { DocumentPlacement, PlaygroundDocumentNode } from '../../api'
@@ -10,6 +10,7 @@ interface DocumentSidebarProps {
   id: string
   nodes: PlaygroundDocumentNode[] | null
   loading: boolean
+  fallback?: ReactNode
   selectedId: number | null
   editable: boolean
   treeActionsDisabled: boolean
@@ -31,7 +32,7 @@ const sensors = [PointerSensor.configure({
     : [new PointerActivationConstraints.Distance({ value: 5 })],
 })]
 
-type DocumentBranchProps = Omit<DocumentSidebarProps, 'id' | 'nodes' | 'loading' | 'onMoveDocument'> & {
+type DocumentBranchProps = Omit<DocumentSidebarProps, 'id' | 'nodes' | 'loading' | 'fallback' | 'onMoveDocument'> & {
   node: PlaygroundDocumentNode
   ancestors: readonly number[]
   dropTarget: DropTarget | null
@@ -77,7 +78,7 @@ function DocumentBranch({ node, ancestors, ...navigation }: DocumentBranchProps)
         data-document-id={node.id}
         data-drop-placement={placement}
       >
-        <div className="playground-sidebar-entry" data-editable={editable || undefined}>
+        <div className="playground-sidebar-entry">
           <button
             ref={handleRef}
             type="button"
@@ -170,7 +171,7 @@ function DocumentBranch({ node, ancestors, ...navigation }: DocumentBranchProps)
 function DocumentDragPreview({ node, selectedId }: { node: PlaygroundDocumentNode; selectedId: number | null }) {
   return (
     <li>
-      <div className="playground-sidebar-entry" data-editable>
+      <div className="playground-sidebar-entry">
         <span className="playground-sidebar-link" aria-current={node.id === selectedId ? 'page' : undefined}>
           {node.title}
         </span>
@@ -184,7 +185,7 @@ function DocumentDragPreview({ node, selectedId }: { node: PlaygroundDocumentNod
   )
 }
 
-export default function DocumentSidebar({ id, nodes, loading, onMoveDocument, ...navigation }: DocumentSidebarProps) {
+export default function DocumentSidebar({ id, nodes, loading, fallback, onMoveDocument, ...navigation }: DocumentSidebarProps) {
   const sidebarRef = useRef<HTMLElement>(null)
   const dragging = useRef(false)
   const keyboardFocus = useRef<{ id: number; button: HTMLButtonElement } | null>(null)
@@ -269,13 +270,13 @@ export default function DocumentSidebar({ id, nodes, loading, onMoveDocument, ..
               <p style={{ paddingInlineStart: '0.75rem' }}><Skeleton width="57%" /></p>
               <p><Skeleton width="61%" /></p>
             </div>
-          ) : nodes && nodes.length > 0 ? (
+          ) : !nodes ? fallback : nodes.length > 0 ? (
             <ul className="playground-sidebar-list">
               {nodes.map((node) => (
                 <DocumentBranch key={node.id} node={node} ancestors={[]} {...navigation} dropTarget={dropTarget} onMoveKey={moveWithKey} />
               ))}
             </ul>
-          ) : nodes && (
+          ) : (
             <p className="playground-sidebar-empty">暂无可打开的文档。</p>
           )}
         </div>

@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
 import { createMiddleware } from 'hono/factory'
+import { parsePlaygroundDocumentKey } from '../../../shared/playground-path'
 import {
   createDocument,
   deleteDocument,
@@ -83,16 +84,6 @@ const maxImportContentBytes = 20 * 1024 * 1024
 
 function isInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value)
-}
-
-function normalizeDocumentSlug(value: unknown): string | null | undefined {
-  if (value === null) return null
-  if (typeof value !== 'string') return undefined
-
-  const slug = value.trim().normalize('NFC').toLowerCase().normalize('NFC')
-  if (Array.from(slug).length > 80 || /^[0-9]+$/.test(slug)) return undefined
-  if (!/^[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:-[\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*$/u.test(slug)) return undefined
-  return slug
 }
 
 const readInput = createMiddleware<WorkerEnvironment>(async (c, next) => {
@@ -202,7 +193,8 @@ router.post('/import', requirePlaygroundOrWriteToken, bodyLimit({
   }
 
   const result = await importDocuments(c.env.DB, parent_id, imported)
-  return result ? c.json(result, 201) : c.json({ error: 'Parent document not found' }, 404)
+  if (!result) return c.json({ error: 'Parent document not found' }, 404)
+  return c.json(result, 201)
 })
 
 router.use('/', allowMethods(['GET', 'POST', 'OPTIONS']))
@@ -277,8 +269,9 @@ router.patch('/:id/slug', requirePlaygroundOrWriteToken, async (c) => {
     return c.json({ error: 'Expected an object containing only slug' }, 400)
   }
 
-  const slug = normalizeDocumentSlug((body as Record<string, unknown>).slug)
-  if (slug === undefined) return c.json({ error: 'Invalid document slug' }, 400)
+  const value = (body as Record<string, unknown>).slug
+  const slug = typeof value === 'string' ? parsePlaygroundDocumentKey(value) : null
+  if (typeof slug === 'number' || (slug === null && value !== null)) return c.json({ error: 'Invalid document slug' }, 400)
 
   const document = await updateDocumentSlug(c.env.DB, c.var.documentId, slug)
   if (document === 'not-found') return c.json({ error: 'Document not found' }, 404)

@@ -198,8 +198,11 @@ html[data-vizel-theme="dark"] .topbar .playground-theme-swatch {
   cursor: default;
 }
 
-.playground .playground-editor {
+.playground {
   --playground-document-padding-inline: 1.5rem 0.5rem;
+}
+
+.playground .playground-editor {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -224,11 +227,8 @@ html[data-vizel-theme="dark"] .topbar .playground-theme-swatch {
   }
 }
 
-.playground .playground-document-header {
-  margin-block: 0.75rem 0.25rem;
-}
-
-.playground .playground-document-title {
+.playground .playground-document-title,
+.playground-snapshot > article > h1 {
   box-sizing: border-box;
   display: block;
   inline-size: 100%;
@@ -243,6 +243,12 @@ html[data-vizel-theme="dark"] .topbar .playground-theme-swatch {
   font-weight: 700;
   line-height: 1.25;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
+
+  &:is(textarea) {
+    field-sizing: content;
+    resize: none;
+  }
 
   &::placeholder {
     color: var(--playground-muted);
@@ -253,6 +259,11 @@ html[data-vizel-theme="dark"] .topbar .playground-theme-swatch {
     outline: none;
     box-shadow: inset 0 -1px color-mix(in srgb, var(--playground-focus, #1765d8) 35%, transparent);
   }
+}
+
+.playground .playground-document-header,
+.playground-snapshot > article > h1 {
+  margin-block: 0.75rem 0.25rem;
 }
 
 .playground .playground-source-loading {
@@ -394,7 +405,7 @@ html[data-vizel-theme="dark"] .topbar .playground-theme-swatch {
     overflow-wrap: anywhere;
   }
 
-  .playground .playground-editor {
+  .playground {
     --playground-document-padding-inline: 1rem 0.25rem;
   }
 }

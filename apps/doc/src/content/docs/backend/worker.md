@@ -22,6 +22,12 @@ Worker 位于 `apps/worker/`。Hono 负责路由和请求校验。Worker 通过 
 
 新建文档的 `slug` 默认为 `null`。别名去除首尾空白，转为小写并使用 Unicode NFC 规范化。别名最多 80 个 Unicode 码点，可用连字符分隔字母、数字和其后的组合标记。纯 ASCII 数字保留给文档 ID 链接。Playground 使用 `/playground/<slug>/` 分享有别名的文档，其余文档使用 `/playground/<id>/`。目录链接可跳到文档内的标题，例如 `/playground/guide/#quick-start`。编辑模式下，可以从文档的三点菜单设置或清除别名。
 
+## 文章页面
+
+`GET /playground/<id>/` 和 `GET /playground/<slug>/` 返回 HTML。页面的 `<title>` 和正文上方的一级标题均使用文档标题，`rel="canonical"` 指向带别名的地址，未设置别名时指向数字 ID 地址。文档标识无效或找不到对应文档时返回 `404`。需要读取 Markdown 源文时，使用 `GET /api/documents/:id` 获取 JSON 中的 `document.content`。
+
+Worker 使用保存时生成的 HTML 展示正文。如果演示入口的模板暂时不可用，Worker 会返回独立阅读页，并提供「打开编辑器」链接。[正文 HTML 的生成与回退规则](../documents/#保存时生成正文-html)
+
 ## 批量导入与附件
 
 导入接口接收 JSON。`parent_id` 传 `null` 时导入到顶层，传数字 ID 时导入到该文档下。`documents` 按父文档在前的顺序提交，每项包含 `title`、`content` 和 `parent_index`。`parent_index` 为 `null` 时使用 `parent_id`，其余情况使用同一批次中较早条目的下标，从 `0` 开始。
@@ -67,10 +73,16 @@ curl -i http://localhost:8787/api/documents
 
 ## 部署 Worker
 
-`apps/worker/wrangler.jsonc` 将 `DB` 绑定到 `one-db`，将 `FILES` 绑定到 `file-hub`。Worker 使用 Hono 的 CORS 中间件允许任意来源访问 API。数据库还没有 `slug` 列时，先应用文档别名迁移，再部署 Worker。已经手动添加该列的数据库可以直接创建唯一索引。 [Cloudflare D1 迁移](https://developers.cloudflare.com/d1/reference/migrations/)
+`apps/worker/wrangler.jsonc` 将 `DB` 绑定到 `one-db`，将 `FILES` 绑定到 `file-hub`。Worker 使用 Hono 的 CORS 中间件允许任意来源访问 API。发布 Worker 前先应用 D1 迁移。`0001` 添加文档别名，`0002` 给现有的 `md_editor_documents` 表添加可为空的 `html TEXT` 字段。[Cloudflare D1 迁移](https://developers.cloudflare.com/d1/reference/migrations/)
 
 ```bash
 pnpm -F md-editor-worker exec wrangler d1 migrations apply DB --remote
+```
+
+如果此前手动添加了 `slug` 和唯一索引，且迁移记录中缺少 `0001`，上面的命令会尝试重复添加 `slug`。这种情况下，确认表中还没有 `html` 后，单独执行一次 `0002`。
+
+```bash
+pnpm -F md-editor-worker exec wrangler d1 execute DB --remote --file=migrations/0002_add_document_html.sql
 ```
 
 需要调用通用新建接口或直接更新上级和排序时，用 Wrangler 设置生产环境的 `WRITE_TOKEN` Secret。
@@ -80,4 +92,10 @@ pnpm -F md-editor-worker exec wrangler secret put WRITE_TOKEN
 pnpm -F md-editor-worker run deploy
 ```
 
-先部署 Worker，再发布 Playground。GitHub Pages 的 `.github/workflows/deploy-pages.yml` 将 `PUBLIC_DOCUMENTS_API_ORIGIN` 设置为 `https://editor.dingshaohua.com`，Playground 通过同域的 `/api/documents` 请求文档 API。Cloudflare 将 `editor.dingshaohua.com/api/*` 路由到 `md-editor` Worker，页面和静态资源继续由 GitHub Pages 提供。
+新版 Worker 会在保存正文时一并写入 HTML。要让已有文章也立即提供带标题、段落和链接的 HTML，可在本机使用 Node.js 24 运行一次回填命令。`--remote` 将生成结果写入远程 D1。未回填的文章会在下一次保存正文时生成 HTML。
+
+```bash
+pnpm -F md-editor-worker run render:missing --remote
+```
+
+先部署 Worker，再发布 Playground。GitHub Pages 的 `.github/workflows/deploy-pages.yml` 将 `PUBLIC_DOCUMENTS_API_ORIGIN` 设置为 `https://editor.dingshaohua.com`，Playground 通过同域的 `/api/documents` 请求文档 API。将站点的 `/api/*` 和带文档 ID 或别名的 `/playground/<文档>/` 路由到 `md-editor` Worker。`/playground/` 和静态资源由 GitHub Pages 提供。Worker 从文章请求的同一站点读取 `/playground/` 作为模板，本地开发时由 Astro 提供该页面。

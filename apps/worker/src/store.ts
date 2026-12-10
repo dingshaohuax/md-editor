@@ -1,3 +1,5 @@
+import { documentTextBudget, renderDocumentHtml } from './document-html'
+
 export type DocumentInput = {
   parent_id?: number | null
   title?: string
@@ -26,6 +28,8 @@ type DocumentSummary = {
 type Document = DocumentSummary & {
   content: string | null
 }
+
+export type PlaygroundArticle = Pick<Document, 'id' | 'slug' | 'title' | 'content'> & { html: string | null }
 
 type UpdateCheck = {
   document_exists: number
@@ -58,6 +62,12 @@ export function readDocument(db: D1Database, id: number) {
     .bind(id).first<Document>()
 }
 
+export function readPlaygroundArticle(db: D1Database, key: number | string) {
+  const column = typeof key === 'number' ? 'id' : 'slug'
+  return db.prepare(`SELECT id, slug, title, content, html FROM ${documentsTable} WHERE ${column} = ?`)
+    .bind(key).first<PlaygroundArticle>()
+}
+
 export function createDocument(
   db: D1Database,
   input: DocumentInput & { title: string },
@@ -65,14 +75,16 @@ export function createDocument(
 ) {
   // At the highest sibling sort order, the new auto-incremented ID sorts last.
   return db.prepare(`
-    INSERT INTO ${documentsTable} (parent_id, title, content, sort_order)
-    SELECT ?1, ?2, ?3, COALESCE(?4, (
+    INSERT INTO ${documentsTable} (parent_id, title, content, html, sort_order)
+    SELECT ?1, ?2, ?3, ?4, COALESCE(?5, (
       SELECT MAX(sort_order) FROM ${documentsTable} WHERE parent_id IS ?1
     ), 0)
     WHERE ?1 IS NULL OR EXISTS (SELECT 1 FROM ${documentsTable} WHERE id = ?1)
     RETURNING ${documentColumns}
-  `).bind(input.parent_id ?? null, input.title, input.content ?? null, input.sort_order ?? (appendToSiblings ? null : 0))
-    .first<Document>()
+  `).bind(
+    input.parent_id ?? null, input.title, input.content ?? null,
+    renderDocumentHtml(input.content ?? null, input.title), input.sort_order ?? (appendToSiblings ? null : 0),
+  ).first<Document>()
 }
 
 export async function importDocuments(db: D1Database, parentId: number | null, documents: ImportedDocument[]) {
@@ -86,8 +98,8 @@ export async function importDocuments(db: D1Database, parentId: number | null, d
       ) - ?2 END
       WHERE ?1 IS NULL OR EXISTS (SELECT 1 FROM ${documentsTable} WHERE id = ?1)
     )
-    INSERT INTO ${documentsTable} (parent_id, title, content, sort_order)
-    SELECT target.parent_id, ?3, ?4, CASE WHEN ?2 IS NULL THEN COALESCE((
+    INSERT INTO ${documentsTable} (parent_id, title, content, html, sort_order)
+    SELECT target.parent_id, ?3, ?4, ?5, CASE WHEN ?2 IS NULL THEN COALESCE((
       SELECT MAX(sort_order) FROM ${documentsTable} WHERE parent_id IS ?1
     ), 0) ELSE 0 END
     FROM target
@@ -95,7 +107,7 @@ export async function importDocuments(db: D1Database, parentId: number | null, d
   `)
   const inserts = documents.map(({ parent_index, title, content }, index) => {
     const parentOffset = parent_index === null ? null : index - parent_index - 1
-    return insert.bind(parentId, parentOffset, title, content)
+    return insert.bind(parentId, parentOffset, title, content, renderDocumentHtml(content, title))
   })
   const results = await db.batch<{ id: number }>([...inserts, db.prepare(listDocumentsQuery)])
   const listed = results.pop() as D1Result<DocumentSummary>
@@ -109,6 +121,9 @@ export async function updateDocument(
   input: DocumentInput,
 ): Promise<Document | 'not-found' | 'parent-not-found' | 'cycle'> {
   const parentId = input.parent_id ?? null
+  const nextTitle = 'COALESCE(?4, title)'
+  const nextContent = 'CASE WHEN ?5 THEN ?6 ELSE content END'
+  const nextHtml = 'CASE WHEN ?5 THEN ?8 ELSE html END'
   // Check the proposed parent chain in the same statement that writes the new parent.
   const update = db.prepare(`
     WITH RECURSIVE ancestors(id, parent_id) AS (
@@ -120,8 +135,10 @@ export async function updateDocument(
     )
     UPDATE ${documentsTable}
     SET parent_id = CASE WHEN ?3 THEN ?2 ELSE parent_id END,
-        title = COALESCE(?4, title),
-        content = CASE WHEN ?5 THEN ?6 ELSE content END,
+        title = ${nextTitle},
+        content = ${nextContent},
+        html = CASE WHEN octet_length(${nextTitle}) + COALESCE(octet_length(${nextContent}), 0)
+                         + octet_length(${nextHtml}) <= ${documentTextBudget} THEN ${nextHtml} END,
         sort_order = COALESCE(?7, sort_order),
         updated_at = CURRENT_TIMESTAMP
     WHERE id = ?1
@@ -133,6 +150,7 @@ export async function updateDocument(
   `).bind(
     id, parentId, input.parent_id !== undefined, input.title ?? null,
     input.content !== undefined, input.content ?? null, input.sort_order ?? null,
+    input.content === undefined ? null : renderDocumentHtml(input.content, input.title),
   )
   const check = db.prepare(`
     SELECT EXISTS (SELECT 1 FROM ${documentsTable} WHERE id = ?1) AS document_exists,

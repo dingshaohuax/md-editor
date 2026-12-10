@@ -1,8 +1,9 @@
 ---
 import { LuChevronLeft } from "react-icons/lu";
+import { initialArticleId } from "../../../../shared/playground-bootstrap";
 import Demo from "../components/demo";
 import "../components/document-dialogs/style.css";
-import { defaultPlaygroundTheme, playgroundColorThemes, playgroundThemeStorageKey } from "../playground-theme";
+import { defaultPlaygroundTheme, playgroundColorThemes, playgroundThemeStorageKey } from "../playground/theme";
 
 const homeHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 const playgroundColorThemeIds = playgroundColorThemes.map(({ id }) => id);
@@ -14,12 +15,21 @@ const playgroundColorThemeIds = playgroundColorThemes.map(({ id }) => id);
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<link rel="icon" type="image/svg+xml" href={`${homeHref}favicon.svg`} />
-		<title>组件演示 | md-editor</title>
+		<title>组件演示</title>
 
+		<style is:inline>
+			html[data-playground-booting] .playground-snapshot {
+				display: none;
+			}
+		</style>
 		<script is:inline define:vars={{ playgroundThemeStorageKey, playgroundColorThemeIds }}>
+			const root = document.documentElement;
+			if (root.hasAttribute("data-playground-article")) {
+				root.setAttribute("data-playground-booting", "");
+				window.setTimeout(() => root.removeAttribute("data-playground-booting"), 5_000);
+			}
 			try {
 				const preference = JSON.parse(window.localStorage.getItem(playgroundThemeStorageKey) ?? "null");
-				const root = document.documentElement;
 				if (playgroundColorThemeIds.includes(preference?.color)) root.dataset.playgroundTheme = preference.color;
 				if (preference?.appearance === "dark") root.dataset.vizelTheme = "dark";
 			} catch {
@@ -190,10 +200,41 @@ const playgroundColorThemeIds = playgroundColorThemes.map(({ id }) => id);
 
 
 			.playground {
+				position: relative;
 				display: flex;
 				flex: 1;
 				flex-direction: column;
 				padding-block: var(--playground-padding-block);
+			}
+
+			.playground-snapshot:empty {
+				display: none;
+			}
+
+			.playground-snapshot > :global(article) {
+				grid-column: 2;
+				min-width: 0;
+				padding-inline: var(--playground-document-padding-inline);
+				overflow-anchor: none;
+				overflow-wrap: anywhere;
+				line-height: 1.65;
+			}
+
+			.playground-snapshot :global(img) {
+				max-width: 100%;
+				height: auto;
+			}
+
+			.playground-snapshot :global(pre) {
+				overflow: auto;
+			}
+
+			html:not([data-playground-booting]) .playground-snapshot:not(:empty) ~ :global(astro-island) {
+				position: absolute;
+				inset: var(--playground-padding-block) 0 0;
+				display: block;
+				overflow: clip;
+				visibility: hidden;
 			}
 
 			.playground :global(.playground-mobile-backdrop) {
@@ -201,6 +242,7 @@ const playgroundColorThemeIds = playgroundColorThemes.map(({ id }) => id);
 			}
 
 
+			.playground-snapshot,
 			.playground :global(.playground-workspace) {
 				display: grid;
 				flex: 1;
@@ -245,6 +287,12 @@ const playgroundColorThemeIds = playgroundColorThemes.map(({ id }) => id);
 					padding-block-start: 0;
 				}
 
+				.playground-snapshot > :global(article) {
+					grid-column: 1;
+					padding-block-start: var(--playground-mobile-nav-height);
+				}
+
+				.playground-snapshot,
 				.playground :global(.playground-workspace) {
 					grid-template-columns: minmax(0, 1fr);
 				}
@@ -295,6 +343,7 @@ const playgroundColorThemeIds = playgroundColorThemes.map(({ id }) => id);
 			</div>
 		</header>
 		<main class="page-width playground">
+			<div id={initialArticleId} class="playground-snapshot"></div>
 			<Demo client:load />
 		</main>
 	</body>

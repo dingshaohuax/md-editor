@@ -1,6 +1,6 @@
-import type { PlaygroundDocumentNode } from './api'
-import { findDocument } from './document-position'
-import { playgroundDocumentPath } from './playground-path'
+import type { PlaygroundDocumentNode } from '../api'
+import { findDocument } from './tree'
+import { playgroundDocumentPath } from '../playground/path'
 
 export type DocumentExportSelection = {
   scope: 'all' | 'current'
@@ -119,7 +119,7 @@ export async function exportDocuments({ documents, currentId, scope, includeChil
       throw new Error(`无法读取章节「${node.title}」，请重试。`)
     }
   })
-  const assetParser = includeAssets ? await import('./document-export-assets') : null
+  const assetParser = includeAssets ? await import('./asset-references') : null
   const entries = sources.map(({ node, path, markdown }) => {
     // Relative links in other chapters resolve under their own document URLs.
     const base = node.id === currentId ? window.location.href : new URL(

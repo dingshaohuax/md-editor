@@ -6,6 +6,7 @@ import react from '@astrojs/react';
 
 // Astro removes its base path before Vite handles the request.
 const documentsProxyPath = '^/api/documents(?:[/?]|$)';
+const playgroundArticleProxyPath = '^/playground/[^/?]+/?(?:\\?|$)';
 const documentsProxy = { target: 'http://127.0.0.1:8787', changeOrigin: true };
 
 // https://astro.build/config
@@ -25,6 +26,7 @@ export default defineConfig({
 		server: {
 			proxy: {
 					[documentsProxyPath]: documentsProxy,
+				[playgroundArticleProxyPath]: { target: documentsProxy.target },
 			},
 		},
 		optimizeDeps: {
@@ -33,19 +35,6 @@ export default defineConfig({
 		},
 	},
 	integrations: [
-		{
-			name: 'playground-document-routes',
-			hooks: {
-				'astro:config:setup': ({ command, injectRoute }) => {
-					if (command !== 'dev') return;
-					injectRoute({
-						pattern: '/playground/[document]',
-						entrypoint: new URL('./src/pages/playground.astro', import.meta.url),
-						prerender: false,
-					});
-				},
-			},
-		},
 		react(),
 		starlight({
 			title: 'Md Editor',

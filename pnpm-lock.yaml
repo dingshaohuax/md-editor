@@ -308,10 +308,16 @@ importers:
       hono:
         specifier: 4.13.23
         version: 4.13.23
+      markdown-it:
+        specifier: 14.3.3
+        version: 14.3.3
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 5.20261129.1
         version: 5.20261129.1
+      '@types/markdown-it':
+        specifier: 13.0.9
+        version: 13.0.9
       typescript:
         specifier: 7.0.2
         version: 7.0.2

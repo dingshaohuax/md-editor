@@ -1,4 +1,4 @@
-import { uploadFile, type ImportedDocument } from './api'
+import { uploadFile, type ImportedDocument } from '../api'
 
 const MiB = 1024 * 1024
 const maxArchiveBytes = 256 * MiB
@@ -225,7 +225,7 @@ async function importZip(file: File, signal: AbortSignal): Promise<ImportedDocum
   const original = flattenChapters(tree)
   validateDocuments(original)
 
-  const { findMarkdownReferences } = await import('./document-export-assets')
+  const { findMarkdownReferences } = await import('./asset-references')
   const chaptersWithReferences = chapters.map((chapter) => ({
     ...chapter,
     references: findMarkdownReferences(chapter.markdown, (value) => resolveArchiveReference(value, chapter.path, entries)),
