@@ -16,7 +16,8 @@
     "build": "tsdown",
     "dev": "tsdown --watch --no-clean",
     "prepack": "node -e \"const fs = require('node:fs'); fs.copyFileSync('../../README.md', 'README.md', fs.constants.COPYFILE_EXCL)\"",
-    "postpack": "node -e \"require('node:fs').unlinkSync('README.md')\"",
+    "postpack": "node -e \"if (process.env.npm_command !== 'publish') require('node:fs').unlinkSync('README.md')\"",
+    "postpublish": "node -e \"require('node:fs').unlinkSync('README.md')\"",
     "test": "node --test"
   },
   "devDependencies": {
