@@ -1,8 +1,75 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 68918b0008d27d2548b002ce98cb4b43e9ae87cd..0c6c39f5e4f1328e5b47ad59607ba0fc8dce4825 100644
+index 68918b0008d27d2548b002ce98cb4b43e9ae87cd..39c0c1fb939e0dde60871e36b07d7b92f6ff0fd1 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
-@@ -855,14 +855,18 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
+@@ -731,6 +731,56 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
+ 			});
+ 		});
+ 	}
++	function updateTarget(view, { x, y }) {
++		if (locked || !editor.isEditable) return;
++		const nodeData = findElementNextToCoords({
++			x,
++			y,
++			direction: "right",
++			editor,
++			nestedOptions
++		});
++		if (!nodeData.resultElement) return;
++		let domNode = nodeData.resultElement;
++		let targetNode = nodeData.resultNode;
++		let targetPos = nodeData.pos;
++		if (!(nestedOptions === null || nestedOptions === void 0 ? void 0 : nestedOptions.enabled)) {
++			domNode = getOuterDomNode(view, domNode);
++			if (domNode === view.dom) return;
++			if ((domNode === null || domNode === void 0 ? void 0 : domNode.nodeType) !== 1) return;
++			const domNodePos = view.posAtDOM(domNode, 0);
++			targetNode = getOuterNode(editor.state.doc, domNodePos);
++			targetPos = getOuterNodePos(editor.state.doc, domNodePos);
++		}
++		if (targetNode !== currentNode || targetPos !== currentNodePos) {
++			var _targetPos;
++			currentNode = targetNode;
++			currentNodePos = (_targetPos = targetPos) !== null && _targetPos !== void 0 ? _targetPos : -1;
++			currentNodeRelPos = getRelativePos(view.state, currentNodePos);
++			onNodeChange === null || onNodeChange === void 0 || onNodeChange({
++				editor,
++				node: currentNode,
++				pos: currentNodePos
++			});
++			repositionDragHandle(domNode);
++			showHandle();
++		}
++	}
++	function clearTarget() {
++		if (locked) return;
++		if (rafId) cancelAnimationFrame(rafId);
++		rafId = null;
++		pendingMouseCoords = null;
++		hideHandle();
++		currentNode = null;
++		currentNodePos = -1;
++		onNodeChange?.({ editor, node: null, pos: -1 });
++	}
++	function refreshTarget(view) {
++		if (currentNodePos < 0) return;
++		const dom = view.nodeDOM(currentNodePos);
++		if (dom?.nodeType === 1) repositionDragHandle(dom);
++	}
+ 	function onDragStart(e) {
+ 		onElementDragStart === null || onElementDragStart === void 0 || onElementDragStart(e);
+ 		dragHandler(e, editor, nestedOptions, {
+@@ -786,6 +836,9 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
+ 	}
+ 	wrapper.appendChild(element);
+ 	return {
++		updateTarget,
++		clearTarget,
++		refreshTarget,
+ 		unbind() {
+ 			cleanup();
+ 		},
+@@ -855,14 +908,18 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
  						else element.draggable = true;
  						if (view.state.doc.eq(oldState.doc) || currentNodePos === -1) return;
  						let domNode = view.nodeDOM(currentNodePos);
@@ -27,11 +94,146 @@ index 68918b0008d27d2548b002ce98cb4b43e9ae87cd..0c6c39f5e4f1328e5b47ad59607ba0fc
  						currentNodeRelPos = getRelativePos(view.state, currentNodePos);
  						onNodeChange === null || onNodeChange === void 0 || onNodeChange({
  							editor,
+@@ -919,38 +976,7 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
+ 						if (!pendingMouseCoords) return;
+ 						const { x, y } = pendingMouseCoords;
+ 						pendingMouseCoords = null;
+-						const nodeData = findElementNextToCoords({
+-							x,
+-							y,
+-							direction: "right",
+-							editor,
+-							nestedOptions
+-						});
+-						if (!nodeData.resultElement) return;
+-						let domNode = nodeData.resultElement;
+-						let targetNode = nodeData.resultNode;
+-						let targetPos = nodeData.pos;
+-						if (!(nestedOptions === null || nestedOptions === void 0 ? void 0 : nestedOptions.enabled)) {
+-							domNode = getOuterDomNode(view, domNode);
+-							if (domNode === view.dom) return;
+-							if ((domNode === null || domNode === void 0 ? void 0 : domNode.nodeType) !== 1) return;
+-							const domNodePos = view.posAtDOM(domNode, 0);
+-							targetNode = getOuterNode(editor.state.doc, domNodePos);
+-							targetPos = getOuterNodePos(editor.state.doc, domNodePos);
+-						}
+-						if (targetNode !== currentNode) {
+-							var _targetPos;
+-							currentNode = targetNode;
+-							currentNodePos = (_targetPos = targetPos) !== null && _targetPos !== void 0 ? _targetPos : -1;
+-							currentNodeRelPos = getRelativePos(view.state, currentNodePos);
+-							onNodeChange === null || onNodeChange === void 0 || onNodeChange({
+-								editor,
+-								node: currentNode,
+-								pos: currentNodePos
+-							});
+-							repositionDragHandle(domNode);
+-							showHandle();
+-						}
++						updateTarget(view, { x, y });
+ 					});
+ 					return false;
+ 				}
+diff --git a/dist/index.d.cts b/dist/index.d.cts
+index 19568dd0f35edbb1b3310ae35743030dc628ba42..cfb2694af15f8442f4e39431de2a47d99f4b10d4 100644
+--- a/dist/index.d.cts
++++ b/dist/index.d.cts
+@@ -603,6 +603,9 @@ export interface DragHandlePluginProps {
+ }
+ export declare const dragHandlePluginDefaultKey: PluginKey<any>;
+ export declare const DragHandlePlugin: ({ pluginKey, element, editor, computePositionConfig, getReferencedVirtualElement, onNodeChange, onElementDragStart, onElementDragEnd, nestedOptions, dragImageProperties }: DragHandlePluginProps) => {
++  updateTarget(view: EditorView, coords: { x: number; y: number }): void;
++  clearTarget(): void;
++  refreshTarget(view: EditorView): void;
+   unbind(): void;
+   plugin: Plugin<{
+     locked: boolean;
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index c3d727a048d2ee0c6624282d1c6224b49a5282c0..877b326d2f31afa3a08d82457e4f0046fafa52b2 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -603,6 +603,9 @@ export interface DragHandlePluginProps {
+ }
+ export declare const dragHandlePluginDefaultKey: PluginKey<any>;
+ export declare const DragHandlePlugin: ({ pluginKey, element, editor, computePositionConfig, getReferencedVirtualElement, onNodeChange, onElementDragStart, onElementDragEnd, nestedOptions, dragImageProperties }: DragHandlePluginProps) => {
++  updateTarget(view: EditorView, coords: { x: number; y: number }): void;
++  clearTarget(): void;
++  refreshTarget(view: EditorView): void;
+   unbind(): void;
+   plugin: Plugin<{
+     locked: boolean;
 diff --git a/dist/index.js b/dist/index.js
-index 260b9cce27da1eeab3772c703300a52d29dde06c..66f7cca94fa6d1b46554971bf739a8ad483728e9 100644
+index 260b9cce27da1eeab3772c703300a52d29dde06c..fde87e32022e8d2431839ec444155c8136952f3f 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -851,14 +851,18 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
+@@ -727,6 +727,56 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
+ 			});
+ 		});
+ 	}
++	function updateTarget(view, { x, y }) {
++		if (locked || !editor.isEditable) return;
++		const nodeData = findElementNextToCoords({
++			x,
++			y,
++			direction: "right",
++			editor,
++			nestedOptions
++		});
++		if (!nodeData.resultElement) return;
++		let domNode = nodeData.resultElement;
++		let targetNode = nodeData.resultNode;
++		let targetPos = nodeData.pos;
++		if (!(nestedOptions === null || nestedOptions === void 0 ? void 0 : nestedOptions.enabled)) {
++			domNode = getOuterDomNode(view, domNode);
++			if (domNode === view.dom) return;
++			if ((domNode === null || domNode === void 0 ? void 0 : domNode.nodeType) !== 1) return;
++			const domNodePos = view.posAtDOM(domNode, 0);
++			targetNode = getOuterNode(editor.state.doc, domNodePos);
++			targetPos = getOuterNodePos(editor.state.doc, domNodePos);
++		}
++		if (targetNode !== currentNode || targetPos !== currentNodePos) {
++			var _targetPos;
++			currentNode = targetNode;
++			currentNodePos = (_targetPos = targetPos) !== null && _targetPos !== void 0 ? _targetPos : -1;
++			currentNodeRelPos = getRelativePos(view.state, currentNodePos);
++			onNodeChange === null || onNodeChange === void 0 || onNodeChange({
++				editor,
++				node: currentNode,
++				pos: currentNodePos
++			});
++			repositionDragHandle(domNode);
++			showHandle();
++		}
++	}
++	function clearTarget() {
++		if (locked) return;
++		if (rafId) cancelAnimationFrame(rafId);
++		rafId = null;
++		pendingMouseCoords = null;
++		hideHandle();
++		currentNode = null;
++		currentNodePos = -1;
++		onNodeChange?.({ editor, node: null, pos: -1 });
++	}
++	function refreshTarget(view) {
++		if (currentNodePos < 0) return;
++		const dom = view.nodeDOM(currentNodePos);
++		if (dom?.nodeType === 1) repositionDragHandle(dom);
++	}
+ 	function onDragStart(e) {
+ 		onElementDragStart === null || onElementDragStart === void 0 || onElementDragStart(e);
+ 		dragHandler(e, editor, nestedOptions, {
+@@ -782,6 +832,9 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
+ 	}
+ 	wrapper.appendChild(element);
+ 	return {
++		updateTarget,
++		clearTarget,
++		refreshTarget,
+ 		unbind() {
+ 			cleanup();
+ 		},
+@@ -851,14 +904,18 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
  						else element.draggable = true;
  						if (view.state.doc.eq(oldState.doc) || currentNodePos === -1) return;
  						let domNode = view.nodeDOM(currentNodePos);
@@ -56,11 +258,142 @@ index 260b9cce27da1eeab3772c703300a52d29dde06c..66f7cca94fa6d1b46554971bf739a8ad
  						currentNodeRelPos = getRelativePos(view.state, currentNodePos);
  						onNodeChange === null || onNodeChange === void 0 || onNodeChange({
  							editor,
+@@ -915,38 +972,7 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
+ 						if (!pendingMouseCoords) return;
+ 						const { x, y } = pendingMouseCoords;
+ 						pendingMouseCoords = null;
+-						const nodeData = findElementNextToCoords({
+-							x,
+-							y,
+-							direction: "right",
+-							editor,
+-							nestedOptions
+-						});
+-						if (!nodeData.resultElement) return;
+-						let domNode = nodeData.resultElement;
+-						let targetNode = nodeData.resultNode;
+-						let targetPos = nodeData.pos;
+-						if (!(nestedOptions === null || nestedOptions === void 0 ? void 0 : nestedOptions.enabled)) {
+-							domNode = getOuterDomNode(view, domNode);
+-							if (domNode === view.dom) return;
+-							if ((domNode === null || domNode === void 0 ? void 0 : domNode.nodeType) !== 1) return;
+-							const domNodePos = view.posAtDOM(domNode, 0);
+-							targetNode = getOuterNode(editor.state.doc, domNodePos);
+-							targetPos = getOuterNodePos(editor.state.doc, domNodePos);
+-						}
+-						if (targetNode !== currentNode) {
+-							var _targetPos;
+-							currentNode = targetNode;
+-							currentNodePos = (_targetPos = targetPos) !== null && _targetPos !== void 0 ? _targetPos : -1;
+-							currentNodeRelPos = getRelativePos(view.state, currentNodePos);
+-							onNodeChange === null || onNodeChange === void 0 || onNodeChange({
+-								editor,
+-								node: currentNode,
+-								pos: currentNodePos
+-							});
+-							repositionDragHandle(domNode);
+-							showHandle();
+-						}
++						updateTarget(view, { x, y });
+ 					});
+ 					return false;
+ 				}
 diff --git a/src/drag-handle-plugin.ts b/src/drag-handle-plugin.ts
-index 448cea086c2b892add517eb24d73d67089b9c2ff..b4eb3f474e0703508d48102eb316d25eba45d5e4 100644
+index 448cea086c2b892add517eb24d73d67089b9c2ff..9473483d45bf802291cbc33a165aa1af45ea49aa 100644
 --- a/src/drag-handle-plugin.ts
 +++ b/src/drag-handle-plugin.ts
-@@ -394,9 +394,16 @@ export const DragHandlePlugin = ({
+@@ -183,6 +183,80 @@ export const DragHandlePlugin = ({
+     })
+   }
+ 
++  function updateTarget(view: EditorView, { x, y }: { x: number; y: number }) {
++    if (locked || !editor.isEditable) return
++
++    const nodeData = findElementNextToCoords({
++      x,
++      y,
++      direction: 'right',
++      editor,
++      nestedOptions,
++    })
++
++    // Skip if there is no node next to coords
++    if (!nodeData.resultElement) {
++      return
++    }
++
++    let domNode = nodeData.resultElement as HTMLElement
++    let targetNode = nodeData.resultNode
++    let targetPos = nodeData.pos
++
++    // In nested mode, the node data already contains the correct target
++    // In non-nested mode, traverse to the top-level block
++    if (!nestedOptions?.enabled) {
++      domNode = getOuterDomNode(view, domNode)
++
++      // Skip if domNode is editor dom.
++      if (domNode === view.dom) {
++        return
++      }
++
++      // We only want `Element`.
++      if (domNode?.nodeType !== 1) {
++        return
++      }
++
++      const domNodePos = view.posAtDOM(domNode, 0)
++
++      targetNode = getOuterNode(editor.state.doc, domNodePos)
++      targetPos = getOuterNodePos(editor.state.doc, domNodePos)
++    }
++
++    if (targetNode !== currentNode || targetPos !== currentNodePos) {
++      currentNode = targetNode
++      currentNodePos = targetPos ?? -1
++
++      // Memorize relative position to retrieve absolute position in case of collaboration
++      currentNodeRelPos = getRelativePos(view.state, currentNodePos)
++
++      onNodeChange?.({ editor, node: currentNode, pos: currentNodePos })
++
++      // Set nodes clientRect.
++      repositionDragHandle(domNode as Element)
++
++      showHandle()
++    }
++  }
++
++  function clearTarget() {
++    if (locked) return
++    if (rafId) cancelAnimationFrame(rafId)
++    rafId = null
++    pendingMouseCoords = null
++    hideHandle()
++    currentNode = null
++    currentNodePos = -1
++    onNodeChange?.({ editor, node: null, pos: -1 })
++  }
++
++  function refreshTarget(view: EditorView) {
++    if (currentNodePos < 0) return
++    const dom = view.nodeDOM(currentNodePos)
++    if (dom?.nodeType === 1) repositionDragHandle(dom as Element)
++  }
++
+   function onDragStart(e: DragEvent) {
+     onElementDragStart?.(e)
+     // Push this to the end of the event cue
+@@ -276,6 +350,9 @@ export const DragHandlePlugin = ({
+   wrapper.appendChild(element)
+ 
+   return {
++    updateTarget,
++    clearTarget,
++    refreshTarget,
+     unbind() {
+       cleanup()
+     },
+@@ -394,9 +471,16 @@ export const DragHandlePlugin = ({
              // Get domNode from (new) position.
              let domNode = view.nodeDOM(currentNodePos) as HTMLElement
  
@@ -78,7 +411,7 @@ index 448cea086c2b892add517eb24d73d67089b9c2ff..b4eb3f474e0703508d48102eb316d25e
  
              // Skip if domNode is editor dom.
              if (domNode === view.dom) {
-@@ -408,12 +415,13 @@ export const DragHandlePlugin = ({
+@@ -408,12 +492,13 @@ export const DragHandlePlugin = ({
                return
              }
  
@@ -98,3 +431,63 @@ index 448cea086c2b892add517eb24d73d67089b9c2ff..b4eb3f474e0703508d48102eb316d25e
  
              // Memorize relative position to retrieve absolute position in case of collaboration
              currentNodeRelPos = getRelativePos(view.state, currentNodePos)
+@@ -495,58 +580,7 @@ export const DragHandlePlugin = ({
+               const { x, y } = pendingMouseCoords
+               pendingMouseCoords = null
+ 
+-              const nodeData = findElementNextToCoords({
+-                x,
+-                y,
+-                direction: 'right',
+-                editor,
+-                nestedOptions,
+-              })
+-
+-              // Skip if there is no node next to coords
+-              if (!nodeData.resultElement) {
+-                return
+-              }
+-
+-              let domNode = nodeData.resultElement as HTMLElement
+-              let targetNode = nodeData.resultNode
+-              let targetPos = nodeData.pos
+-
+-              // In nested mode, the node data already contains the correct target
+-              // In non-nested mode, traverse to the top-level block
+-              if (!nestedOptions?.enabled) {
+-                domNode = getOuterDomNode(view, domNode)
+-
+-                // Skip if domNode is editor dom.
+-                if (domNode === view.dom) {
+-                  return
+-                }
+-
+-                // We only want `Element`.
+-                if (domNode?.nodeType !== 1) {
+-                  return
+-                }
+-
+-                const domNodePos = view.posAtDOM(domNode, 0)
+-
+-                targetNode = getOuterNode(editor.state.doc, domNodePos)
+-                targetPos = getOuterNodePos(editor.state.doc, domNodePos)
+-              }
+-
+-              if (targetNode !== currentNode) {
+-                currentNode = targetNode
+-                currentNodePos = targetPos ?? -1
+-
+-                // Memorize relative position to retrieve absolute position in case of collaboration
+-                currentNodeRelPos = getRelativePos(view.state, currentNodePos)
+-
+-                onNodeChange?.({ editor, node: currentNode, pos: currentNodePos })
+-
+-                // Set nodes clientRect.
+-                repositionDragHandle(domNode as Element)
+-
+-                showHandle()
+-              }
++              updateTarget(view, { x, y })
+             })
+ 
+             return false

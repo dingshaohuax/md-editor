@@ -1,0 +1,84 @@
+import type { DragHandlePlugin } from '@tiptap/extension-drag-handle'
+import type { EditorView } from '@tiptap/pm/view'
+
+type DragHandle = ReturnType<typeof DragHandlePlugin>
+
+export function isCalloutHeaderGap(event: MouseEvent): boolean {
+    const target = event.target as Element | null
+    if (!target?.classList?.contains('md-editor-callout')) return false
+
+    const header = target.querySelector(':scope > .md-editor-callout-header')
+    const body = target.querySelector(':scope > .md-editor-callout-body')
+    return !!header && !!body && event.clientY >= header.getBoundingClientRect().bottom && event.clientY < body.getBoundingClientRect().top
+}
+
+export function installTouchHandle(view: EditorView, handle: HTMLButtonElement, dragHandle: DragHandle): () => void {
+    const { dom } = view
+    const { ownerDocument } = dom
+    const browser = ownerDocument.defaultView!
+    const viewport = browser.visualViewport
+    let tap: { id: number; x: number; y: number; time: number } | null = null
+    let frame = 0
+
+    function onPointerDown(event: PointerEvent) {
+        if (event.pointerType !== 'touch' || !event.isPrimary || view.isDestroyed) return
+        const target = event.target
+        if (!(target instanceof browser.Element) || handle.contains(target) || target.closest('[data-vizel-block-menu], .md-editor-block-sheet')) return
+
+        handle.setAttribute('data-md-editor-touch', '')
+        dragHandle.clearTarget()
+        tap = null
+        if (!dom.contains(target) || target.closest('button, input, textarea, select') || isCalloutHeaderGap(event)) return
+        tap = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp }
+    }
+
+    function onPointerMove(event: PointerEvent) {
+        if (event.pointerType !== 'touch' && handle.hasAttribute('data-md-editor-touch') && !handle.hasAttribute('aria-expanded')) {
+            handle.removeAttribute('data-md-editor-touch')
+            handle.removeAttribute('data-md-editor-handle-offscreen')
+            dragHandle.clearTarget()
+        }
+        if (tap?.id === event.pointerId && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 10) tap = null
+    }
+
+    function onPointerUp(event: PointerEvent) {
+        if (tap?.id !== event.pointerId) return
+        const { x, y, time } = tap
+        tap = null
+        if (event.timeStamp - time > 500 || Math.hypot(event.clientX - x, event.clientY - y) > 10) return
+        dragHandle.updateTarget(view, { x, y })
+    }
+
+    function onPointerCancel(event: PointerEvent) {
+        if (tap?.id === event.pointerId) tap = null
+    }
+
+    function scheduleRefresh() {
+        if (frame || !handle.hasAttribute('data-md-editor-touch')) return
+        frame = browser.requestAnimationFrame(() => {
+            frame = 0
+            dragHandle.refreshTarget(view)
+        })
+    }
+
+    ownerDocument.addEventListener('pointerdown', onPointerDown, true)
+    ownerDocument.addEventListener('pointermove', onPointerMove, true)
+    ownerDocument.addEventListener('pointerup', onPointerUp, true)
+    ownerDocument.addEventListener('pointercancel', onPointerCancel, true)
+    ownerDocument.addEventListener('scroll', scheduleRefresh, true)
+    browser.addEventListener('resize', scheduleRefresh)
+    viewport?.addEventListener('resize', scheduleRefresh)
+    viewport?.addEventListener('scroll', scheduleRefresh)
+
+    return () => {
+        ownerDocument.removeEventListener('pointerdown', onPointerDown, true)
+        ownerDocument.removeEventListener('pointermove', onPointerMove, true)
+        ownerDocument.removeEventListener('pointerup', onPointerUp, true)
+        ownerDocument.removeEventListener('pointercancel', onPointerCancel, true)
+        ownerDocument.removeEventListener('scroll', scheduleRefresh, true)
+        browser.removeEventListener('resize', scheduleRefresh)
+        viewport?.removeEventListener('resize', scheduleRefresh)
+        viewport?.removeEventListener('scroll', scheduleRefresh)
+        browser.cancelAnimationFrame(frame)
+    }
+}

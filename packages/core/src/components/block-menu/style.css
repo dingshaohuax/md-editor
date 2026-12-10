@@ -1,14 +1,49 @@
-/* Vizel 确定鼠标下的正文块后才显示拖拽手柄。 */
-.md-editor .vizel-drag-handle:not(.is-visible) {
+/* 确定目标块后才显示拖拽手柄。 */
+.md-editor .vizel-drag-handle:not(.is-visible),
+.md-editor [data-md-editor-handle-offscreen] {
   visibility: hidden;
 }
 
-/* Keep the visible cell grip reachable across the table's border. */
-.md-editor [data-vizel-drag-handle][data-md-editor-table-target='cell']::after {
+.md-editor .md-editor-block-handle {
+  box-sizing: content-box;
+  border: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.md-editor .md-editor-block-handle[data-md-editor-touch] {
+  cursor: pointer;
+
+  &::before {
+    position: absolute;
+    inset: -0.625rem 0;
+    content: '';
+  }
+}
+
+.md-editor .vizel-drag-handle {
+  --md-editor-drag-handle-gap: 4px;
+  --md-editor-drag-handle-fill: 6%;
+  background-color: color-mix(in srgb, var(--vizel-foreground) var(--md-editor-drag-handle-fill), var(--vizel-background));
+
+  &:is(:hover, [aria-expanded='true']) {
+    --md-editor-drag-handle-fill: 10%;
+  }
+
+  &:active {
+    --md-editor-drag-handle-fill: 14%;
+  }
+}
+
+.md-editor [data-vizel-drag-handle]:not([data-md-editor-table-target]) {
+  translate: calc(-1 * var(--md-editor-drag-handle-gap));
+}
+
+/* Keep the grip reachable across the block gap or table border. */
+.md-editor [data-vizel-drag-handle]:not([data-md-editor-table-target='table'])::after {
   position: absolute;
   inset-block: 0;
   left: 100%;
-  width: 4px;
+  width: var(--md-editor-drag-handle-gap);
   content: '';
 }
 
@@ -52,12 +87,11 @@
 }
 
 .md-editor:has(.md-editor-table-menu-handle:is(:hover, :focus-visible, [aria-expanded='true']))
-  [data-vizel-drag-handle]:not([aria-expanded='true']),
+  [data-vizel-drag-handle]:not([aria-expanded='true'], [data-md-editor-touch]),
 .md-editor [data-md-editor-table-target='table']:not([aria-expanded='true']),
-.md-editor:not([data-md-editor-table-cell-hover]) [data-md-editor-table-target='cell']:not(:hover, [aria-expanded='true']),
-.md-editor:not([data-md-editor-table-cell-hover]):has(.md-editor-table-block:hover) [data-vizel-drag-handle]:not([aria-expanded='true']),
-.md-editor[data-md-editor-table-border-hover] :is([data-vizel-drag-handle], .md-editor-table-menu-handle):not([aria-expanded='true']),
-.md-editor:has(.md-editor-touch-menu-handle:not([hidden])) :is([data-vizel-drag-handle], .md-editor-table-menu-handle):not([aria-expanded='true']) {
+.md-editor:not([data-md-editor-table-cell-hover]) [data-md-editor-table-target='cell']:not(:hover, [aria-expanded='true'], [data-md-editor-touch]),
+.md-editor:not([data-md-editor-table-cell-hover]):has(.md-editor-table-block:hover) [data-vizel-drag-handle]:not([aria-expanded='true'], [data-md-editor-touch]),
+.md-editor[data-md-editor-table-border-hover] :is([data-vizel-drag-handle], .md-editor-table-menu-handle):not([aria-expanded='true'], [data-md-editor-touch]) {
   visibility: hidden !important;
   pointer-events: none !important;
 }
@@ -66,22 +100,8 @@
   display: none;
 }
 
-.md-editor .vizel-drag-handle.md-editor-touch-menu-handle {
-  position: fixed;
-  z-index: 11;
-  box-sizing: border-box;
-  inline-size: 2rem;
-  block-size: 2.75rem;
-  border: 0;
-  cursor: pointer;
-}
-
-.md-editor .vizel-drag-handle.md-editor-touch-menu-handle[hidden] {
-  display: none;
-}
-
 @media (hover: none) and (pointer: coarse) {
-  .md-editor :is([data-vizel-drag-handle], .md-editor-table-menu-handle):not([aria-expanded='true']) {
+  .md-editor :is([data-vizel-drag-handle], .md-editor-table-menu-handle):not([aria-expanded='true'], [data-md-editor-touch]) {
     visibility: hidden !important;
     pointer-events: none !important;
   }

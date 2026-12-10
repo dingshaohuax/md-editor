@@ -1,6 +1,6 @@
 import { Drawer } from '@base-ui/react/drawer'
 import { Menu } from '@base-ui/react/menu'
-import { defaultRules, type DragHandleOptions } from '@tiptap/extension-drag-handle'
+import { defaultComputePositionConfig, defaultRules, DragHandlePlugin, normalizeNestedOptions, type DragHandleOptions, type DragHandlePluginProps } from '@tiptap/extension-drag-handle'
 import { NodeSelection, Plugin, PluginKey, Selection } from '@tiptap/pm/state'
 import { TableMap, cellAround, rowIsHeader, type TableRect } from '@tiptap/pm/tables'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
@@ -12,7 +12,9 @@ import {
     createVizelDragHandleExtension,
     createVizelLocale,
     createVizelNodeTypes,
+    renderVizelIcon,
     VIZEL_BLOCK_MENU_EVENT,
+    type VizelBlockMenuOpenDetail,
     type VizelNodeTypeOption,
 } from '@vizel/core'
 import { VizelIcon, useVizelIconContext, type VizelIconProps } from '@vizel/react'
@@ -27,7 +29,7 @@ import { defaultDiagramCode } from '../../extensions/diagram'
 import { canPlaceMath, inlineInsertionRange, type MathRanges } from '../../extensions/math-edit'
 import type { MediaKind } from '../../extensions/media'
 import { findMediaInsertionPosition } from '../../extensions/media-insert'
-import { createBlockMenuButton, installTouchBlockMenu, type BlockMenuOpenDetail } from './touch-menu'
+import { installTouchHandle, isCalloutHeaderGap } from './touch-handle'
 
 interface Props {
     editor: Editor
@@ -40,6 +42,7 @@ interface Props {
 type Submenu = 'transform' | 'insert' | 'table'
 type TableAction = 'addRowBefore' | 'addRowAfter' | 'addColumnBefore' | 'addColumnAfter' | 'deleteRow' | 'deleteColumn'
 type TableTarget = TableRect & { cellPos: number }
+type BlockMenuOpenDetail = VizelBlockMenuOpenDetail & { anchor?: HTMLButtonElement; touch?: boolean }
 type OpenedBlock = BlockMenuOpenDetail & { tableTarget: TableTarget | null; sheet: boolean; insertionSelection: Selection | null }
 
 const blockMenuLocale = createVizelLocale({
@@ -90,36 +93,141 @@ function focusDesktopMenu(menu: HTMLDivElement | null) {
     return () => browser.cancelAnimationFrame(frame)
 }
 
+function createBlockMenuButton(ownerDocument: Document, label: string, className: string): HTMLButtonElement {
+    const button = ownerDocument.createElement('button')
+    button.type = 'button'
+    button.contentEditable = 'false'
+    button.className = `vizel-drag-handle ${className}`
+    button.setAttribute('aria-label', label)
+    button.setAttribute('aria-haspopup', 'menu')
+    const grip = ownerDocument.createElement('span')
+    grip.className = 'vizel-drag-handle-grip'
+    grip.setAttribute('aria-hidden', 'true')
+    grip.innerHTML = renderVizelIcon('grip', { width: 14, height: 14 })
+    button.append(grip)
+    return button
+}
+
 export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHandleExtension> {
     const dragHandle = createVizelDragHandleExtension({ locale: blockMenuLocale })
-    let handle: HTMLElement | undefined
+    let handle: HTMLButtonElement | undefined
     let targetsCell = false
+    let targetBlock: Element | null = null
+    let currentTarget: Parameters<NonNullable<DragHandlePluginProps['onNodeChange']>>[0] | null = null
+    let calloutCard: Element | null = null
 
-    return dragHandle.configure({
+    return dragHandle.extend({
+        addProseMirrorPlugins() {
+            const options = this.options as DragHandleOptions & Pick<DragHandlePluginProps, 'onNodeChange'>
+            const element = options.render() as HTMLButtonElement
+            const controller = DragHandlePlugin({
+                editor: this.editor,
+                element,
+                onNodeChange: options.onNodeChange,
+                onElementDragStart: options.onElementDragStart,
+                onElementDragEnd: options.onElementDragEnd,
+                computePositionConfig: { ...defaultComputePositionConfig, ...options.computePositionConfig },
+                getReferencedVirtualElement: options.getReferencedVirtualElement,
+                nestedOptions: normalizeNestedOptions(options.nested),
+                dragImageProperties: options.dragImageProperties,
+            })
+
+            return [new Plugin({
+                props: {
+                    handleDOMEvents: {
+                        mousemove: (_, event) => element.hasAttribute('data-md-editor-touch') || isCalloutHeaderGap(event),
+                        mouseleave: () => element.hasAttribute('data-md-editor-touch'),
+                    },
+                },
+                view: (view) => ({ destroy: installTouchHandle(view, element, controller) }),
+            }), controller.plugin]
+        },
+    }).configure({
         render() {
-            const element: HTMLElement = dragHandle.options.render()
+            const element = createBlockMenuButton(document, blockMenuLocale.dragHandle.ariaLabel, 'md-editor-block-handle')
+            element.setAttribute('data-vizel-drag-handle', '')
             handle = element
             element.addEventListener('dragstart', (event) => {
-                if (!targetsCell) return
+                if (!targetsCell && !element.hasAttribute('data-md-editor-touch')) return
                 event.preventDefault()
                 event.stopImmediatePropagation()
             }, { capture: true })
+            element.addEventListener('click', () => {
+                if (!currentTarget?.node || !currentTarget.editor.isEditable) return
+                const { editor, node, pos } = currentTarget
+                if (editor.isDestroyed || editor.state.doc.nodeAt(pos) !== node) return
+                const detail: BlockMenuOpenDetail = {
+                    editor, node, pos, handleRect: element.getBoundingClientRect(), anchor: element,
+                    touch: element.hasAttribute('data-md-editor-touch'),
+                }
+                element.ownerDocument.dispatchEvent(new CustomEvent(VIZEL_BLOCK_MENU_EVENT, { detail }))
+            })
             return element
         },
+        computePositionConfig: {
+            ...dragHandle.options.computePositionConfig,
+            middleware: [{
+                name: 'alignBlockStart',
+                fn: ({ rects }) => targetsCell ? {} : { y: rects.reference.y },
+            }],
+        },
         onNodeChange(change) {
+            currentTarget = change
             const role = change.node?.type.spec.tableRole
+            const name = change.node?.type.name
             targetsCell = role === 'cell' || role === 'header_cell'
             if (role === 'table' || targetsCell) handle?.setAttribute('data-md-editor-table-target', targetsCell ? 'cell' : 'table')
             else handle?.removeAttribute('data-md-editor-table-target')
             dragHandle.options.onNodeChange?.(change)
-            // Task checkboxes use the same gutter as bullet markers.
-            if (change.node?.type.name === 'taskItem') handle?.classList.add('is-marker-list-target')
+
+            const target = change.node ? change.editor.view.nodeDOM(change.pos) : null
+            targetBlock = target?.nodeType === 1 ? target as Element : null
+            calloutCard = !role ? targetBlock?.parentElement?.closest('.md-editor-callout') ?? null : null
+            const listItem = name === 'listItem' || name === 'taskItem'
+            handle?.classList.toggle('is-visible', !!change.node)
+            handle?.classList.toggle('is-list-target', listItem || name === 'bulletList' || name === 'orderedList' || name === 'taskList')
+            handle?.classList.toggle('is-marker-list-target', listItem && !calloutCard)
+        },
+        getReferencedVirtualElement() {
+            const touch = handle?.hasAttribute('data-md-editor-touch')
+            if (!targetBlock || (!calloutCard && !touch)) return null
+            const block = targetBlock
+            const card = calloutCard
+            const editorDom = currentTarget?.editor.view.dom
+            const button = handle
+            const centerOnCell = targetsCell
+            return {
+                contextElement: block,
+                getBoundingClientRect() {
+                    const rect = block.getBoundingClientRect()
+                    const left = card?.getBoundingClientRect().left ?? rect.left
+                    if (!touch || !button || !editorDom) return new DOMRect(left, rect.top, 0, rect.height)
+
+                    const viewport = block.ownerDocument.defaultView?.visualViewport
+                    const editorRect = editorDom.getBoundingClientRect()
+                    const top = Math.max(editorRect.top, viewport?.offsetTop ?? 0)
+                    const bottom = Math.min(editorRect.bottom, (viewport?.offsetTop ?? 0) + (viewport?.height ?? block.ownerDocument.documentElement.clientHeight))
+                    button.toggleAttribute('data-md-editor-handle-offscreen', rect.bottom <= top || rect.top >= bottom)
+                    const height = button.offsetHeight
+                    const offset = centerOnCell ? (rect.height - height) / 2 : 0
+                    const y = Math.max(top, Math.min(rect.top + offset, bottom - height))
+                    return new DOMRect(left, y - offset, 0, rect.height)
+                },
+            }
         },
         nested: {
             edgeDetection: 'none',
             defaultRules: false,
             rules: [
                 ...defaultRules.filter(({ id }) => id !== 'tableStructure'),
+                {
+                    id: 'blockGap',
+                    evaluate: ({ $pos }) => {
+                        // Keep the current handle while crossing the gap between nested blocks.
+                        if (!$pos.depth || $pos.parent.type.spec.tableRole) return 0
+                        return $pos.nodeBefore?.isBlock && $pos.nodeAfter?.isBlock ? 1000 : 0
+                    },
+                },
                 {
                     id: 'tableStructure',
                     evaluate: ({ node, pos, $pos }) => {
@@ -134,7 +242,7 @@ export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHa
 }
 
 export function createTableBlockMenuHandle(editor: Editor, ownerDocument: Document, getPos: () => number | undefined): HTMLButtonElement {
-    const handle = createBlockMenuButton(ownerDocument, wholeTableMenuLabel, 'md-editor-table-menu-handle')
+    const handle = createBlockMenuButton(ownerDocument, wholeTableMenuLabel, 'is-visible md-editor-table-menu-handle')
     handle.title = wholeTableMenuLabel
 
     handle.addEventListener('click', () => {
@@ -248,8 +356,6 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
         const view = ownerDocument.defaultView
         const surface = dom.parentElement
         if (!view || !surface) return
-        const stopTouchMenu = installTouchBlockMenu(editor, surface)
-
         let openTimer: number | undefined
         let focusedBeforeHandlePress = false
 
@@ -293,8 +399,8 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
         const onPointerDown = (event: PointerEvent) => {
             view.clearTimeout(openTimer)
             const handle = event.target instanceof view.Element
-                ? event.target.closest('[data-vizel-drag-handle], .md-editor-table-menu-handle, .md-editor-touch-menu-handle') : null
-            // The drag handle opens on mouseup, after the editor may have lost focus.
+                ? event.target.closest('[data-vizel-drag-handle], .md-editor-table-menu-handle') : null
+            // The menu opens on click, after the editor may have lost focus.
             focusedBeforeHandlePress = !!handle && dom.parentElement?.contains(handle) === true && dom.contains(editorView.root.activeElement)
         }
 
@@ -337,7 +443,6 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
         ownerDocument.addEventListener('pointerdown', onPointerDown, true)
         trigger.mount()
         return () => {
-            stopTouchMenu()
             surface.removeEventListener('pointermove', onPointerMove, true)
             surface.removeEventListener('pointerleave', clearTableHover)
             clearTableHover()

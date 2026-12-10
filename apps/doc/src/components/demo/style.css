@@ -343,6 +343,10 @@ html[data-vizel-theme="dark"] .topbar .playground-theme-swatch {
   .topbar .playground-toolbar-controls > button {
     height: auto;
     padding-block: 0.5rem;
+
+    &:last-of-type {
+      padding-inline: 0.75rem 0;
+    }
   }
 
   .playground .playground-mobile-nav {
@@ -357,7 +361,7 @@ html[data-vizel-theme="dark"] .topbar .playground-theme-swatch {
     height: var(--playground-mobile-nav-height);
     margin-inline: -1rem;
     margin-block-end: 1rem;
-    padding-inline: 1.25rem;
+    padding-inline: var(--md-editor-padding-inline);
     border-block-end: 1px solid var(--playground-divider);
     background: var(--playground-surface);
   }
