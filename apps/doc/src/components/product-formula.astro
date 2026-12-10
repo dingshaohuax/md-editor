@@ -1,0 +1,11 @@
+---
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
+
+const mean = katex.renderToString(String.raw`\bar{x} = \frac{6 + 8 + 10}{3} = 8`, {
+  displayMode: true,
+  output: 'htmlAndMathml',
+});
+---
+
+<div class="product-example-output not-content" set:html={mean} />

@@ -12,6 +12,7 @@ const documentsProxy = { target: 'http://127.0.0.1:8787', changeOrigin: true };
 // https://astro.build/config
 export default defineConfig({
 	site: 'https://editor.dingshaohua.com',
+	redirects: { '/technical': '/foundation/' },
 	devToolbar: {
 		enabled: false,
 	},
@@ -38,7 +39,7 @@ export default defineConfig({
 		react(),
 		starlight({
 			title: 'Md Editor',
-			description: '从 pnpm 工作区、组件库构建到文档和发布的 React 组件库工程模板。',
+			description: 'Md Editor 的功能介绍、使用指南和开发文档。',
 			defaultLocale: 'zh-CN',
 			locales: {
 				// 根路径直接映射为中文
@@ -47,19 +48,26 @@ export default defineConfig({
 					lang: 'zh-CN',
 				},
 			},
-			components: { Head: './src/components/starlight-head.astro' },
+			components: {
+				Head: './src/components/starlight-head.astro',
+				Hero: './src/components/home-hero.astro',
+			},
 			sidebar: [
 				{
+					label: '产品介绍',
+					items: ['product', 'playground-guide'],
+				},
+				{ label: '使用说明', items: ['getting-started', 'editor-props', 'media'] },
+				{
 					label: '项目基建',
-					items: ['foundation', 'foundation/workspace', 'foundation/site', 'foundation/delivery'],
-				},
-				{
-					label: '组件使用',
-					items: ['getting-started', 'playground-guide'],
-				},
-				{
-					label: '后端',
-				items: ['backend/documents', 'backend/worker'],
+					items: [
+						'foundation',
+						'foundation/workspace',
+						'foundation/site',
+						'backend/documents',
+						'backend/worker',
+						'foundation/delivery',
+					],
 				},
 			],
 			plugins: [starlightThemeRapide()],

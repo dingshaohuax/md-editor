@@ -1,5 +1,5 @@
 ---
-title: 工作区与组件构建
+title: 工作区与构建
 description: 看 pnpm 怎么把组件库和文档站接起来，以及 tsdown 打出了什么。
 ---
 

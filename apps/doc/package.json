@@ -29,6 +29,7 @@
     "astro": "^7.4.13",
     "axios": "1.21.1",
     "fflate": "0.8.3",
+    "katex": "0.17.0",
     "micromark": "4.0.3",
     "micromark-util-decode-string": "2.0.1",
     "micromark-util-normalize-identifier": "2.0.1",

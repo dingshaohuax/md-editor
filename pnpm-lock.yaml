@@ -275,6 +275,9 @@ importers:
       fflate:
         specifier: 0.8.3
         version: 0.8.3
+      katex:
+        specifier: 0.17.0
+        version: 0.17.0
       micromark:
         specifier: 4.0.3
         version: 4.0.3(supports-color@10.2.2)

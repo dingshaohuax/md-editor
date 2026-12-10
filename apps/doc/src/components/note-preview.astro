@@ -1,0 +1,219 @@
+---
+import { LuCodeXml, LuEye, LuFileText } from 'react-icons/lu';
+
+// Cover photo: https://images.unsplash.com/photo-1470770841072-f978cf4d019e
+const cover = './alpine-lake.webp';
+const title = '周末徒步计划';
+const imageAlt = '山间湖畔的木屋';
+const route = '周六从木屋出发，沿湖徒步';
+const distance = '8 公里';
+const tasks = [
+  { text: '下载离线地图', done: true },
+  { text: '带上相机和野餐垫', done: false },
+];
+---
+
+<article class="note-preview" aria-label="Markdown 笔记示例">
+  <div class="toolbar">
+    <span class="filename"><LuFileText size={17} aria-hidden="true" /> 旅行笔记.md</span>
+    <fieldset aria-label="示例显示方式">
+      <label>
+        <input type="radio" name="note-view" value="visual" checked />
+        <LuEye size={15} aria-hidden="true" />可视化
+      </label>
+      <label>
+        <input type="radio" name="note-view" value="source" />
+        <LuCodeXml size={15} aria-hidden="true" />源码
+      </label>
+    </fieldset>
+  </div>
+  <div class="note-body">
+    <div class="visual">
+      <img src={cover} alt={imageAlt} width="1230" height="390" fetchpriority="high" />
+      <h2>{title}</h2>
+      <p>{route} <strong>{distance}</strong>。</p>
+      <ul>
+        {tasks.map(({ text, done }) => (
+          <li><label><input type="checkbox" checked={done} /><span>{text}</span></label></li>
+        ))}
+      </ul>
+    </div>
+    <div class="source">
+      <code>![{imageAlt}]({cover})</code>
+      <code># {title}</code>
+      <code>{route} <strong>**{distance}**</strong>。</code>
+      <code>
+        {tasks.map(({ text, done }) => (
+          <span class="source-task">- [<span data-marker>{done ? 'x' : ' '}</span>] {text}</span>
+        ))}
+      </code>
+    </div>
+  </div>
+</article>
+
+<script>
+  const preview = document.querySelector('.note-preview');
+  const markers = preview?.querySelectorAll('[data-marker]');
+  preview?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((task, index) => {
+    task.addEventListener('change', () => {
+      if (markers) markers[index].textContent = task.checked ? 'x' : ' ';
+    });
+  });
+</script>
+
+<style>
+  .note-preview {
+    position: relative;
+    width: min(100%, 36rem);
+    background: var(--home-paper);
+    border: 1px solid var(--home-line);
+    border-radius: 1.125rem;
+    box-shadow: 0 2rem 4rem -1.5rem #16362927, 0 3px 8px #16362908;
+  }
+  .note-preview::before {
+    content: '';
+    position: absolute;
+    inset: -3rem -2rem;
+    z-index: -1;
+    background: radial-gradient(circle, var(--home-accent) 1px, transparent 1.2px) 0 0 / 18px 18px;
+    opacity: 0.22;
+    mask-image: linear-gradient(130deg, transparent 25%, black 75%);
+  }
+  .toolbar, label, .filename {
+    display: flex;
+    align-items: center;
+  }
+  .toolbar {
+    justify-content: space-between;
+    padding: 0.875rem 1.5rem;
+    border-bottom: 1px solid var(--home-line);
+  }
+  .filename {
+    gap: 0.5rem;
+    color: var(--home-muted);
+    font-size: 0.875rem;
+  }
+  fieldset {
+    display: flex;
+    padding: 0.2rem;
+    border: 0;
+    border-radius: 0.55rem;
+    background: var(--home-wash);
+  }
+  label {
+    cursor: pointer;
+    width: fit-content;
+  }
+  fieldset label {
+    position: relative;
+    gap: 0.35rem;
+    padding: 0.25rem 0.625rem;
+    border-radius: 0.4rem;
+    color: var(--home-muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+  fieldset label:has(:checked) {
+    color: var(--home-accent);
+    background: var(--home-paper);
+    box-shadow: 0 1px 4px #1433231a;
+  }
+  fieldset label:has(:focus-visible) {
+    outline: 2px solid var(--home-accent);
+  }
+  input[type='radio'] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+    opacity: 0;
+  }
+  .note-body {
+    display: grid;
+    padding: clamp(1rem, 2.2vw, 1.875rem);
+    padding-top: clamp(1rem, 1.75vw, 1.5rem);
+  }
+  .visual, .source {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+  .note-preview:has([value='source']:checked) .visual,
+  .note-preview:has([value='visual']:checked) .source {
+    visibility: hidden;
+  }
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 0.625rem;
+  }
+  h2 {
+    margin-block: 1.4rem 0.6rem;
+    font-size: clamp(1.375rem, 2.1vw, 1.75rem);
+    line-height: 1.4;
+  }
+  p, ul {
+    padding: 0;
+    font-size: clamp(0.875rem, 1.1vw, 1rem);
+    line-height: 1.75;
+  }
+  strong {
+    color: var(--home-accent);
+  }
+  ul {
+    display: grid;
+    gap: 0.4rem;
+    margin-top: 1rem;
+    list-style: none;
+  }
+  li label {
+    gap: 0.6rem;
+  }
+  input[type='checkbox'] {
+    width: 1.05rem;
+    height: 1.05rem;
+    accent-color: var(--home-accent);
+    cursor: pointer;
+  }
+  input:checked + span {
+    color: var(--home-muted);
+    text-decoration: line-through;
+  }
+  .source {
+    overflow-wrap: anywhere;
+    font: 0.9375rem/1.9 var(--__sl-font-mono);
+  }
+  code, .source-task {
+    display: block;
+  }
+  code + code {
+    margin-top: 1.25rem;
+  }
+  .source-task {
+    white-space: pre-wrap;
+  }
+  code:first-child, code:nth-child(2) {
+    color: var(--home-accent);
+  }
+  @media (max-width: 58rem) {
+    .note-preview::before {
+      inset: -1.5rem -0.75rem;
+    }
+  }
+  @media (max-width: 30rem) {
+    .toolbar {
+      padding: 0.75rem;
+    }
+    .filename {
+      font-size: 0.8125rem;
+      gap: 0.25rem;
+    }
+    fieldset label {
+      padding: 0.325rem 0.5rem;
+    }
+    .source {
+      font-size: 0.8125rem;
+    }
+  }
+</style>

@@ -1,5 +1,5 @@
 ---
-title: 文档站与在线演示
+title: 文档站与演示
 description: 知道去哪里写文档、改导航、接组件演示。
 ---
 
@@ -8,7 +8,8 @@ Astro 构建静态文档站和演示入口 `/playground/`。Starlight 提供文�
 ## 加一页文档
 
 1. 在 `apps/doc/src/content/docs/` 新增文件。例如 `components/example.mdx` 对应 `/components/example/`。
-2. 写好 `title` 和 `description`，再到 `apps/doc/astro.config.mjs` 的 `sidebar` 加上 `components/example`。
+2. 填写 `title` 和 `description`。文档标题最多 6 个字，详细说明写在 `description` 中。
+3. 把 `components/example` 加到 `apps/doc/astro.config.mjs` 的 `sidebar` 中对应的分组下。侧栏按配置顺序显示「产品介绍」「使用说明」和「项目基建」。
 
 站点标题、中文根路径和 Rapide 主题都在 `astro.config.mjs`。文档布局样式放在 `src/styles/custom.css`。
 

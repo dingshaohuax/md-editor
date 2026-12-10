@@ -1,0 +1,127 @@
+---
+title: 参数说明
+description: 查阅 React 组件 Editor 的参数类型、默认值和回调示例，包括编辑模式、主题、文档目录与文件上传。
+---
+
+`@dingshaohuax/md-editor` 默认导出的 `Editor` 组件所有参数均为可选。首次接入可先看[快速开始](../getting-started/)。
+
+## 基础配置
+
+| 参数 | 类型 | 默认值 | 用途 |
+| --- | --- | --- | --- |
+| `initialMarkdown` | `string` | `'Hello World!'` | 初始化时载入的 Markdown。要打开空白文档，传入空字符串 `''`。 |
+| `editable` | `boolean` | `true` | 传入 `false` 进入只读模式并隐藏编辑菜单。切换模式会保留当前内容。 |
+| `theme` | `'light'` 或 `'dark'` | `'light'` | 设置编辑器和弹窗的浅色或深色主题。 |
+| `scrollMode` | `'editor'` 或 `'page'` | `'editor'` | 固定高度的编辑区用 `'editor'` 在内部滚动。长文章用 `'page'` 随整页滚动。 |
+
+例如，下面的阅读页跟随应用切换主题，读者可以滚动整页查看文章。
+
+```tsx
+import Editor from '@dingshaohuax/md-editor'
+
+export function Reader({ darkMode = false }: { darkMode?: boolean }) {
+  return (
+    <Editor
+      initialMarkdown={'# 旅行清单\n\n- 雨衣\n- 地图'}
+      editable={false}
+      theme={darkMode ? 'dark' : 'light'}
+      scrollMode="page"
+    />
+  )
+}
+```
+
+`initialMarkdown` 只在创建编辑器时生效。切换文章时，可以用文档 ID 作为 React 的 `key`，例如 `<Editor key={doc.id} initialMarkdown={doc.content} />`。切换前请先保存当前修改。
+
+## 编辑器事件
+
+两个回调都接收 Tiptap 事件对象，可以从中取出编辑器实例 `editor`。
+
+| 回调 | 触发时机 | 常见用法 |
+| --- | --- | --- |
+| `onCreate` | 编辑器初始化完成时 | 获取实例或读取初始正文。 |
+| `onUpdate` | 文档内容发生变化时 | 用 `editor.getMarkdown()` 获取最新正文。只移动光标或切换只读模式不会触发。 |
+
+下面的示例在编辑器下方显示最新的 Markdown 源码。需要保存到服务器时，可以把读取到的字符串交给应用的保存逻辑。
+
+```tsx
+import { useState } from 'react'
+import Editor from '@dingshaohuax/md-editor'
+
+export function Draft() {
+  const [markdown, setMarkdown] = useState('')
+
+  return (
+    <>
+      <Editor
+        initialMarkdown="# 草稿"
+        onCreate={({ editor }) => setMarkdown(editor.getMarkdown())}
+        onUpdate={({ editor }) => setMarkdown(editor.getMarkdown())}
+      />
+      <pre>{markdown}</pre>
+    </>
+  )
+}
+```
+
+## 文档目录
+
+| 回调 | 接收的值 | 触发时机 |
+| --- | --- | --- |
+| `onOutlineChange` | `EditorOutlineItem[]` | 初次生成目录以及标题列表变化时。没有有效标题时收到 `[]`。 |
+| `onActiveAnchorChange` | `string` 或 `null` | 首次确定当前章节以及当前章节变化时。没有有效标题时收到 `null`。 |
+
+每个目录项包含锚点 `id`、标题文字 `title` 和原始标题级别 `level`。例如，`## 行程安排` 对应的 `level` 为 `2`。可以用当前锚点 ID 高亮目录项，点击时调用包导出的 `scrollToAnchor(editor, id)` 跳到对应标题。传入 `null` 则回到顶部。
+
+## 文件上传
+
+`onUpload` 的类型为 `FileUploadHandler`，签名是 `(file: File, signal: AbortSignal) => Promise<string>`。只引用已有的图片、音频或视频地址时可以省略。配置后，用户可以[上传本地文件](../media/#上传本地文件)，也能粘贴截图或拖入图片。
+
+编辑器每次传入一个文件。将 `signal` 交给 `fetch`，编辑器取消上传时，请求也会中止。上传成功后返回浏览器可访问的文件地址，编辑器会把它写入 Markdown。
+
+下面假设应用提供了 `POST /api/upload` 接口，接收名为 `file` 的表单字段，返回 `{ "url": "https://example.com/photo.png" }`。
+
+```tsx
+import Editor, { type FileUploadHandler } from '@dingshaohuax/md-editor'
+
+const uploadFile: FileUploadHandler = async (file, signal) => {
+  const body = new FormData()
+  body.append('file', file)
+  const response = await fetch('/api/upload', { method: 'POST', body, signal })
+  if (!response.ok) throw new Error('文件上传失败')
+
+  const { url } = await response.json()
+  if (typeof url !== 'string' || !url) throw new Error('缺少文件地址')
+  return url
+}
+
+export function AttachmentEditor() {
+  return <Editor initialMarkdown="" onUpload={uploadFile} />
+}
+```
+
+在线演示使用[文档 API](../backend/worker/#接口)直接发送文件内容，按文档 ID 存入 R2。ZIP 导入的附件则按导入批次存放。
+
+## 自定义图片操作
+
+如果应用有自己的图片库，可以单独接管下列操作。未传入对应回调时，编辑器沿用内置行为。
+
+| 回调 | 类型 | 接管的操作 |
+| --- | --- | --- |
+| `onImageFiles` | `(files: File[], position: number) => void` | 接收粘贴或拖入的图片。与 `onUpload` 同时配置时，这两种操作优先交给 `onImageFiles`。 |
+| `onInsertImage` | `(position: number) => void` | 从块菜单插入图片时，打开应用自己的图片选择器。 |
+| `onReplaceImage` | `(position: number) => void` | 替换图片时，收到原图片节点的位置。 |
+
+`position` 表示编辑器文档中的位置，不能直接用作 Markdown 字符串下标。接管操作后，应用负责将图片插入或替换到对应位置。
+
+## TypeScript 类型
+
+包直接导出 `EditorTheme`、`EditorOutlineItem` 和 `FileUploadHandler`。需要完整的组件参数类型或单个回调的签名时，可以从 `Editor` 推导。
+
+```ts
+import type { ComponentProps } from 'react'
+import type Editor from '@dingshaohuax/md-editor'
+
+type EditorProps = ComponentProps<typeof Editor>
+type UpdateHandler = NonNullable<EditorProps['onUpdate']>
+```

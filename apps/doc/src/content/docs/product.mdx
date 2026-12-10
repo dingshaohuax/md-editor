@@ -1,0 +1,83 @@
+---
+title: 功能介绍
+description: 通过流程图、数学公式和高亮代码示例了解 Md Editor，以及文档排版、整理与分享功能。
+---
+
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+import ProductFormula from '../../components/product-formula.astro';
+import '../../styles/product-overview.css';
+
+在 Md Editor 里，一篇 Markdown 就能放下流程图、公式和代码。用可视化编辑器直接修改内容，也可以在[在线编辑器](../playground/)中切到 Markdown 源码。
+
+<div class="product-examples">
+<section>
+
+## 流程图
+
+<div class="product-example-output product-flow">
+
+![文档审阅流程。提交草稿后进入审阅，通过则发布，退回则修改草稿。](../../assets/product/flowchart.svg)
+
+</div>
+
+用 Mermaid 说明文档发布流程。在编辑器里可以直接在画布上添加节点、拖线连接，也可以修改图表源码。
+
+</section>
+<section>
+
+## 数学公式
+
+<ProductFormula />
+
+三次测量值分别是 6、8 和 10，平均值为 8。公式可以嵌在句中，也可以像这样独占一行。保存到 Markdown 时会保留 LaTeX 源码。
+
+</section>
+<section>
+
+## 代码高亮
+
+```ts title="用 TypeScript 计算同一组数的平均值"
+const values = [6, 8, 10]
+let sum = 0
+for (const value of values) sum += value
+const mean = sum / values.length // 8
+```
+
+关键字、数字和注释用不同颜色显示。代码块支持自动识别语言，也可以指定 TypeScript、Python、SQL 等语言，整段代码可直接复制。
+
+</section>
+</div>
+
+## 文字、表格和多媒体
+
+<div class="product-writing">
+<dl class="product-formats">
+  <div>
+    <dt>文字与清单</dt>
+    <dd>用多级标题组织长文，用编号列表写操作步骤，用可勾选的任务清单记录进度。选中文字即可加粗、设颜色或添加链接。</dd>
+  </div>
+  <div>
+    <dt>表格与提示块</dt>
+    <dd>用表格对照参数或列出验收标准，编辑时可以增删行列。需要读者留意的内容，可以设成「提示」「重要」或「警告」块。</dd>
+  </div>
+  <div>
+    <dt>图片、音频与视频</dt>
+    <dd>通过文件地址插入图片或可播放的音视频，按像素或百分比调整宽度。在线编辑器还能粘贴截图、拖入图片，或选择本地音视频上传。</dd>
+  </div>
+</dl>
+
+<img class="product-preview" src="../product-preview.webp" width="960" height="938" loading="lazy" alt="一份上线计划，在提示块下列出可勾选的验收任务，再用表格对照检查项和验收标准。" />
+</div>
+
+## 在线编辑器还能做什么
+
+<CardGrid>
+	<LinkCard title="改正文，也能改源码" href="../playground-guide/#编辑标题和正文" description="在可视化视图里直接排版。需要批量改术语时，切到源码查找替换，也支持正则表达式。标题和正文都会自动保存。" />
+	<LinkCard title="整理章节，分享指定小节" href="../playground-guide/#管理与分享文档" description="把文档拖成多级目录。分享整篇时复制文档链接，只想让对方看某一节时，先点「本文目录」中的标题，再复制地址。" />
+	<LinkCard title="导入 Markdown，连同附件导出" href="../playground-guide/#导入与导出" description="可导入 .md、.markdown 或 ZIP，压缩包中的目录会转成章节层级。单篇可导出为 Markdown，多篇文档及引用的图片、附件可一起打包为 ZIP。" />
+	<LinkCard title="把文档交给 AI 修改" href="../playground-guide/#复制给-ai" description="在「复制给 AI」里写下修改要求，把要求、文档 ID 和 API 调用说明一起复制给 Codex 等外部 AI 客户端。" />
+</CardGrid>
+
+## 在 React 项目中使用
+
+可以把编辑器嵌入自己的页面，用同一个组件提供编辑和只读视图，并切换浅色或深色主题。图片和音视频可直接引用已有地址。要让用户上传本地文件，给组件接入应用自己的上传服务即可。[查看 React 接入示例](../getting-started/)

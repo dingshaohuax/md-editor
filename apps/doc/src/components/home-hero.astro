@@ -1,0 +1,247 @@
+---
+import Hero from '@astrojs/starlight/components/Hero.astro';
+import { LuBookOpen, LuBraces, LuChevronRight, LuPanelsTopLeft } from 'react-icons/lu';
+import NotePreview from './note-preview.astro';
+
+const guides = [
+  { title: '使用指南', description: '编辑、导入和分享文档', href: './playground-guide/', icon: LuBookOpen },
+  { title: 'React 接入', description: '在自己的页面中嵌入编辑器', href: './getting-started/', icon: LuPanelsTopLeft },
+  { title: '文档 API', description: '读写文档和上传附件', href: './backend/worker/', icon: LuBraces },
+];
+---
+
+{Astro.locals.starlightRoute.id === '' ? (
+  <div class="home">
+    <div class="introduction">
+      <Hero />
+      <NotePreview />
+    </div>
+    <nav class="guides" aria-label="文档快捷入口">
+      {guides.map(({ title, description, href, icon: GuideIcon }) => (
+        <a href={href}>
+          <span class="guide-icon"><GuideIcon size={23} aria-hidden="true" /></span>
+          <span>
+            <strong>{title}</strong>
+            <span class="description">{description}</span>
+          </span>
+          <LuChevronRight size={18} aria-hidden="true" />
+        </a>
+      ))}
+    </nav>
+  </div>
+) : <Hero />}
+
+<style>
+  :global(.sl-container:has(> .home)) {
+    max-width: 75rem;
+    margin-inline: auto;
+  }
+  :global(.home ~ footer:not(:has(a))) {
+    display: none;
+  }
+
+  :global(.page:has(.home)) {
+    --home-accent: #087b56;
+    --home-ink: #182d27;
+    --home-muted: #586862;
+    --home-paper: #fff;
+    --home-line: #dce5e0;
+    --home-wash: #eff6f2;
+    background: radial-gradient(ellipse at 73% 28%, #e0f2e9 0, transparent 43%), #fafcfb;
+  }
+
+  :global([data-theme='dark'] .page:has(.home)) {
+    --home-accent: #74d8b0;
+    --home-ink: #eef5f2;
+    --home-muted: #b0bfb9;
+    --home-paper: #202825;
+    --home-line: #35453f;
+    --home-wash: #2b3933;
+    background: radial-gradient(ellipse at 73% 28%, #1a362c 0, transparent 43%), #151a18;
+  }
+
+  .home {
+    padding-inline: clamp(0rem, 2vw, 1.5rem);
+    color: var(--home-ink);
+  }
+
+  .introduction {
+    display: grid;
+    grid-template-columns: minmax(0, 0.87fr) minmax(0, 1fr);
+    gap: 6%;
+    align-items: center;
+    padding-block: clamp(4rem, 10vh, 8rem);
+  }
+
+  .home :global(.hero) {
+    display: block;
+    padding: 0;
+  }
+  .home :global(.hero .copy) {
+    gap: 1.5rem;
+  }
+  .home :global(h1) {
+    font-size: clamp(4rem, 6.6vw, 6.25rem);
+    line-height: 1.06;
+    color: var(--home-ink);
+    letter-spacing: -0.035em;
+    word-spacing: 0.035em;
+    font-weight: 700;
+  }
+  .home :global(h1)::after {
+    content: '';
+    display: inline-block;
+    vertical-align: -0.04em;
+    margin-inline-start: 0.13em;
+    height: 0.8em;
+    width: 0.055em;
+    background: var(--home-accent);
+    border-radius: 0.04em;
+  }
+  .home :global(.tagline) {
+    color: var(--home-muted);
+    max-width: 25em;
+    line-height: 1.85;
+    font-size: clamp(1rem, 1.35vw, 1.125rem);
+    text-wrap: balance;
+  }
+  .home :global(.tagline strong) {
+    display: block;
+    margin-bottom: 0.75rem;
+    font-size: clamp(1.375rem, 2.1vw, 1.75rem);
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--home-ink);
+  }
+  .home :global(.actions) {
+    gap: 0.875rem;
+  }
+  .home :global(.sl-link-button) {
+    border-radius: 0.625rem;
+    padding: 0.85rem 1.25rem;
+    min-height: 3rem;
+    font-weight: 550;
+    font-size: 1rem;
+  }
+  .home :global(.sl-link-button.primary) {
+    color: #fff;
+    background: #087b56;
+    border-color: #087b56;
+    box-shadow: 0 3px 8px #0051381a;
+  }
+  .home :global(.sl-link-button.primary:hover) {
+    background: #056644;
+  }
+  .home :global(.sl-link-button.secondary) {
+    color: var(--home-ink);
+    background: var(--home-paper);
+    border-color: var(--home-line);
+  }
+  .home :global(.sl-link-button.secondary:hover) {
+    border-color: var(--home-accent);
+  }
+
+  .guides {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    padding-block: 2.25rem;
+    border-top: 1px solid var(--home-line);
+  }
+  .guides a {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    color: var(--home-ink);
+    text-decoration: none;
+    padding: 0.25rem clamp(1rem, 2.3vw, 2.25rem);
+  }
+  .guides a:first-child {
+    padding-inline-start: 0;
+  }
+  .guides a:last-child {
+    padding-inline-end: 0;
+  }
+  .guides a + a {
+    border-inline-start: 1px solid var(--home-line);
+  }
+  .guide-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 0.875rem;
+    background: var(--home-wash);
+    color: var(--home-accent);
+  }
+  .guides strong {
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+  .description {
+    display: block;
+    color: var(--home-muted);
+    font-size: 0.875rem;
+  }
+  .guides a > :global(svg) {
+    margin-inline-start: auto;
+    color: var(--home-muted);
+    flex-shrink: 0;
+  }
+  .guides a:hover strong,
+  .guides a:hover > :global(svg) {
+    color: var(--home-accent);
+  }
+
+  @media (max-width: 58rem) {
+    .introduction {
+      grid-template-columns: minmax(0, 1fr);
+      padding-block: 3rem;
+      gap: 3rem;
+      justify-items: center;
+    }
+    .home :global(.hero .stack) {
+      text-align: center;
+      gap: 1.5rem;
+    }
+    .home :global(.hero .copy) {
+      align-items: center;
+      gap: 1rem;
+    }
+    .home :global(.actions) {
+      justify-content: center;
+    }
+    .guides {
+      max-width: 36rem;
+      margin-inline: auto;
+      display: block;
+      padding-block: 0;
+    }
+    .guides a {
+      padding: 1.25rem 0;
+    }
+    .guides a + a {
+      border-inline-start: 0;
+      border-block-start: 1px solid var(--home-line);
+    }
+  }
+  @media (max-width: 30rem) {
+    .home {
+      padding-inline: 0;
+    }
+    .home :global(h1) {
+      font-size: clamp(3rem, 15vw, 4rem);
+    }
+    .home :global(.tagline) {
+      font-size: 0.9375rem;
+    }
+    .home :global(.actions) {
+      gap: 0.5rem;
+    }
+    .home :global(.sl-link-button) {
+      padding: 0.75rem;
+      font-size: 0.875rem;
+      min-height: 2.75rem;
+    }
+  }
+</style>
