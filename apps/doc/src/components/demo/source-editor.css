@@ -40,7 +40,7 @@
 }
 
 .playground-source-editor .cm-line {
-  padding-inline: var(--playground-document-padding-inline);
+  padding-inline: var(--md-editor-padding-inline);
 }
 
 .playground-source-editor .cm-line:has(:where(.source-quote, .source-quote-mark)) {

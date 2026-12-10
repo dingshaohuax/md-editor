@@ -214,7 +214,7 @@ const playgroundColorThemeIds = playgroundColorThemes.map(({ id }) => id);
 			.playground-snapshot > :global(article) {
 				grid-column: 2;
 				min-width: 0;
-				padding-inline: var(--playground-document-padding-inline);
+				padding-inline: var(--md-editor-padding-inline);
 				overflow-anchor: none;
 				overflow-wrap: anywhere;
 				line-height: 1.65;
@@ -343,7 +343,7 @@ const playgroundColorThemeIds = playgroundColorThemes.map(({ id }) => id);
 			</div>
 		</header>
 		<main class="page-width playground">
-			<div id={initialArticleId} class="playground-snapshot"></div>
+			<div id={initialArticleId} class="playground-snapshot" data-md-editor-layout="readonly"></div>
 			<Demo client:load />
 		</main>
 	</body>

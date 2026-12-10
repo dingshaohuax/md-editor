@@ -24,7 +24,7 @@ import { trackEditorPosition } from '../../extensions/track-editor-position'
 import { useActiveAnchor } from '../../hooks/use-active-anchor'
 import { useEditorOutline, type EditorOutlineItem } from '../../hooks/use-editor-outline'
 import { getImageFileError, useImageUpload, type FileUploadHandler } from '../../hooks/use-image-upload'
-import { resolveEditorScrollTarget, type EditorScrollMode } from '../../scroll-target'
+import { installKeyboardScrollRestore, resolveEditorScrollTarget, type EditorScrollMode } from '../../scroll-target'
 import BlockMenu, { createBlockMenuDragHandle, createTableBlockMenuHandle } from '../block-menu'
 import BubbleMenu from '../bubble-menu'
 import { EditorControlsContext } from '../editor-controls'
@@ -367,6 +367,10 @@ function Editor({
         // Start with a fresh hover target when editing resumes.
         editor.commands.setMeta('hideDragHandle', true)
     }, [editor, editable])
+
+    useLayoutEffect(() => {
+        if (editor && !editor.isDestroyed) return installKeyboardScrollRestore(editor.view.dom)
+    }, [editor])
 
     useActiveAnchor(editor, scrollMode, onActiveAnchorChange)
 

@@ -1,10 +1,9 @@
 import type { TableOfContentDataItem } from '@tiptap/extension-table-of-contents'
 import type { Editor } from '@tiptap/react'
 import { useEffect, useRef } from 'react'
-import { getEditorScrollTarget, getScrollTop, getScrollViewport, resolveEditorScrollTarget, type EditorScrollMode } from '../scroll-target'
+import { anchorNavigationEvent, getEditorScrollTarget, getScrollTop, getScrollViewport, resolveEditorScrollTarget, type EditorScrollMode } from '../scroll-target'
 
 const anchorOffset = 16
-const anchorNavigationEvent = 'md-editor:anchor-navigation'
 
 function getAnchors(editor: Editor): TableOfContentDataItem[] {
     return (editor.storage.tableOfContents?.content ?? []).filter(({ id, textContent }) => id && textContent.trim())

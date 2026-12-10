@@ -3,7 +3,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
   margin-block-start: 1.5rem;
-  margin-inline: var(--playground-document-padding-inline);
+  margin-inline: var(--md-editor-padding-inline);
   padding-block-start: 1rem;
   border-block-start: 1px solid var(--playground-divider);
 }

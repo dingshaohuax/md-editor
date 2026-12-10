@@ -198,8 +198,13 @@ html[data-vizel-theme="dark"] .topbar .playground-theme-swatch {
   cursor: default;
 }
 
-.playground {
-  --playground-document-padding-inline: 1.5rem 0.5rem;
+/* 桌面端借用两侧各一半的列间距，移动端用满页面宽度。 */
+.playground :is(.playground-snapshot > article, .playground-editor) {
+  margin-inline: -0.5rem;
+
+  @media (max-width: 62rem) {
+    margin-inline: -1rem;
+  }
 }
 
 .playground .playground-editor {
@@ -280,8 +285,8 @@ html[data-vizel-theme="dark"] .topbar .playground-theme-swatch {
   background: var(--playground-surface);
 }
 
-.playground .playground-editor :is(.md-editor-content, .playground-document-header, .playground-source-loading, .playground-document-skeleton) {
-  padding-inline: var(--playground-document-padding-inline);
+.playground :is(.playground-document-header, .playground-source-loading, .playground-document-skeleton) {
+  padding-inline: var(--md-editor-padding-inline);
 }
 
 .playground :is(.playground-document-skeleton, .playground-navigation-skeleton) .react-loading-skeleton {
@@ -403,10 +408,6 @@ html[data-vizel-theme="dark"] .topbar .playground-theme-swatch {
     overflow: hidden;
     text-align: end;
     overflow-wrap: anywhere;
-  }
-
-  .playground {
-    --playground-document-padding-inline: 1rem 0.25rem;
   }
 }
 

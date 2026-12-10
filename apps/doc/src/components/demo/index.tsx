@@ -1047,7 +1047,7 @@ export default function Demo() {
         <div className="playground-document-loading-status" role="status">
           {showSkeleton && (selection ? '正在加载文档…' : '正在加载文档列表…')}
         </div>
-        <div className="playground-editor" ref={editorPane} tabIndex={-1} role="region" aria-label="文档正文" aria-busy={editorLoading || undefined}>
+        <div className="playground-editor" ref={editorPane} data-md-editor-layout={editable ? 'editable' : 'readonly'} tabIndex={-1} role="region" aria-label="文档正文" aria-busy={editorLoading || undefined}>
           {[displayedArticle, incomingArticle].map((entry) => {
             if (!entry) return null
             const visible = entry === displayedArticle

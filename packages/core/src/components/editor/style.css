@@ -45,13 +45,27 @@
   }
 }
 
-/* 内容在编辑区内滚动，左侧内边距给六点拖拽手柄留空间。 */
+/* 外部标题、导航等可通过 data-md-editor-layout 复用正文边距。 */
+.md-editor-content,
+[data-md-editor-layout] {
+  --md-editor-padding-inline: 2rem 1rem;
+
+  @media (max-width: 62rem) {
+    --md-editor-padding-inline: 0.875rem;
+
+    /* 编辑时只在左侧给六点手柄留空间。 */
+    &:is([contenteditable='true'], [data-md-editor-layout='editable']) {
+      --md-editor-padding-inline: 2rem 0.875rem;
+    }
+  }
+}
+
 .md-editor-content {
   box-sizing: border-box;
   width: 100%;
   overflow: auto;
   padding-block: 0.75rem;
-  padding-inline: 2rem 1rem;
+  padding-inline: var(--md-editor-padding-inline);
   outline: none; /* 去掉编辑区原生的焦点外框。 */
 }
 
