@@ -32,6 +32,17 @@ const guides = [
 ) : <Hero />}
 
 <style>
+  :global(:root:has(.home)) {
+    --sl-nav-height: 0px;
+  }
+  :global(.page:has(.home) > .header) {
+    visibility: hidden;
+  }
+  /* 搜索弹窗位于顶栏内，保留 Ctrl / ⌘ + K 快捷搜索。 */
+  :global(.page:has(.home) site-search dialog[open]) {
+    visibility: visible;
+  }
+
   :global(.sl-container:has(> .home)) {
     max-width: 75rem;
     margin-inline: auto;
