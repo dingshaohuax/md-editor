@@ -18,11 +18,14 @@ const server = createTestHarness({
   } }],
 })
 const worker = server.getWorker()
+const missingSite = createServer((_request, response) => response.writeHead(404).end())
 let db
-let workerUrl
+let missingOrigin
 
 before(async () => {
-  workerUrl = (await server.listen()).url
+  await server.listen()
+  await once(missingSite.listen(0, '127.0.0.1'), 'listening')
+  missingOrigin = `http://127.0.0.1:${missingSite.address().port}`
   db = (await worker.getEnv()).DB
   await db.prepare(`CREATE TABLE md_editor_documents (
     id INTEGER PRIMARY KEY AUTOINCREMENT, parent_id INTEGER REFERENCES md_editor_documents(id) ON DELETE RESTRICT,
@@ -33,6 +36,7 @@ before(async () => {
   await worker.applyD1Migrations('DB')
 })
 after(() => server.close())
+after(() => missingSite[Symbol.asyncDispose]())
 
 async function writeDocument(path, method, payload) {
   const response = await worker.fetch('/api/documents' + path, {
@@ -49,7 +53,7 @@ function savedBody(id) {
 }
 
 async function articlePage(key) {
-  const response = await worker.fetch(new URL('/playground/' + key + '/', workerUrl).href)
+  const response = await worker.fetch(new URL('/playground/' + key + '/', missingOrigin).href)
   assert.equal(response.status, 200)
   return response.text()
 }
@@ -65,11 +69,13 @@ test('an existing article is readable before the first save and gains HTML on sa
   assert.ok((await articlePage(1)).includes(rendered))
 })
 
-test('the article fetches its template from the request origin, including the port', async (t) => {
+test('the static Playground entry and rendered articles use the same request origin', async (t) => {
   const paths = []
+  const template = '<html><head><title>Playground</title></head><body><div id="playground-initial-article"></div></body></html>'
   const site = createServer((request, response) => {
-    paths.push(request.url)
-    response.end('<html><head><title>Playground</title></head><body><div id="playground-initial-article"></div></body></html>')
+    paths.push([request.url, request.headers.authorization, request.headers.cookie])
+    response.setHeader('Content-Type', 'text/html; charset=utf-8')
+    response.end(template)
   })
   await once(site.listen(0, '127.0.0.1'), 'listening')
   t.after(() => site[Symbol.asyncDispose]())
@@ -80,10 +86,21 @@ test('the article fetches its template from the request origin, including the po
   const response = await worker.fetch(origin + path + '?preview=1')
   assert.equal(response.status, 200)
   const page = await response.text()
-  assert.deepEqual(paths, ['/playground/'])
+  assert.deepEqual(paths.pop(), ['/playground/', undefined, undefined])
   assert.ok(page.includes('id="playground-initial-data"'))
   assert.ok(page.includes('<title>Same origin</title>'))
   assert.ok(page.includes(`<link rel="canonical" href="${origin}${path}">`))
+
+  for (const path of ['/playground/', '/playground/?document=1', '/playground/index.html']) {
+    const response = await worker.fetch(origin + path, {
+      headers: { Authorization: 'Bearer local-test', Cookie: 'session=local-test' },
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('content-type'), 'text/html; charset=utf-8')
+    assert.equal(await response.text(), template)
+    assert.deepEqual(paths.pop(), ['/playground/index.html', undefined, undefined])
+  }
+  assert.deepEqual(paths, [])
 })
 
 test('creating, editing and importing documents store matching HTML when the write returns', async () => {

@@ -4,6 +4,16 @@ import { documentCors, documentsPath, router, type WorkerEnvironment } from './r
 
 const app = new Hono<WorkerEnvironment>({ strict: false })
 
+// The production route also covers the static Playground entry and its legacy query links.
+app.on('GET', ['/playground', '/playground/index.html'], (c) => {
+  // A standalone development Worker has no Pages origin to serve the file.
+  if (c.req.header('X-Md-Editor-Static-Fetch') === '1') return c.notFound()
+  return fetch(new URL('/playground/index.html', c.req.url), {
+    method: c.req.method,
+    headers: { 'X-Md-Editor-Static-Fetch': '1' },
+    redirect: 'manual',
+  })
+})
 app.get('/playground/:document', playgroundArticle)
 
 // The document routes validate preflight paths before applying CORS.

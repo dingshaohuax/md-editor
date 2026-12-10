@@ -98,4 +98,4 @@ pnpm -F md-editor-worker run deploy
 pnpm -F md-editor-worker run render:missing --remote
 ```
 
-先部署 Worker，再发布 Playground。GitHub Pages 的 `.github/workflows/deploy-pages.yml` 将 `PUBLIC_DOCUMENTS_API_ORIGIN` 设置为 `https://editor.dingshaohua.com`，Playground 通过同域的 `/api/documents` 请求文档 API。将站点的 `/api/*` 和带文档 ID 或别名的 `/playground/<文档>/` 路由到 `md-editor` Worker。`/playground/` 和静态资源由 GitHub Pages 提供。Worker 从文章请求的同一站点读取 `/playground/` 作为模板，本地开发时由 Astro 提供该页面。
+先部署 Worker，再发布 Playground。上面的 `deploy` 命令会把生产站点的 `/api/*` 和 `/playground/*` 绑定到 `md-editor`。带文档 ID 或别名的地址由 Worker 返回文章 HTML，`/playground/`、`/playground/?document=1` 等入口由 Worker 从同域的 GitHub Pages 读取静态模板。本地开发时，Astro 直接提供模板。GitHub Pages 的 `.github/workflows/deploy-pages.yml` 将 `PUBLIC_DOCUMENTS_API_ORIGIN` 设置为 `https://editor.dingshaohua.com`，Playground 通过同域的 `/api/documents` 请求文档 API。
