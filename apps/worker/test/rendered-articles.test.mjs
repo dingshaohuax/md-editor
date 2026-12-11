@@ -58,6 +58,14 @@ async function articlePage(key) {
   return response.text()
 }
 
+test('the fallback article advertises site icons when the Playground template is unavailable', async () => {
+  const page = await articlePage(1)
+  const head = page.slice(0, page.indexOf('</head>'))
+  for (const extension of ['ico', 'png', 'svg']) {
+    assert.ok(head.includes(`href="/favicon.${extension}"`))
+  }
+})
+
 test('an existing article is readable before the first save and gains HTML on save', async () => {
   const source = '## Old <em>article</em>'
   assert.deepEqual(await savedBody(1), { content: source, html: null })

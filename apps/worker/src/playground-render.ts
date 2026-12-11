@@ -51,6 +51,9 @@ export async function renderPlaygroundArticle(c: Context, document: PlaygroundAr
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${document.title}</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="icon" type="image/png" sizes="192x192" href="/favicon.png">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg">
   ${canonicalLink}
   <style>
     :root { color-scheme: light dark; font: 16px/1.65 system-ui, sans-serif; }

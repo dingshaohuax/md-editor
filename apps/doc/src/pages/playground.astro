@@ -2,6 +2,7 @@
 import { LuChevronLeft } from "react-icons/lu";
 import { initialArticleId } from "../../../../shared/playground-bootstrap";
 import Demo from "../components/demo";
+import RasterFavicons from "../components/raster-favicons.astro";
 import "../components/document-dialogs/style.css";
 import { defaultPlaygroundTheme, playgroundColorThemes, playgroundThemeStorageKey } from "../playground/theme";
 
@@ -14,7 +15,8 @@ const playgroundColorThemeIds = playgroundColorThemes.map(({ id }) => id);
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<link rel="icon" type="image/svg+xml" href={`${homeHref}favicon.svg`} />
+		<RasterFavicons />
+		<link rel="icon" type="image/svg+xml" sizes="any" href={`${homeHref}favicon.svg`} />
 		<title>组件演示</title>
 
 		<style is:inline>
