@@ -4,6 +4,18 @@
   }
 }
 
+.site-title {
+  gap: 0.5rem;
+}
+
+.site-title::before {
+  content: '';
+  flex: none;
+  width: 1.5rem;
+  aspect-ratio: 1;
+  background: url('/favicon.svg') center / contain no-repeat;
+}
+
 /* 去掉侧边栏顶层单独链接的加粗和大号样式 */
 nav.sidebar ul > li > a {
   font-weight: normal;
