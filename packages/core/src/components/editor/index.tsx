@@ -32,6 +32,12 @@ import ImageDialog from '../image-dialog'
 import MathBlockDialog, { type MathDraft } from '../math-block-dialog'
 import MediaDialog from '../media-dialog'
 
+const starterKit = StarterKit.configure({
+    paragraph: false,
+    codeBlock: false,
+    link: false,
+    dropcursor: { color: 'color-mix(in srgb, var(--vizel-primary) 45%, transparent)', width: 2 },
+})
 const [table, ...tableParts] = createVizelTableExtensions({ controls: false })
 const markdownTable = table.extend({
     addNodeView() {
@@ -189,7 +195,7 @@ function Editor({
     }
 
     const editor = useEditor({
-        extensions: [StarterKit.configure({ paragraph: false, codeBlock: false, link: false }), ...textColorExtensions, MarkdownParagraph, MarkdownCodeBlock, MarkdownLink, EditableDiagram, ...mathExtensions, MarkdownImage, ...mediaExtensions, EditableCallout, ...markdownTables, ...taskListExtensions, EditorMarkdown, dragHandle, tableOfContents],
+        extensions: [starterKit, ...textColorExtensions, MarkdownParagraph, MarkdownCodeBlock, MarkdownLink, EditableDiagram, ...mathExtensions, MarkdownImage, ...mediaExtensions, EditableCallout, ...markdownTables, ...taskListExtensions, EditorMarkdown, dragHandle, tableOfContents],
         content: initialMarkdown,
         contentType: 'markdown',
         editable,

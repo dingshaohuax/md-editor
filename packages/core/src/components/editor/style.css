@@ -10,6 +10,8 @@
 
 /* 占满父容器分配的空间，边框、底色和圆角在这里统一设置。 */
 .md-editor {
+  /* 拖放提示线挂在定位父元素上，让它继承当前编辑器的主题色。 */
+  position: relative;
   display: flex;
   flex: 1;
   height: 100%;
