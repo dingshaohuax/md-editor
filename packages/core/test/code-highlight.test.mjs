@@ -11,10 +11,11 @@ import { codeLanguages, loadHighlighter, resolveHighlightLanguage } from '../src
 import { codeHighlighting } from '../src/extensions/code-block/highlighting.ts'
 
 test('lazy highlighting retains the common languages and their fence aliases', () => {
-  assert.deepEqual(codeLanguages, Object.keys(common).filter(id => id !== 'plaintext'))
+  const commonLanguages = Object.keys(common).filter(id => id !== 'plaintext')
+  assert.deepEqual(codeLanguages, [...commonLanguages, 'vue'].sort())
 
   const native = highlightJs.newInstance()
-  for (const id of codeLanguages) {
+  for (const id of commonLanguages) {
     native.registerLanguage(id, common[id])
     assert.equal(resolveHighlightLanguage(id), id)
     for (const alias of native.getLanguage(id).aliases ?? []) {
@@ -42,7 +43,7 @@ test('lazy highlighting preserves tokens for embedded code', async () => {
 })
 
 const schema = getSchema([StarterKit])
-const code = language => schema.node('codeBlock', { language }, schema.text('function greet() { return "hello" }'))
+const code = (language, text = 'function greet() { return "hello" }') => schema.node('codeBlock', { language }, schema.text(text))
 const paragraph = schema.node('paragraph', null, schema.text('before'))
 
 async function mountHighlighting(t, ...blocks) {
@@ -63,6 +64,23 @@ async function mountHighlighting(t, ...blocks) {
   await setImmediate()
   return view
 }
+
+test('Vue components and standalone templates highlight embedded code and interpolations', async t => {
+  assert.equal(resolveHighlightLanguage('Vue'), 'vue')
+  await loadHighlighter('vue')
+  const component = `<script setup>const n = ref(0)</script>
+<template><p v-if="n">{{ n }}</p></template>
+<style scoped>p { color: red }</style>`
+  const fragment = '<button @click="toggle()">{{ saved ? "已收藏" : "收藏" }}</button>'
+  const view = await mountHighlighting(t, code('vue', component), code('Vue', fragment))
+  const tokens = new Map(view.decorations().find().map(({ from, to, type }) =>
+    [view.state.doc.textBetween(from, to), type.attrs.class]
+  ))
+  assert.match(tokens.get('const'), /hljs-keyword/)
+  assert.match(tokens.get('v-if'), /hljs-attr/)
+  assert.match(tokens.get('color'), /hljs-attribute/)
+  assert.match(tokens.get('"已收藏"'), /hljs-string/)
+})
 
 test('unmarked, plain and unknown code never requests a grammar, including after typing', async t => {
   const view = await mountHighlighting(t, code(null), code('txt'), code('Custom'))

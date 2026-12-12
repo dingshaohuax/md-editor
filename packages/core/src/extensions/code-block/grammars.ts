@@ -36,6 +36,7 @@ const grammars = {
     swift: { load: () => import('highlight.js/lib/languages/swift') },
     typescript: { load: () => import('highlight.js/lib/languages/typescript'), aliases: ['ts', 'tsx', 'mts', 'cts'] },
     vbnet: { load: () => import('highlight.js/lib/languages/vbnet'), aliases: ['vb'] },
+    vue: { load: () => import('./vue.ts') },
     wasm: { load: () => import('highlight.js/lib/languages/wasm') },
     xml: { load: () => import('highlight.js/lib/languages/xml'), aliases: ['html', 'xhtml', 'rss', 'atom', 'xjb', 'xsd', 'xsl', 'plist', 'wsf', 'svg'] },
     yaml: { load: () => import('highlight.js/lib/languages/yaml'), aliases: ['yml'] },
@@ -66,6 +67,7 @@ const embeddedLanguages: Partial<Record<Grammar, readonly Grammar[]>> = {
     'python-repl': ['python'],
     shell: ['bash'],
     typescript: ['xml', 'css', 'graphql'],
+    vue: ['xml'],
     xml: ['javascript', 'css'],
     yaml: ['ruby'],
 }
