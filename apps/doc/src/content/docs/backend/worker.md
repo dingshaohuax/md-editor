@@ -28,7 +28,7 @@ Worker 位于 `apps/worker/`。Hono 负责路由和请求校验。Worker 通过 
 
 ## 保存标题和正文
 
-先用 `GET /api/documents/:id` 读取文档。标题和正文共用一个版本号。提交时携带这次读取的 `document.version`，只提交实际改动的字段。假设读到的版本是 `7`，只修改正文时，向同一地址发送以下 `PATCH` 请求体。
+先用 `GET /api/documents/:id` 读取文档。标题和正文共用一个版本号。提交时携带这次读取的 `document.version`。Playground 自动保存时只提交有改动的字段，手动保存时始终带上完整的 `content`，让 Worker 重新生成正文 HTML。假设读到的版本是 `7`，只修改正文时，向同一地址发送以下 `PATCH` 请求体。
 
 ```json
 { "version": 7, "content": "# 修改后的完整正文" }

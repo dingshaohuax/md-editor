@@ -85,7 +85,7 @@ test('manual save and switching documents flush immediately and independently', 
   editor.saveNow(2)
   assert.deepEqual(editor.requests.map(({ id, changes }) => [id, changes]), [
     [1, { content: 'First', version: 7 }],
-    [2, { title: 'Second', version: 7 }],
+    [2, { title: 'Second', content: server.content, version: 7 }],
   ])
   editor.setActive(1)
   assert.equal(editor.getPending(1).content, 'First')
@@ -97,9 +97,9 @@ test('manual save and switching documents flush immediately and independently', 
   assert.equal(editor.requests.length, 2)
 })
 
-test('unchanged content and undoing unsent edits never send an empty request', t => {
+test('autosave skips unchanged content and undone edits', t => {
   const editor = tab()
-  editor.saveNow(1)
+  editor.flush(1)
   editor.updateTitle(1, 'Temporary')
   editor.updateTitle(1, server.title)
   editor.updateContent(1, () => 'Temporary')
@@ -107,11 +107,49 @@ test('unchanged content and undoing unsent edits never send an empty request', t
   editor.updateContent(1, () => server.content)
   assert.equal(editor.getPending(1), undefined)
   t.mock.timers.tick(1000)
-  editor.saveNow(1)
   editor.flush(1)
   assert.equal(editor.getPending(1), undefined)
   assert.equal(editor.statuses.get(1), undefined)
   assert.equal(editor.requests.length, 0)
+})
+
+test('manual save resends unchanged Markdown and coalesces repeated shortcuts during the write', async () => {
+  const editor = tab()
+  editor.saveNow(1)
+  editor.saveNow(1)
+  assert.deepEqual(editor.statuses.get(1), { state: 'saving', mode: 'manual' })
+  assert.deepEqual(editor.requests[0].changes, { content: server.content, version: 7 })
+  editor.requests[0].resolve(server)
+  await Promise.resolve()
+  assert.equal(editor.requests.length, 1)
+  assert.equal(editor.statuses.get(1).state, 'saved')
+  editor.saveNow(1)
+  assert.deepEqual(editor.requests[1].changes, { content: server.content, version: 7 })
+})
+
+test('manual save during a title-only autosave sends the body with the acknowledged version', async t => {
+  const editor = tab()
+  editor.updateTitle(1, 'New')
+  t.mock.timers.tick(1000)
+  assert.deepEqual(editor.requests[0].changes, { title: 'New', version: 7 })
+  editor.saveNow(1)
+  assert.equal(editor.requests.length, 1)
+  editor.requests[0].resolve({ ...server, title: 'New', version: 8 })
+  await Promise.resolve()
+  assert.deepEqual(editor.requests[1].changes, { content: server.content, version: 8 })
+})
+
+test('an unchanged body can be retried after a failed manual save', async () => {
+  for (const error of [new Error('response lost'), { isAxiosError: true, response: { status: 503 } }]) {
+    const editor = tab()
+    editor.saveNow(1)
+    editor.requests[0].reject(error)
+    await Promise.resolve()
+    assert.equal(editor.statuses.get(1).state, 'error')
+    assert.equal(editor.statuses.get(1).needsRefresh, false)
+    editor.saveNow(1)
+    assert.deepEqual(editor.requests[1].changes, { content: server.content, version: 7 })
+  }
 })
 
 test('a queued save sends the latest content with the acknowledged version', async t => {

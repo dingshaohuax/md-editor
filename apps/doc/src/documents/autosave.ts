@@ -100,11 +100,14 @@ export function createAutosave(
     const changes: Changes = {}
     if (entry.title !== baseline.title) changes.title = entry.title
     if (entry.content !== baseline.content) changes.content = entry.content
+    // Refresh the HTML on manual save without treating unchanged Markdown as an edit.
+    const request = { ...changes, version: baseline.version }
+    if (mode === 'manual') request.content = entry.content
     entry.inFlight = changes
     publish(id, { state: 'saving', mode })
     let snapshot: PlaygroundSnapshot
     try {
-      snapshot = await save(id, { ...changes, version: baseline.version })
+      snapshot = await save(id, request)
     } catch (error) {
       if (documents.get(id) !== entry) return
       const status = isAxiosError(error) ? error.response?.status : undefined
@@ -112,9 +115,10 @@ export function createAutosave(
       entry.inFlight = undefined
       entry.queued = undefined
       readContent(entry)
-      if (status === undefined || ![400, 401, 403, 404, 503].includes(status)) entry.unconfirmed = changes
+      const hadChanges = changes.title !== undefined || changes.content !== undefined
+      if (hadChanges && (status === undefined || ![400, 401, 403, 404, 503].includes(status))) entry.unconfirmed = changes
       if (status !== 409 && pauseForUnconfirmedUndo(id, entry)) return
-      if (!entry.unconfirmed && !hasChanges(entry)) {
+      if (hadChanges && !entry.unconfirmed && !hasChanges(entry)) {
         onTitleChange?.(id, undefined)
         publish(id)
         return
@@ -132,7 +136,8 @@ export function createAutosave(
     const queued = entry.queued
     entry.queued = undefined
     onTitleChange?.(id, entry.title === snapshot.title ? undefined : entry.title, snapshot)
-    if (!hasChanges(entry)) {
+    const needsBody = queued === 'manual' && request.content === undefined
+    if (!needsBody && !hasChanges(entry)) {
       clearTimers(entry)
       publish(id, { state: 'saved', savedAt: Date.now() })
     } else if (queued) {
@@ -151,8 +156,8 @@ export function createAutosave(
     clearTimers(entry)
     if (entry.needsRefresh || pauseForUnconfirmedUndo(id, entry)) return
     if (entry.inFlight) {
-      entry.queued = mode
-    } else if (hasChanges(entry)) {
+      if (entry.queued !== 'manual') entry.queued = mode
+    } else if (mode === 'manual' || hasChanges(entry)) {
       void send(id, entry, mode)
     } else if (entry.publishedState === 'pending') {
       publish(id)
