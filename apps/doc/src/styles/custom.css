@@ -100,3 +100,59 @@ nav.sidebar ul > li > a {
     max-width: none;
   }
 }
+
+@media (max-width: 48rem) {
+  .sl-markdown-content .parameter-table table,
+  .parameter-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .parameter-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .sl-markdown-content .parameter-table tbody tr {
+    display: grid;
+    gap: 0.35rem;
+    padding-block: 1rem;
+    background: transparent;
+    border-block: 0;
+    border-bottom: 1px solid var(--sl-color-gray-5);
+  }
+
+  .sl-markdown-content .parameter-table td {
+    display: block;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .parameter-table td:first-child {
+    order: -2;
+    font-weight: 600;
+  }
+
+  .parameter-table td:last-child {
+    order: -1;
+    margin-bottom: 0.2rem;
+  }
+
+  .parameter-table td:not(:first-child, :last-child) {
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-sm);
+  }
+
+  .parameter-table td:not(:first-child, :last-child)::before {
+    content: var(--field-2);
+    margin-inline-end: 0.6em;
+  }
+
+  .parameter-table td:nth-child(3):not(:last-child)::before {
+    content: var(--field-3);
+  }
+}

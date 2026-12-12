@@ -32,7 +32,7 @@ pnpm add @dingshaohuax/md-editor
 import Editor from '@dingshaohuax/md-editor'
 
 export default function App() {
-  return <Editor initialMarkdown="# 第一篇文档" />
+  return <Editor defaultValue="# 第一篇文档" />
 }
 ```
 

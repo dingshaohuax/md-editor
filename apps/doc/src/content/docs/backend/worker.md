@@ -7,6 +7,8 @@ Worker 位于 `apps/worker/`。Hono 负责路由和请求校验。Worker 通过 
 
 ## 接口
 
+<div class="parameter-table">
+
 | 方法与路径 | 行为 |
 | --- | --- |
 | `GET /api/documents` | 返回 `{ documents }`。列表包含文档 ID、上级 ID 和 `slug`，省略正文，按上级、`sort_order`、`id` 排序。 |
@@ -19,6 +21,8 @@ Worker 位于 `apps/worker/`。Hono 负责路由和请求校验。Worker 通过 
 | `PATCH /api/documents/:id/slug` | 使用 `{ "slug": "别名" }` 设置链接别名，或 `{ "slug": null }` 清除。返回 `200` 和 `{ document }`。无效别名返回 `400`，目标不存在返回 `404`，别名已占用返回 `409`。 |
 | `PATCH /api/documents/:id/position` | 使用 `target_id` 和 `placement` 移动文档。`before` 和 `after` 分别放在目标前后，`inside` 放在目标的子文档末尾。成功返回 `200` 和重新排序的 `{ documents }`。参数无效返回 `400`，文档或目标不存在返回 `404`，移向自身或后代返回 `409`。 |
 | `DELETE /api/documents/:id` | 删除文档，成功返回 `204`。省略 `recursive` 或传 `recursive=false` 时，有子文档返回 `409`。传 `recursive=true` 会一并删除所有后代。目标不存在时返回 `404`，重复或无效的 `recursive` 参数返回 `400`。 |
+
+</div>
 
 新建文档的 `slug` 默认为 `null`。别名去除首尾空白，转为小写并使用 Unicode NFC 规范化。别名最多 80 个 Unicode 码点，可用连字符分隔字母、数字和其后的组合标记。纯 ASCII 数字保留给文档 ID 链接。Playground 使用 `/playground/<slug>/` 分享有别名的文档，其余文档使用 `/playground/<id>/`。目录链接可跳到文档内的标题，例如 `/playground/guide/#quick-start`。编辑模式下，可以从文档的三点菜单设置或清除别名。
 

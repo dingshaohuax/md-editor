@@ -10,7 +10,7 @@ export function readInitialSelection() {
   const data = document.getElementById(initialDataId)?.textContent
   if (!data) return null
   const { id, title, markdown } = JSON.parse(data) as InitialArticleData
-  return { id, attempt: 0, initialMarkdown: markdown, initialTitle: title }
+  return { id, attempt: 0, defaultValue: markdown, initialTitle: title }
 }
 
 export function discardInitialArticle(article = initialArticle()) {

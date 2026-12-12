@@ -98,7 +98,8 @@ type SourceDraft = {
 }
 
 type EditorProps = Pick<UseEditorOptions, 'onCreate' | 'onUpdate'> & {
-    initialMarkdown?: string
+    /** Markdown loaded when the editor is created. */
+    defaultValue?: string
     /** Enables document editing and editing menus. Defaults to true. */
     editable?: boolean
     /** Sets the theme for this editor. Defaults to light. */
@@ -120,7 +121,7 @@ type EditorProps = Pick<UseEditorOptions, 'onCreate' | 'onUpdate'> & {
 }
 
 function Editor({
-    initialMarkdown = 'Hello World!',
+    defaultValue = 'Hello World!',
     editable = true,
     theme = 'light',
     scrollMode = 'editor',
@@ -195,7 +196,7 @@ function Editor({
 
     const editor = useEditor({
         extensions: [starterKit, ...textColorExtensions, MarkdownParagraph, MarkdownCodeBlock, MarkdownLink, EditableDiagram, ...mathExtensions, MarkdownImage, UploadPlaceholder, ...mediaExtensions, EditableCallout, ...markdownTables, ...taskListExtensions, EditorMarkdown, dragHandle, tableOfContents],
-        content: initialMarkdown,
+        content: defaultValue,
         contentType: 'markdown',
         editable,
         onCreate,

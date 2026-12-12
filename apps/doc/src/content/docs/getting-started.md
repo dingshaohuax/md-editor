@@ -9,13 +9,13 @@ description: 在 React 项目中使用 Markdown 编辑器，或在线试用。
 pnpm add @dingshaohuax/md-editor
 ```
 
-在支持 CSS 导入的 React 项目中，从包入口导入默认导出的 `Editor` 即可加载样式。用 `initialMarkdown` 设置编辑器的初始内容。
+在支持 CSS 导入的 React 项目中，从包入口导入默认导出的 `Editor` 即可加载样式。用 `defaultValue` 设置编辑器的初始内容。
 
 ```tsx
 import Editor from '@dingshaohuax/md-editor'
 
 export function MarkdownEditor() {
-  return <Editor initialMarkdown={'# 第一篇文档\n\n开始写作。'} />
+  return <Editor defaultValue={'# 第一篇文档\n\n开始写作。'} />
 }
 ```
 

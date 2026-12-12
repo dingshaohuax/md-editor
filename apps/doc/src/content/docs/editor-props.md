@@ -7,12 +7,16 @@ description: 查阅 React 组件 Editor 的参数类型、默认值和回调示�
 
 ## 基础配置
 
+<div class="parameter-table" style="--field-2: '类型'; --field-3: '默认值'">
+
 | 参数 | 类型 | 默认值 | 用途 |
 | --- | --- | --- | --- |
-| `initialMarkdown` | `string` | `'Hello World!'` | 初始化时载入的 Markdown。要打开空白文档，传入空字符串 `''`。 |
+| `defaultValue` | `string` | `'Hello World!'` | 初始化时载入的 Markdown。要打开空白文档，传入空字符串 `''`。 |
 | `editable` | `boolean` | `true` | 传入 `false` 进入只读模式并隐藏编辑菜单。切换模式会保留当前内容。 |
 | `theme` | `'light'` 或 `'dark'` | `'light'` | 设置编辑器和弹窗的浅色或深色主题。 |
 | `scrollMode` | `'editor'` 或 `'page'` | `'editor'` | 固定高度的编辑区用 `'editor'` 在内部滚动。长文章用 `'page'` 随整页滚动。 |
+
+</div>
 
 例如，下面的阅读页跟随应用切换主题，读者可以滚动整页查看文章。
 
@@ -22,7 +26,7 @@ import Editor from '@dingshaohuax/md-editor'
 export function Reader({ darkMode = false }: { darkMode?: boolean }) {
   return (
     <Editor
-      initialMarkdown={'# 旅行清单\n\n- 雨衣\n- 地图'}
+      defaultValue={'# 旅行清单\n\n- 雨衣\n- 地图'}
       editable={false}
       theme={darkMode ? 'dark' : 'light'}
       scrollMode="page"
@@ -31,16 +35,20 @@ export function Reader({ darkMode = false }: { darkMode?: boolean }) {
 }
 ```
 
-`initialMarkdown` 只在创建编辑器时生效。切换文章时，可以用文档 ID 作为 React 的 `key`，例如 `<Editor key={doc.id} initialMarkdown={doc.content} />`。切换前请先保存当前修改。
+`defaultValue` 只在创建编辑器时生效。切换文章时，可以用文档 ID 作为 React 的 `key`，例如 `<Editor key={doc.id} defaultValue={doc.content} />`。切换前请先保存当前修改。
 
 ## 编辑器事件
 
 两个回调都接收 Tiptap 事件对象，可以从中取出编辑器实例 `editor`。
 
+<div class="parameter-table" style="--field-2: '触发时机'">
+
 | 回调 | 触发时机 | 常见用法 |
 | --- | --- | --- |
 | `onCreate` | 编辑器初始化完成时 | 获取实例或读取初始正文。 |
 | `onUpdate` | 文档内容发生变化时 | 用 `editor.getMarkdown()` 获取最新正文。只移动光标或切换只读模式不会触发。 |
+
+</div>
 
 下面的示例在编辑器下方显示最新的 Markdown 源码。需要保存到服务器时，可以把读取到的字符串交给应用的保存逻辑。
 
@@ -54,7 +62,7 @@ export function Draft() {
   return (
     <>
       <Editor
-        initialMarkdown="# 草稿"
+        defaultValue="# 草稿"
         onCreate={({ editor }) => setMarkdown(editor.getMarkdown())}
         onUpdate={({ editor }) => setMarkdown(editor.getMarkdown())}
       />
@@ -66,10 +74,14 @@ export function Draft() {
 
 ## 文档目录
 
+<div class="parameter-table" style="--field-2: '接收的值'">
+
 | 回调 | 接收的值 | 触发时机 |
 | --- | --- | --- |
 | `onOutlineChange` | `EditorOutlineItem[]` | 初次生成目录以及标题列表变化时。没有有效标题时收到 `[]`。 |
 | `onActiveAnchorChange` | `string` 或 `null` | 首次确定当前章节以及当前章节变化时。没有有效标题时收到 `null`。 |
+
+</div>
 
 每个目录项包含锚点 `id`、标题文字 `title` 和原始标题级别 `level`。例如，`## 行程安排` 对应的 `level` 为 `2`。可以用当前锚点 ID 高亮目录项，点击时调用包导出的 `scrollToAnchor(editor, id)` 跳到对应标题。传入 `null` 则回到顶部。
 
@@ -96,7 +108,7 @@ const uploadFile: FileUploadHandler = async (file, signal) => {
 }
 
 export function AttachmentEditor() {
-  return <Editor initialMarkdown="" onUpload={uploadFile} />
+  return <Editor defaultValue="" onUpload={uploadFile} />
 }
 ```
 
@@ -106,11 +118,15 @@ export function AttachmentEditor() {
 
 如果应用有自己的图片库，可以单独接管下列操作。未传入对应回调时，编辑器沿用内置行为。
 
+<div class="parameter-table" style="--field-2: '类型'">
+
 | 回调 | 类型 | 接管的操作 |
 | --- | --- | --- |
 | `onImageFiles` | `(files: File[], position: number) => void` | 接收粘贴或拖入的图片。与 `onUpload` 同时配置时，这两种操作优先交给 `onImageFiles`。 |
 | `onInsertImage` | `(position: number) => void` | 从块菜单插入图片时，打开应用自己的图片选择器。 |
 | `onReplaceImage` | `(position: number) => void` | 替换图片时，收到原图片节点的位置。 |
+
+</div>
 
 `position` 表示编辑器文档中的位置，不能直接用作 Markdown 字符串下标。接管操作后，应用负责将图片插入或替换到对应位置。
 

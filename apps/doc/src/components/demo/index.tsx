@@ -41,9 +41,9 @@ const SourceEditor = lazy(() => import('./source-editor'))
 
 type EditorCreate = NonNullable<ComponentProps<typeof Editor>['onCreate']>
 type EditorInstance = Parameters<EditorCreate>[0]['editor']
-type DocumentSelection = { id: number; attempt: number; initialMarkdown?: string; initialTitle?: string }
+type DocumentSelection = { id: number; attempt: number; defaultValue?: string; initialTitle?: string }
 type DocumentFocus = 'title' | 'body'
-type DocumentSelectOptions = { focus?: DocumentFocus; initialMarkdown?: string; history?: DocumentLinkChange['method']; preserveHash?: boolean }
+type DocumentSelectOptions = { focus?: DocumentFocus; defaultValue?: string; history?: DocumentLinkChange['method']; preserveHash?: boolean }
 type AnchorRequest = { documentId: number; hash: string }
 type DocumentList = { nodes: PlaygroundDocumentNode[] } | { error: string }
 type ChildInsertion =
@@ -370,7 +370,7 @@ export default function Demo() {
     if (!selection) return
 
     const controller = new AbortController()
-    const draft = restoreDraft(selection.id) ?? selection.initialMarkdown
+    const draft = restoreDraft(selection.id) ?? selection.defaultValue
     const markdown = draft === undefined ? readPlaygroundDocument(selection.id, controller.signal) : Promise.resolve(draft)
     void markdown.then(
       (content) => {
@@ -602,7 +602,7 @@ export default function Demo() {
   }
 
   const selectDocument = useCallback((id: number | null, {
-    focus, initialMarkdown, history = 'pushState', preserveHash = false,
+    focus, defaultValue, history = 'pushState', preserveHash = false,
   }: DocumentSelectOptions = {}) => {
     closeMobilePanel()
     setChildInsertion((insertion) => insertion?.state === 'failed' ? null : insertion)
@@ -623,7 +623,7 @@ export default function Demo() {
       flush(previousSelection.id)
       flushTitle(previousSelection.id)
     }
-    const nextSelection = id === null ? null : { id, attempt: (previousSelection?.attempt ?? 0) + 1, initialMarkdown }
+    const nextSelection = id === null ? null : { id, attempt: (previousSelection?.attempt ?? 0) + 1, defaultValue }
     currentSelection.current = nextSelection
     nextLinkChange.current = { method: history, preserveHash }
     setAnchorRequest(preserveHash && id !== null ? { documentId: id, hash: window.location.hash } : null)
@@ -800,7 +800,7 @@ export default function Demo() {
     const { parentId, document: { id, title, slug, content } } = childInsertion
     const child = { id, title, slug: slug ?? null, children: [] }
     updateListedDocument(parentId, (node) => ({ ...node, children: [...node.children, child] }))
-    handleDocumentSelect(id, { focus: editable ? 'title' : undefined, initialMarkdown: content ?? '' })
+    handleDocumentSelect(id, { focus: editable ? 'title' : undefined, defaultValue: content ?? '' })
     treeMutationInProgress.current = null
     setChildInsertion(null)
   }, [childInsertion, editable, handleDocumentSelect, updateListedDocument])
@@ -1092,7 +1092,7 @@ export default function Demo() {
                   </div>
                 )}
                 <Editor
-                  initialMarkdown={entry.markdown}
+                  defaultValue={entry.markdown}
                   scrollMode="page"
                   theme={theme.appearance}
                   editable={editable && active && !sourceVisible}
