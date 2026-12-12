@@ -3,14 +3,12 @@ import type { Editor } from '@tiptap/react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { fileInsertionPosition, insertUploadedBatch, type UploadedFile } from '../extensions/file-insert'
 import { readImageUrl } from '../extensions/image'
-import { getMediaFileError, getUploadFileKind } from '../extensions/media-file'
+import { fileLabels, getMediaFileError, getUploadFileKind } from '../extensions/media-file'
 import { applyMediaInsertion } from '../extensions/media-insert'
 import { readMediaUrl } from '../extensions/media-markdown'
 import { removeUploadPlaceholder, uploadKey, type PendingUpload, type UploadTarget } from '../extensions/upload-placeholder'
 
 export type FileUploadHandler = (file: File, signal: AbortSignal) => Promise<string>
-
-const labels = { image: '图片', audio: '音频', video: '视频', files: '文件' }
 
 type FileUploadControls = {
     uploadFiles: (files: File[], target: UploadTarget) => string | null
@@ -25,7 +23,7 @@ function insertUploadedFiles(editor: Editor, target: PendingUpload, files: Uploa
         return true
     }
     const tr = editor.state.tr
-    const inserted = kind === 'files' || kind === 'image'
+    const inserted = kind === 'files' || kind === 'image' || kind === 'attachment'
         ? insertUploadedBatch(tr, position, files, target)
         : applyMediaInsertion(tr, position, kind, files[0].src, false)
     if (inserted) editor.view.dispatch(tr)
@@ -45,7 +43,7 @@ export function useFileUpload(editor: Editor | null, editable: boolean, onUpload
     }, [editor, enabled])
 
     function uploadFiles(files: File[], target: UploadTarget): string | null {
-        const label = labels[target.kind]
+        const label = fileLabels[target.kind]
         if (!enabled || !onUpload || !editor?.isEditable || editor.isDestroyed || !files.length) {
             return `暂时无法上传${label}，请稍后重试。`
         }
@@ -63,7 +61,7 @@ export function useFileUpload(editor: Editor | null, editable: boolean, onUpload
         const { signal } = controller
         const baseUrl = editor.view.dom.ownerDocument.baseURI
         const { kind } = target
-        const label = labels[kind]
+        const label = fileLabels[kind]
         let inserted = false
         const clearUpload = () => {
             if (!controllers.current.delete(id)) return

@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type ChangeEvent } from 'react'
 import { LuUpload } from 'react-icons/lu'
 import type { UploadKind } from '../../extensions/upload-placeholder'
-import { getMediaFileError, mediaFileExtensions } from '../../extensions/media-file'
+import { fileLabels, getMediaFileError, mediaFileExtensions } from '../../extensions/media-file'
 import EditorDialog from '../editor-dialog'
 
 type Props = {
@@ -13,16 +13,18 @@ type Props = {
 }
 
 const sources = {
-    image: { label: '图片', placeholder: 'https://example.com/a.jpg' },
-    audio: { label: '音频', placeholder: 'https://example.com/a.mp3' },
-    video: { label: '视频', placeholder: 'https://example.com/a.mp4' },
+    image: { placeholder: 'https://example.com/a.jpg', accept: 'image/*' },
+    audio: { placeholder: 'https://example.com/a.mp3', accept: ['audio/*', ...mediaFileExtensions.audio].join(',') },
+    video: { placeholder: 'https://example.com/a.mp4', accept: ['video/*', ...mediaFileExtensions.video].join(',') },
+    attachment: { placeholder: 'https://example.com/file.pdf', accept: undefined },
 }
 
 export default function MediaDialog({ kind, initialUrl, onUpload, onSubmit, onClose }: Props) {
     const urlRef = useRef<HTMLTextAreaElement>(null)
     const [uploadError, setUploadError] = useState<string | null>(null)
     const [linkError, setLinkError] = useState<string | null>(null)
-    const { label, placeholder } = sources[kind]
+    const label = fileLabels[kind]
+    const { placeholder, accept } = sources[kind]
     const replacing = initialUrl !== undefined
     const insertTitle = onUpload ? `填写${label}链接，或上传本地${label}` : `填写${label}链接`
 
@@ -82,7 +84,7 @@ export default function MediaDialog({ kind, initialUrl, onUpload, onSubmit, onCl
                 {linkError && <p id={linkErrorId} className="md-editor-image-dialog-error" role="alert">{linkError}</p>}
                 {onUpload && (
                     <>
-                        <input ref={fileRef} type="file" accept={kind === 'image' ? 'image/*' : [`${kind}/*`, ...mediaFileExtensions[kind]].join(',')} hidden onChange={selectFile} />
+                        <input ref={fileRef} type="file" accept={accept} hidden onChange={selectFile} />
                         <button
                             type="button"
                             className="md-editor-dialog-button md-editor-image-dialog-choose"

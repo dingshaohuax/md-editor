@@ -22,12 +22,11 @@ import type { IconType } from 'react-icons'
 import {
     LuArrowDown, LuArrowLeft, LuArrowRight, LuArrowRightLeft, LuArrowUp, LuAudioLines, LuClipboard, LuCode, LuGitGraph,
     LuHeading1, LuHeading2, LuHeading3, LuHeading4, LuHeading5, LuHeading6, LuImage, LuList, LuListOrdered, LuListTodo,
-    LuMessageSquareWarning, LuPilcrow, LuPlus, LuQuote, LuScissors, LuSettings, LuSigma, LuTable, LuTrash2, LuVideo, LuX,
+    LuMessageSquareWarning, LuPaperclip, LuPilcrow, LuPlus, LuQuote, LuScissors, LuSettings, LuSigma, LuTable, LuTrash2, LuVideo, LuX,
 } from 'react-icons/lu'
 import { defaultDiagramCode } from '../../extensions/diagram'
 import { canPlaceMath, inlineInsertionRange, type MathRanges } from '../../extensions/math-edit'
-import type { MediaKind } from '../../extensions/media'
-import { findMediaInsertionPosition } from '../../extensions/media-insert'
+import { findMediaInsertionPosition, type MediaInsertionKind } from '../../extensions/media-insert'
 import { createBlockMenuPlugin, setBlockMenuHighlight } from './plugin'
 import { getBlockMenuNode, turnIntoBlock } from './target'
 
@@ -35,7 +34,7 @@ interface Props {
     editor: Editor
     portalContainer: RefObject<HTMLDivElement | null>
     onInsertImage: (position: number) => void
-    onInsertMedia: (kind: MediaKind, position: number) => void
+    onInsertMedia: (kind: MediaInsertionKind, position: number) => void
     onInsertMath: (ranges: MathRanges) => void
 }
 
@@ -273,6 +272,7 @@ const blockMenuIcons: Partial<Record<VizelIconProps['name'], IconType>> = {
     arrowRight: LuArrowRight,
     arrowRightLeft: LuArrowRightLeft,
     arrowUp: LuArrowUp,
+    attachment: LuPaperclip,
     audio: LuAudioLines,
     blockquote: LuQuote,
     bulletList: LuList,
@@ -551,7 +551,7 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
         insertBlock(content, cursorOffset)
     }
 
-    function startMediaInsertion(kind: MediaKind) {
+    function startMediaInsertion(kind: MediaInsertionKind) {
         closeMenu()
         if (editor.isDestroyed || !editor.isEditable) return
         const position = findMediaInsertionPosition(editor.state.doc, node, pos, kind, insertionSelection)
@@ -735,6 +735,7 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
             }} />
             <MenuItem icon="audio" label="音频" onClick={() => startMediaInsertion('audio')} />
             <MenuItem icon="video" label="视频" onClick={() => startMediaInsertion('video')} />
+            <MenuItem icon="attachment" label="附件" onClick={() => startMediaInsertion('attachment')} />
         </>
     )
 

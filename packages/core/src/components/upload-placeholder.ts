@@ -1,6 +1,5 @@
+import { fileLabels } from '../extensions/media-file.ts'
 import type { PendingUpload } from '../extensions/upload-placeholder.ts'
-
-const fileLabels = { image: '图片', audio: '音频', video: '视频', files: '文件' }
 
 export function createUploadPlaceholder(ownerDocument: Document, upload: PendingUpload): HTMLElement {
     const { id, kind, files, cancel } = upload

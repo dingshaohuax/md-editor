@@ -8,7 +8,7 @@ import { createVizelTableExtensions } from '@vizel/core'
 import { Attachment } from '../src/extensions/attachment.ts'
 import { fileInsertionPosition, insertUploadedBatch } from '../src/extensions/file-insert.ts'
 import MarkdownImage from '../src/extensions/image.ts'
-import { getUploadFileKind } from '../src/extensions/media-file.ts'
+import { getMediaFileError, getUploadFileKind } from '../src/extensions/media-file.ts'
 import { mediaExtensions } from '../src/extensions/media.ts'
 import { uploadKey, uploadPlaceholderPlugin } from '../src/extensions/upload-placeholder.ts'
 
@@ -159,6 +159,17 @@ test('converting a paragraph to code while uploading moves the placeholder and b
     assert.equal(widget.from, tr.doc.firstChild.nodeSize + 1)
     assert.equal(tr.doc.nodeAt(widget.from).type.name, 'image')
     assert.equal(tr.doc.toString(), 'doc(codeBlock("a"), paragraph(image, "b"))')
+})
+
+test('choosing attachment accepts media as files without changing automatic paste detection', t => {
+    const image = uploaded('photo.png', 'image/png')
+    assert.equal(image.kind, 'image')
+    assert.equal(getMediaFileError('attachment', image.file), null)
+    assert.ok(getMediaFileError('attachment', new File([], 'empty.pdf')))
+    const { tr } = createEditor(t, [paragraph('')]).state
+    assert.ok(insertUploadedBatch(tr, 1, [{ ...image, kind: 'attachment' }], { fromBlockMenu: true }))
+    assert.equal(tr.doc.toString(), 'doc(paragraph(attachment))')
+    assert.equal(tr.doc.nodeAt(1).attrs.name, 'photo.png')
 })
 
 test('generic MIME types fall back to media suffixes and other files keep their attachment type', () => {

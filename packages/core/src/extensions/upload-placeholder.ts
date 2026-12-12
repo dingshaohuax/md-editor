@@ -6,7 +6,7 @@ import { Extension, type Editor } from '@tiptap/react'
 import { createUploadPlaceholder } from '../components/upload-placeholder.ts'
 import { fileInsertionRange } from './file-insert.ts'
 
-export type UploadKind = 'image' | 'audio' | 'video'
+export type UploadKind = 'image' | 'audio' | 'video' | 'attachment'
 export type UploadTarget = { kind: UploadKind | 'files'; position: number; replace?: Node; fromBlockMenu?: boolean }
 export type PendingUpload = UploadTarget & { id: number; files: File[]; originalRemoved: boolean; cancel: () => void }
 
@@ -65,7 +65,7 @@ export const uploadPlaceholderPlugin: Plugin<Uploads> = new Plugin<Uploads>({
             if (!uploads?.size) return null
 
             const widgets = Array.from(uploads.values(), upload => {
-                const position = !upload.replace && (upload.kind === 'image' || upload.kind === 'files')
+                const position = !upload.replace && (upload.kind === 'image' || upload.kind === 'files' || upload.kind === 'attachment')
                     ? fileInsertionRange(state.doc.resolve(upload.position), upload).from
                     : upload.position
                 return Decoration.widget(position, view => createUploadPlaceholder(view.dom.ownerDocument, upload), {

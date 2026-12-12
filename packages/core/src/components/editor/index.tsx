@@ -18,7 +18,7 @@ import MarkdownLink from '../../extensions/link'
 import MarkdownMathBlock from '../../extensions/math-block'
 import { applyMathEdit, canPlaceMath, isMathSelection, type MathKind, type MathRanges } from '../../extensions/math-edit'
 import { mediaExtensions, readMediaUrl } from '../../extensions/media'
-import { getUploadFileKind } from '../../extensions/media-file'
+import { fileLabels, getUploadFileKind } from '../../extensions/media-file'
 import { applyMediaInsertion } from '../../extensions/media-insert'
 import MarkdownParagraph from '../../extensions/paragraph'
 import { taskListExtensions } from '../../extensions/task-list'
@@ -343,7 +343,7 @@ function Editor({
         if (!target || target.kind === 'image') return staleSourceDraftMessage
 
         const { editor: instance, kind, position, replace } = target
-        const label = kind === 'audio' ? '音频' : '视频'
+        const label = fileLabels[kind]
         const src = readMediaUrl(url, instance.view.dom.ownerDocument.baseURI)
         if (!src) return `请输入有效的${label}地址。`
 

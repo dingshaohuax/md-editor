@@ -3,12 +3,24 @@ import { Fragment, type Node } from '@tiptap/pm/model'
 import { TextSelection, type Selection, type Transaction } from '@tiptap/pm/state'
 import type { MediaKind } from './media.ts'
 
-function mediaInsertionContent(doc: Node, position: number, kind: MediaKind, src?: string) {
+export type MediaInsertionKind = MediaKind | 'attachment'
+
+function attachmentName(src: string): string {
+    let filename = '附件'
+    try {
+        filename = new URL(src, 'https://example.invalid/').pathname.split('/').pop() || '附件'
+        return decodeURIComponent(filename).trim() || '附件'
+    } catch {
+        return filename
+    }
+}
+
+function mediaInsertionContent(doc: Node, position: number, kind: MediaInsertionKind, src?: string) {
     if (position < 0 || position > doc.content.size) return null
     const target = doc.resolve(position)
     const { parent } = target
     const { paragraph, [kind]: mediaType } = doc.type.schema.nodes
-    const media = mediaType.create({ src })
+    const media = mediaType.create(kind === 'attachment' && src ? { url: src, name: attachmentName(src) } : { src })
     if (parent.inlineContent) {
         const before = parent.content.cut(0, target.parentOffset)
         const after = parent.content.cut(target.parentOffset)
@@ -28,7 +40,7 @@ function mediaInsertionContent(doc: Node, position: number, kind: MediaKind, src
     return parent.canReplace(index, index, content) ? { content, caret: position + wrapping.length + 1 + media.nodeSize } : null
 }
 
-export function findMediaInsertionPosition(doc: Node, node: Node, position: number, kind: MediaKind, selection: Selection | null): number | null {
+export function findMediaInsertionPosition(doc: Node, node: Node, position: number, kind: MediaInsertionKind, selection: Selection | null): number | null {
     if (position < 0 || position >= doc.content.size || doc.nodeAt(position) !== node) return null
 
     const end = position + node.nodeSize
@@ -52,7 +64,7 @@ export function findMediaInsertionPosition(doc: Node, node: Node, position: numb
     return blockEnd !== end && mediaInsertionContent(doc, end, kind) ? end : null
 }
 
-export function applyMediaInsertion(transaction: Transaction, position: number, kind: MediaKind, src: string, moveSelection = true): boolean {
+export function applyMediaInsertion(transaction: Transaction, position: number, kind: MediaInsertionKind, src: string, moveSelection = true): boolean {
     const replacement = mediaInsertionContent(transaction.doc, position, kind, src)
     if (!replacement) return false
 

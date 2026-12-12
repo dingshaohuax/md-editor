@@ -8,6 +8,7 @@ import { createVizelTableExtensions } from '@vizel/core'
 import { Attachment } from '../src/extensions/attachment.ts'
 import EditorMarkdown from '../src/extensions/editor-markdown.ts'
 import MarkdownLink from '../src/extensions/link.ts'
+import { applyMediaInsertion, findMediaInsertionPosition } from '../src/extensions/media-insert.ts'
 import { taskListExtensions } from '../src/extensions/task-list.ts'
 
 function createEditor(t, content) {
@@ -29,6 +30,28 @@ const uploaded = { ...card, attrs: { ...card.attrs, size: 8192, mimeType: 'appli
 
 const text = value => ({ type: 'text', text: value })
 const paragraph = (...content) => ({ type: 'paragraph', content })
+
+test('inserting an attachment link at the caret keeps its URL and uses the decoded filename', t => {
+    const editor = createEditor(t, '前后')
+    editor.commands.setTextSelection(2)
+    const { doc, selection, tr } = editor.state
+    const position = findMediaInsertionPosition(doc, doc.firstChild, 0, 'attachment', selection)
+    const url = './files/%E6%8A%A5%E5%91%8A%202.pdf?download=1#page=3'
+    assert.ok(applyMediaInsertion(tr, position, 'attachment', url))
+    editor.view.dispatch(tr)
+    assert.equal(editor.state.selection.from, 3)
+    assert.equal(editor.getMarkdown(), `前[报告 2.pdf](${url} "attachment")后`)
+    assert.deepEqual(createEditor(t, editor.getMarkdown()).getJSON(), editor.getJSON())
+})
+
+test('attachment links with missing or malformed filenames still produce usable cards', t => {
+    const editor = createEditor(t, { type: 'doc', content: [paragraph()] })
+    for (const [url, name] of [['https://example.com/?id=123', '附件'], ['/files/100%.txt', '100%.txt']]) {
+        const { tr } = editor.state
+        assert.ok(applyMediaInsertion(tr, 1, 'attachment', url))
+        assert.equal(tr.doc.nodeAt(1).attrs.name, name)
+    }
+})
 
 test('uploaded attachments persist only the name, URL and exact title marker', t => {
     const editor = createEditor(t, { type: 'doc', content: [paragraph(uploaded)] })
