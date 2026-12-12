@@ -226,6 +226,17 @@ const playgroundColorThemeIds = playgroundColorThemes.map(({ id }) => id);
 				height: auto;
 			}
 
+			.playground-snapshot :global(a[title="attachment"]) {
+				display: block;
+				width: fit-content;
+				max-width: 100%;
+				color: var(--playground-accent);
+				font-weight: 400;
+				overflow: hidden;
+				white-space: nowrap;
+				text-overflow: ellipsis;
+			}
+
 			.playground-snapshot :global(pre) {
 				overflow: auto;
 			}

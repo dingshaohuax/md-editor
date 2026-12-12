@@ -1,5 +1,6 @@
 import type { JSONContent } from '@tiptap/react'
 import { Lexer, type Token, type Tokens } from 'marked'
+import { attachmentTitle, readAttachmentLink } from './attachment-markdown.ts'
 
 function isMedia(type: string | undefined): boolean {
     return type === 'audio' || type === 'video'
@@ -10,7 +11,9 @@ function isTextBlock(token: Token): token is Tokens.Paragraph | Tokens.Text {
 }
 
 function containsMedia(tokens: Token[] | undefined): boolean {
-    return tokens?.some(token => isMedia(token.type) || ('tokens' in token && containsMedia(token.tokens))) ?? false
+    return tokens?.some(token => isMedia(token.type)
+        || (token.type === 'link' && !!readAttachmentLink(token))
+        || ('tokens' in token && containsMedia(token.tokens))) ?? false
 }
 
 function hasMediaParagraph(blocks: Token[]): boolean {
@@ -39,7 +42,8 @@ export class MediaListLexer<ParserOutput = string, RendererOutput = string> exte
             if (token.type === 'list') {
                 const list = token as Tokens.List
                 for (const item of list.items) {
-                    if (list.ordered && typeof item.text !== 'string' && /<(?:audio|video)\b/i.test(item.raw)) {
+                    if (list.ordered && typeof item.text !== 'string'
+                        && (/<(?:audio|video)\b/i.test(item.raw) || item.raw.includes(attachmentTitle))) {
                         this.relexOrderedItem(item)
                     }
 
@@ -97,7 +101,7 @@ export class MediaListLexer<ParserOutput = string, RendererOutput = string> exte
 
 export function indentMediaListParagraph(node: JSONContent, markdown: string, render: (paragraph: JSONContent) => string): string {
     const first = node.content?.[0]
-    if (node.type !== 'listItem' || !first?.content?.some(child => isMedia(child.type))) return markdown
+    if (node.type !== 'listItem' || !first?.content?.some(child => isMedia(child.type) || child.type === 'attachment')) return markdown
 
     const paragraph = render(first)
     if (!paragraph.includes('\n')) return markdown

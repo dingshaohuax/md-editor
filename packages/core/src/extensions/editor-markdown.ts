@@ -1,5 +1,6 @@
 import { Markdown, type MarkdownExtensionOptions } from '@tiptap/markdown'
 import { Marked, Tokenizer } from 'marked'
+import { attachmentTitle } from './attachment-markdown.ts'
 import { tokenizeSizedImage } from './image-markdown.ts'
 import { serializeEditorInlineMarkdown } from './inline-math.ts'
 import { MediaListLexer, indentMediaListParagraph } from './media-list-markdown.ts'
@@ -10,6 +11,13 @@ const EditorMarkdown = Markdown.extend({
         // Tiptap registers custom tokenizers on the parser instance during editor creation.
         const marked = new Marked({
             tokenizer: {
+                url(src) {
+                    // An autolink can otherwise swallow the label of an adjacent attachment.
+                    const url = Tokenizer.prototype.url.call(this, src)
+                    const start = url?.raw.lastIndexOf('[') ?? -1
+                    if (start > 0 && this.link(src.slice(start))?.title === attachmentTitle) return undefined
+                    return url
+                },
                 html(src) {
                     const content = src.replace(/^ {0,3}/, '')
                     const image = tokenizeSizedImage(content)
@@ -40,7 +48,7 @@ const EditorMarkdown = Markdown.extend({
         }
     },
     onBeforeCreate(props) {
-        const hasMedia = Boolean(this.editor.schema.nodes.audio || this.editor.schema.nodes.video)
+        const hasMedia = Boolean(this.editor.schema.nodes.audio || this.editor.schema.nodes.video || this.editor.schema.nodes.attachment)
         const { marked } = this.options
         if (hasMedia && marked instanceof Marked) marked.Lexer = MediaListLexer
 

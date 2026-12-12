@@ -87,7 +87,7 @@ export function Draft() {
 
 ## 文件上传
 
-`onUpload` 的类型为 `FileUploadHandler`，签名是 `(file: File, signal: AbortSignal) => Promise<string>`。只引用已有的图片、音频或视频地址时可以省略。配置后，用户可以[上传本地文件](../media/#上传本地文件)，也能粘贴截图或拖入图片。
+`onUpload` 的类型为 `FileUploadHandler`，签名是 `(file: File, signal: AbortSignal) => Promise<string>`。配置后，用户可以拖入或粘贴本地文件。图片、音频和视频使用各自的展示方式，其他文件显示为[附件卡片](../media/#附件卡片)。阅读已保存的附件无需配置上传回调。
 
 编辑器每次传入一个文件。将 `signal` 交给 `fetch`，编辑器取消上传时，请求也会中止。上传成功后返回浏览器可访问的文件地址，编辑器会把它写入 Markdown。
 

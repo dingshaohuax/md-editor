@@ -4,8 +4,9 @@ import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state'
 import { cellAround } from '@tiptap/pm/tables'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import StarterKit from '@tiptap/starter-kit'
-import { createVizelTableExtensions, handleVizelImageDrop, handleVizelImagePaste, type VizelUploadImageFn } from '@vizel/core'
+import { createVizelTableExtensions } from '@vizel/core'
 import { useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { EditableAttachment } from '../../extensions/attachment-view'
 import MarkdownCodeBlock from '../../extensions/code-block'
 import EditableCallout from '../../extensions/editable-callout'
 import EditableDiagram from '../../extensions/editable-diagram'
@@ -16,6 +17,7 @@ import MarkdownLink from '../../extensions/link'
 import MarkdownMathBlock from '../../extensions/math-block'
 import { applyMathEdit, canPlaceMath, isMathSelection, type MathKind, type MathRanges } from '../../extensions/math-edit'
 import { mediaExtensions, readMediaUrl } from '../../extensions/media'
+import { getUploadFileKind } from '../../extensions/media-file'
 import { applyMediaInsertion } from '../../extensions/media-insert'
 import MarkdownParagraph from '../../extensions/paragraph'
 import { taskListExtensions } from '../../extensions/task-list'
@@ -109,7 +111,7 @@ type EditorProps = Pick<UseEditorOptions, 'onCreate' | 'onUpdate'> & {
     onOutlineChange?: (outline: EditorOutlineItem[]) => void
     /** Emits the currently visible outline anchor, or null when there are no headings. */
     onActiveAnchorChange?: (id: string | null) => void
-    /** Uploads an image, audio, or video file and returns a browser-accessible address. */
+    /** Uploads a media file or attachment and returns a browser-accessible address. */
     onUpload?: FileUploadHandler
     /** Receives images pasted or dropped into the editable document. */
     onImageFiles?: (files: File[], position: number) => void
@@ -180,21 +182,22 @@ function Editor({
         instance.commands.setNodeSelection(pos)
     }
 
-    function receiveImageFiles(handle: (collect: VizelUploadImageFn) => boolean): boolean {
-        if (!editable || (!onImageFiles && !onUpload)) return false
+    function receiveFiles(files: FileList | undefined, position: number): boolean {
+        if (!editable || !files?.length || (!onUpload && !onImageFiles)) return false
 
-        const files: File[] = []
-        let position = 0
-        const handled = handle((file, _view, pos) => {
-            files.push(file)
-            position = pos
-        })
-        if (handled) (onImageFiles ?? uploads.onImageFiles)(files, position)
-        return handled
+        const images: File[] = []
+        const batch: File[] = []
+        for (const file of files) {
+            if (onImageFiles && getUploadFileKind(file) === 'image') images.push(file)
+            else if (onUpload) batch.push(file)
+        }
+        if (batch.length) uploads.onFiles(batch, position)
+        if (images.length) onImageFiles?.(images, position)
+        return batch.length > 0 || images.length > 0
     }
 
     const editor = useEditor({
-        extensions: [starterKit, ...textColorExtensions, MarkdownParagraph, MarkdownCodeBlock, MarkdownLink, EditableDiagram, ...mathExtensions, MarkdownImage, UploadPlaceholder, ...mediaExtensions, EditableCallout, ...markdownTables, ...taskListExtensions, EditorMarkdown, dragHandle, tableOfContents],
+        extensions: [starterKit, ...textColorExtensions, MarkdownParagraph, MarkdownCodeBlock, MarkdownLink, EditableAttachment, EditableDiagram, ...mathExtensions, MarkdownImage, UploadPlaceholder, ...mediaExtensions, EditableCallout, ...markdownTables, ...taskListExtensions, EditorMarkdown, dragHandle, tableOfContents],
         content: defaultValue,
         contentType: 'markdown',
         editable,
@@ -225,8 +228,14 @@ function Editor({
                     return true
                 },
             },
-            handlePaste: (view, event) => receiveImageFiles((collect) => handleVizelImagePaste(view, event, collect)),
-            handleDrop: (view, event, _slice, moved) => receiveImageFiles((collect) => handleVizelImageDrop(view, event, moved, collect)),
+            handlePaste: (view, event) => receiveFiles(event.clipboardData?.files, view.state.selection.from),
+            handleDrop: (view, event, _slice, moved) => {
+                // Internal image drags can also carry a File. Leave those to ProseMirror.
+                const data = event.dataTransfer
+                if (moved || !data?.files.length || data.types.includes('application/x-prosemirror-slice')) return false
+                const drop = view.posAtCoords({ left: event.clientX, top: event.clientY })
+                return receiveFiles(data.files, drop?.pos ?? view.state.selection.from)
+            },
             attributes: {
                 class: 'md-editor-content',
                 'data-md-editor-scroll-mode': scrollMode,

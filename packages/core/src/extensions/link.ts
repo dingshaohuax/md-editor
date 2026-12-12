@@ -1,6 +1,11 @@
 import { createVizelLinkExtension } from '@vizel/core'
+import { readAttachmentLink } from './attachment-markdown.ts'
 
 const MarkdownLink = createVizelLinkExtension({ defaultProtocol: 'http' }).extend({
+    parseMarkdown(token, helpers) {
+        const attachment = readAttachmentLink(token)
+        return attachment ? helpers.createNode('attachment', attachment) : this.parent!(token, helpers)
+    },
     renderHTML(props) {
         const { href } = props.HTMLAttributes
         return this.parent!({

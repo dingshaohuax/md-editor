@@ -4,7 +4,8 @@ import { normalizeIdentifier } from 'micromark-util-normalize-identifier'
 
 export type AssetReference = { url: string; start: number; end: number }
 
-type Destination = { value: string; start: number; end: number }
+type Destination = { value: string; start: number; end: number; attachment?: boolean }
+type ReferenceKind = 'link' | 'embedded' | 'attachment'
 type Link = {
   type: 'image' | 'link' | 'definition'
   insideImage: boolean
@@ -17,7 +18,7 @@ type Link = {
 const mediaElements = new Set(['img', 'audio', 'video', 'source', 'track'])
 const attachmentExtension = /\.(?:7z|avif|csv|docx?|gif|gz|ico|jpe?g|m4a|mov|mp[34]|ogg|pdf|png|pptx?|rar|svg|tar|wav|web[mp]|xlsx?|zip)$/i
 
-function resolveAssetUrl(destination: string, baseUrl: string, embedded: boolean): string | undefined {
+function resolveAssetUrl(destination: string, baseUrl: string, kind: ReferenceKind): string | undefined {
   if (!destination || destination.startsWith('#')) return
 
   let url: URL
@@ -27,9 +28,9 @@ function resolveAssetUrl(destination: string, baseUrl: string, embedded: boolean
     return
   }
 
-  if (url.protocol === 'data:' && embedded && /^data:image\//i.test(url.href)) return url.href
+  if (url.protocol === 'data:' && kind === 'embedded' && /^data:image\//i.test(url.href)) return url.href
   if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username || url.password) return
-  if (embedded || attachmentExtension.test(url.pathname)
+  if (kind !== 'link' || attachmentExtension.test(url.pathname)
     || (url.hostname === 'file-hub.dingshaohua.com' && url.pathname.startsWith('/md-editor/'))) return url.href
 }
 
@@ -61,12 +62,12 @@ function findHtmlDestinations(raw: string, offset: number, add: (destination: De
 }
 
 export function findAssetReferences(markdown: string, baseUrl: string): AssetReference[] {
-  return findMarkdownReferences(markdown, (destination, embedded) => resolveAssetUrl(destination, baseUrl, embedded))
+  return findMarkdownReferences(markdown, (destination, kind) => resolveAssetUrl(destination, baseUrl, kind))
 }
 
 export function findMarkdownReferences(
   markdown: string,
-  resolve: (destination: string, embedded: boolean) => string | undefined,
+  resolve: (destination: string, kind: ReferenceKind) => string | undefined,
 ): AssetReference[] {
   const references: AssetReference[] = []
   const links: Link[] = []
@@ -75,8 +76,8 @@ export function findMarkdownReferences(
   const offset = markdown.startsWith('\uFEFF') ? 1 : 0
   const events = postprocess(parse().document().write(preprocess()(markdown, undefined, true)))
 
-  function addReference({ value, start, end }: Destination, embedded: boolean) {
-    const url = resolve(decodeString(value).trim(), embedded)
+  function addReference({ value, start, end, attachment }: Destination, embedded: boolean) {
+    const url = resolve(decodeString(value).trim(), embedded ? 'embedded' : attachment ? 'attachment' : 'link')
     if (url) references.push({ url, start, end })
   }
 
@@ -122,6 +123,10 @@ export function findMarkdownReferences(
       case 'resourceDestinationString':
       case 'definitionDestinationString':
         link.destination = { value: context.sliceSerialize(token), start: start.offset + offset, end: end.offset + offset }
+        break
+      case 'resourceTitleString':
+      case 'definitionTitleString':
+        if (link.destination) link.destination.attachment = context.sliceSerialize(token) === 'attachment'
         break
     }
   }

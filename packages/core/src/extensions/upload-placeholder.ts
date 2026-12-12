@@ -6,7 +6,7 @@ import { createUploadPlaceholder } from '../components/upload-placeholder.ts'
 import { imageInsertionRange } from './image.ts'
 
 export type UploadKind = 'image' | 'audio' | 'video'
-export type UploadTarget = { kind: UploadKind; position: number; replace?: Node; fromBlockMenu?: boolean }
+export type UploadTarget = { kind: UploadKind | 'files'; position: number; replace?: Node; fromBlockMenu?: boolean }
 export type PendingUpload = UploadTarget & { id: number; files: File[]; originalRemoved: boolean; cancel: () => void }
 
 type Uploads = ReadonlyMap<number, PendingUpload>

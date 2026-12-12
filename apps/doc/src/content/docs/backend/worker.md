@@ -16,7 +16,7 @@ Worker 位于 `apps/worker/`。Hono 负责路由和请求校验。Worker 通过 
 | `POST /api/documents` | 新建文档。JSON 必填 `title`，可传 `parent_id`、`content` 和 `sort_order`。返回 `201`、`{ document }` 和指向新文档的 `Location`。指定的父文档不存在时返回 `409`。 |
 | `POST /api/documents/:id/children` | 在指定文档的子文档列表末尾插入「未命名文档」，正文为空。请求不带正文。返回 `201`、`{ document }` 和指向新文档的 `Location`。父文档不存在时返回 `404`。 |
 | `POST /api/documents/import` | 批量导入 Markdown 文档树。返回 `201` 和 `{ documents, imported_ids }`。 |
-| `POST /api/documents/assets` | 请求正文为文件，最大 50 MiB。查询参数 `folder` 为 `documents/<文档ID>` 或 `imports/<批次UUIDv4>`，`extension` 可带 `.png` 之类的扩展名。返回 `201` 和 `{ url }`。 |
+| `POST /api/documents/assets` | 请求正文为文件，最大 50 MiB。`folder` 为 `documents/<文档ID>` 或 `imports/<批次UUIDv4>`，`filename` 传包含扩展名的原文件名。旧客户端可继续只传 `folder` 和 `extension`。返回 `201` 和 `{ url }`。 |
 | `PATCH /api/documents/:id` | 更新 JSON 中提供的字段。传 `parent_id: null` 可移到顶层，传 `content: null` 可清空正文。返回 `200` 和 `{ document }`。文档不存在时返回 `404`，上级不存在或移动会造成循环时返回 `409`。 |
 | `PATCH /api/documents/:id/slug` | 使用 `{ "slug": "别名" }` 设置链接别名，或 `{ "slug": null }` 清除。返回 `200` 和 `{ document }`。无效别名返回 `400`，目标不存在返回 `404`，别名已占用返回 `409`。 |
 | `PATCH /api/documents/:id/position` | 使用 `target_id` 和 `placement` 移动文档。`before` 和 `after` 分别放在目标前后，`inside` 放在目标的子文档末尾。成功返回 `200` 和重新排序的 `{ documents }`。参数无效返回 `400`，文档或目标不存在返回 `404`，移向自身或后代返回 `409`。 |
@@ -48,7 +48,7 @@ Worker 使用保存时生成的 HTML 展示正文。如果演示入口的模板�
 
 响应中的 `documents` 是更新后的文档列表，`imported_ids` 按输入顺序列出新文档的 ID。格式无效返回 `400`，指定的上级文档不存在返回 `404`。每批最多 1,000 篇，请求体最多 32 MiB。标题和正文以 UTF-8 计，每篇合计最多 1,900,000 字节，每批合计最多 20 MiB。超限返回 `413`。
 
-附件上传后，R2 对象键为 `md-editor/<folder>/<文件UUID><扩展名>`，响应返回可访问的 URL。编辑时上传的媒体使用 `documents/<文档ID>`。Playground 导入 ZIP 时，先把引用的包内资源上传到 `imports/<批次UUIDv4>`，再用改写了资源链接的正文提交文档树。
+上传时提供原文件名，R2 对象键用下划线连接 12 位随机十六进制前缀和原文件名，例如 `md-editor/documents/6/2df902433dc8_前端的全栈之路.md`。响应 URL 保留中文，并对空格、括号和 `#` 等字符转义。编辑时上传的附件使用 `documents/<文档ID>`。Playground 导入 ZIP 时，先把引用的包内资源上传到 `imports/<批次UUIDv4>`，再用改写了资源链接的正文提交文档树。
 
 要更换媒体和 ZIP 导入资源的公共地址，在 `apps/worker/wrangler.jsonc` 中更新 `vars.ASSET_BASE_URL` 并重新部署。新上传的资源会使用这个地址。
 

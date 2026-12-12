@@ -60,6 +60,7 @@ async function readArchiveFiles(
   paths: string[],
   signal: AbortSignal,
 ): Promise<Map<string, Uint8Array<ArrayBuffer>>> {
+  if (!paths.length) return new Map()
   const names = new Set(paths.map((path) => entries.get(path)!.name))
   const { unzip } = await import('fflate')
   signal.throwIfAborted()
@@ -172,7 +173,7 @@ function flattenChapters(
   return documents
 }
 
-function resolveArchiveReference(value: string, chapterPath: string, files: Map<string, ArchiveFile>): string | undefined {
+function resolveArchiveReference(value: string, chapterPath: string, files: Map<string, ArchiveFile>, attachment: boolean): string | undefined {
   const resource = value.split(/[?#]/, 1)[0]
   if (!resource || /^(?:\/\/|[a-z][a-z\d+.-]*:)/i.test(resource) || resource.includes('\\')) return
   const parts = resource.startsWith('/') ? [] : chapterPath.split('/').slice(0, -1)
@@ -190,7 +191,7 @@ function resolveArchiveReference(value: string, chapterPath: string, files: Map<
     return
   }
   const path = parts.join('/').normalize('NFC')
-  if (!files.has(path) || markdownExtension.test(path)) return
+  if (!files.has(path) || path === chapterPath || (!attachment && markdownExtension.test(path))) return
 
   const hash = value.indexOf('#')
   const fragment = hash < 0 ? '' : new URL(value.slice(hash), 'https://archive.invalid/').hash
@@ -220,30 +221,43 @@ async function importZip(file: File, signal: AbortSignal): Promise<ImportedDocum
   if (documentBytes > maxImportBytes) throw new Error('一次导入的正文合计不能超过 20 MiB。')
 
   const files = await readArchiveFiles(bytes, entries, paths, signal)
-  const chapters = paths.map((path) => ({ path, markdown: decodeMarkdown(files.get(path)!, path) }))
+  const { findMarkdownReferences } = await import('./asset-references')
+  const attachmentPaths = new Set<string>()
+  const sources = paths.map((path) => {
+    const markdown = decodeMarkdown(files.get(path)!, path)
+    const references = findMarkdownReferences(markdown, (value, kind) => {
+      const url = resolveArchiveReference(value, path, entries, kind === 'attachment')
+      if (url && kind === 'attachment') attachmentPaths.add(referencedPath(url))
+      return url
+    })
+    return { path, markdown, references }
+  })
+  // Only explicit attachment links turn a Markdown file into an asset. Ordinary chapter links stay intact.
+  const chapters = sources.filter(({ path }) => !attachmentPaths.has(path))
+  const resourcePaths = new Set(chapters.flatMap(({ references }) => references.map(({ url }) => referencedPath(url))))
+  // A nested or circular attachment must never silently disappear from both the tree and the uploads.
+  if (paths.some(path => attachmentPaths.has(path) && !resourcePaths.has(path))) {
+    throw new Error('ZIP 中有 Markdown 附件仅被其他附件引用，请从正文直接引用。')
+  }
   const tree = chapterTree(chapters, file.name)
   const original = flattenChapters(tree)
   validateDocuments(original)
 
-  const { findMarkdownReferences } = await import('./asset-references')
-  const chaptersWithReferences = chapters.map((chapter) => ({
-    ...chapter,
-    references: findMarkdownReferences(chapter.markdown, (value) => resolveArchiveReference(value, chapter.path, entries)),
-  }))
-  const resourcePaths = [...new Set(chaptersWithReferences.flatMap(({ references }) => references.map(({ url }) => referencedPath(url))))]
-  if (!resourcePaths.length) return original
+  if (!resourcePaths.size) return original
 
   let assetBytes = 0
-  for (const path of resourcePaths) {
+  const unread = [...resourcePaths].filter(path => !files.has(path))
+  for (const path of unread) {
     const { size } = entries.get(path)!
     if (size > maxAssetBytes) throw new Error(`静态资源「${path}」大小不能超过 50 MiB。`)
     assetBytes += size
   }
   if (documentBytes + assetBytes > maxArchiveBytes) throw new Error('ZIP 中待导入的章节和资源解压后不能超过 256 MiB。')
-  const resources = await readArchiveFiles(bytes, entries, resourcePaths, signal)
+  const resources = await readArchiveFiles(bytes, entries, unread, signal)
   const batchId = crypto.randomUUID()
   const uploaded = new Map<string, string>()
-  for (const [path, contents] of resources) {
+  for (const path of resourcePaths) {
+    const contents = files.get(path) ?? resources.get(path)!
     const name = path.split('/').at(-1)!
     const extension = name.split('.').at(-1)!.toLowerCase()
     const type = Object.hasOwn(assetTypes, extension) ? assetTypes[extension] : 'application/octet-stream'
@@ -251,7 +265,7 @@ async function importZip(file: File, signal: AbortSignal): Promise<ImportedDocum
     uploaded.set(path, await uploadFile(new File([contents], name, { type }), signal, `imports/${batchId}`))
   }
 
-  const rewritten = new Map(chaptersWithReferences.map(({ path, markdown, references }) => {
+  const rewritten = new Map(chapters.map(({ path, markdown, references }) => {
     let cursor = 0
     let content = ''
     for (const { url, start, end } of references) {

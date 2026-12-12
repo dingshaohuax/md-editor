@@ -1,0 +1,158 @@
+.md-editor-content .md-editor-attachment-node {
+  display: inline-block;
+  inline-size: 100%;
+  vertical-align: middle;
+}
+
+.md-editor-content .md-editor-attachment {
+  display: flex;
+  padding-block: 0.125rem;
+  padding-inline-end: 0.375rem;
+}
+
+.md-editor-content[contenteditable='true'] .md-editor-attachment {
+  cursor: text;
+}
+
+.md-editor-content .md-editor-attachment-card {
+  --attachment-action-size: 1.5rem;
+  --attachment-icon-size: 1rem;
+  --attachment-gap: 0.375rem;
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  max-inline-size: min(100%, 28rem);
+  gap: var(--attachment-gap);
+  box-sizing: border-box;
+  padding: 0 0.25rem;
+  border: 1px solid var(--vizel-border);
+  border-radius: var(--vizel-radius-lg);
+  background: var(--vizel-background);
+  color: var(--vizel-foreground);
+  line-height: 1.35;
+}
+
+.md-editor-content .md-editor-attachment-card[data-selected] {
+  border-color: var(--vizel-primary);
+  box-shadow: 0 0 0 1px var(--vizel-primary);
+  background: var(--vizel-primary-bg);
+}
+
+.md-editor-attachment-icon {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--vizel-foreground-secondary);
+}
+
+.md-editor-attachment-name {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md-editor-attachment-select,
+.md-editor-attachment-name-input {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.md-editor-attachment-select {
+  cursor: pointer;
+}
+
+.md-editor-attachment-select::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: '';
+}
+
+.md-editor-attachment-rename-field {
+  position: relative;
+  min-inline-size: 0;
+}
+
+/* The saved name sizes the field exactly as it does in preview, even when truncated. */
+.md-editor-attachment-rename-field > .md-editor-attachment-name,
+.md-editor-attachment-action[data-renaming] {
+  visibility: hidden;
+}
+
+.md-editor-attachment-name-input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  box-sizing: border-box;
+  background: var(--vizel-background);
+}
+
+.md-editor-attachment-name,
+.md-editor-attachment-name-input {
+  color: var(--vizel-primary);
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+
+.md-editor-attachment-divider {
+  /* Bisect the whitespace up to the visible icon, including its inset in the button. */
+  --icon-inset: calc((var(--attachment-action-size) - var(--attachment-icon-size)) / 2);
+  position: relative;
+  inset-inline-start: calc((var(--icon-inset) + var(--reserved-action-space, 0px)) / 2);
+  z-index: 1;
+  flex: none;
+  block-size: 0.875rem;
+  border-inline-start: 1px solid var(--vizel-border);
+  pointer-events: none;
+}
+
+.md-editor-attachment-rename-field + .md-editor-attachment-divider {
+  --reserved-action-space: calc(var(--attachment-action-size) + var(--attachment-gap));
+}
+
+.md-editor-attachment-card .md-editor-attachment-action {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--attachment-action-size);
+  height: var(--attachment-action-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--vizel-radius-lg);
+  background: transparent;
+  color: var(--vizel-foreground-secondary);
+  cursor: pointer;
+}
+
+.md-editor-attachment-card .md-editor-attachment-action:hover {
+  background: var(--vizel-hover-bg);
+  color: var(--vizel-foreground);
+}
+
+.md-editor-attachment-action svg {
+  width: var(--attachment-icon-size);
+  height: var(--attachment-icon-size);
+  pointer-events: none;
+}
+
+.md-editor-attachment-card :is(button, input, a):focus-visible {
+  outline: 2px solid var(--vizel-primary);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .md-editor-content .md-editor-attachment-card {
+    --attachment-action-size: 2.75rem;
+  }
+}

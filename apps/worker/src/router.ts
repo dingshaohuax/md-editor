@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
 import { createMiddleware } from 'hono/factory'
 import { parsePlaygroundDocumentKey } from '../../../shared/playground-path'
+import { getUploadFileKind } from '../../../shared/upload-file'
 import {
   createDocument,
   deleteDocument,
@@ -78,12 +79,32 @@ const maxAssetBytes = 50 * 1024 * 1024
 const documentAssetFolder = /^documents\/([1-9]\d*)$/
 const importAssetFolder = /^imports\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const assetExtension = /^\.[a-z0-9]{1,10}$/
+const utf8 = new TextEncoder()
 const maxImportDocuments = 1_000
 const maxImportDocumentBytes = 1_900_000 // Leave room for D1's row metadata under its 2 MB limit.
 const maxImportContentBytes = 20 * 1024 * 1024
 
 function isInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value)
+}
+
+function assetObjectName(directory: string, name: string | undefined, extension: string): string {
+  const uuid = crypto.randomUUID()
+  if (!name) return uuid + extension
+
+  const prefix = uuid.slice(-12) + '_'
+  // R2 limits the entire UTF-8 key to 1024 bytes. Keep the suffix on oversized ZIP entry names.
+  const availableBytes = 1024 - `${directory}/${prefix}`.length
+  if (utf8.encode(name).length <= availableBytes) return prefix + name
+
+  const suffix = name.match(/\.[a-z0-9]{1,10}$/i)?.[0] ?? ''
+  const buffer = new Uint8Array(availableBytes - suffix.length)
+  const { written } = utf8.encodeInto(name, buffer)
+  return prefix + new TextDecoder().decode(buffer.subarray(0, written)) + suffix
+}
+
+function encodeFilename(value: string): string {
+  return encodeURIComponent(value).replace(/[!'()*]/g, char => '%' + char.charCodeAt(0).toString(16).toUpperCase())
 }
 
 const readInput = createMiddleware<WorkerEnvironment>(async (c, next) => {
@@ -130,12 +151,20 @@ router.post('/assets', requirePlaygroundOrWriteToken, bodyLimit({
     return c.json({ error: '无效的文件扩展名。' }, 400)
   }
 
-  const key = `md-editor/${folder}/${crypto.randomUUID()}${extension}`
+  const directory = `md-editor/${folder}`
+  const filename = c.req.query('filename')?.split(/[/\\]/).pop()?.replace(/[\u0000-\u001f\u007f]/g, '-')
+  const name = assetObjectName(directory, filename, extension)
+  const contentType = c.req.header('Content-Type') || 'application/octet-stream'
+  const httpMetadata: R2HTTPMetadata = { contentType }
+  // The asset host is cross-origin, so the browser can ignore the link's download attribute.
+  if (filename && getUploadFileKind({ name: filename, type: contentType }) === 'attachment') {
+    httpMetadata.contentDisposition = `attachment; filename*=UTF-8''${encodeFilename(filename)}`
+  }
   const baseUrl = c.env.ASSET_BASE_URL?.trim().replace(/\/+$/, '')
   if (!baseUrl) return c.json({ error: '未配置资源公共地址。' }, 503)
   try {
-    const object = await c.env.FILES.put(key, c.req.raw.body, {
-      httpMetadata: { contentType: c.req.header('Content-Type') || 'application/octet-stream' },
+    const object = await c.env.FILES.put(`${directory}/${name}`, c.req.raw.body, {
+      httpMetadata,
       onlyIf: new Headers({ 'If-None-Match': '*' }),
     })
     if (!object) return c.json({ error: '文件名冲突，请重试。' }, 409)
@@ -144,7 +173,9 @@ router.post('/assets', requirePlaygroundOrWriteToken, bodyLimit({
     return c.json({ error: '无法保存文件，请重试。' }, 500)
   }
 
-  return c.json({ url: `${baseUrl}/${key}` }, 201)
+  // Keep visible Unicode readable while escaping delimiters in bare Markdown links.
+  const encoded = name.replace(/[\x00-\x7f\s\p{C}]+/gu, encodeFilename)
+  return c.json({ url: `${baseUrl}/${directory}/${encoded}` }, 201)
 })
 
 router.use('/import', allowMethods(['POST', 'OPTIONS']))

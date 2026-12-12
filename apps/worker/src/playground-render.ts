@@ -61,6 +61,11 @@ export async function renderPlaygroundArticle(c: Context, document: PlaygroundAr
     header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; }
     h1, h2, h3 { line-height: 1.25; }
     article { overflow-wrap: anywhere; }
+    article a[title="attachment"] {
+      display: block; width: fit-content; max-width: 100%;
+      color: LinkText; font-weight: 400;
+      overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    }
     img { max-width: 100%; height: auto; }
     pre { overflow: auto; padding: 1rem; border-radius: 0.4rem; background: color-mix(in srgb, CanvasText 8%, Canvas); }
   </style>

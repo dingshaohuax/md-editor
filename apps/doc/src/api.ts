@@ -100,7 +100,7 @@ export async function uploadFile(file: File, signal: AbortSignal, folder: Upload
   }
 
   const extension = file.name.match(/\.[a-z0-9]{1,10}$/i)?.[0].toLowerCase() ?? ''
-  const params = new URLSearchParams({ folder, extension })
+  const params = new URLSearchParams({ folder, extension, filename: file.name })
   const url = `${collectionUrl()}/assets?${params}`
   let response: Response
   try {
