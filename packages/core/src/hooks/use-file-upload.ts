@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { insertImages, readImageUrl } from '../extensions/image'
+import { getMediaFileError } from '../extensions/media-file'
 import { applyMediaInsertion } from '../extensions/media-insert'
 import { readMediaUrl } from '../extensions/media-markdown'
 import { uploadKey, type PendingUpload, type UploadTarget } from '../extensions/upload-placeholder'
@@ -8,10 +9,6 @@ import { uploadKey, type PendingUpload, type UploadTarget } from '../extensions/
 export type FileUploadHandler = (file: File, signal: AbortSignal) => Promise<string>
 
 const labels = { image: '图片', audio: '音频', video: '视频' }
-
-export function getImageFileError(file: File): string | null {
-    return file.type.startsWith('image/') && file.size > 0 ? null : '请选择有效的图片文件。'
-}
 
 type FileUploadControls = {
     uploadFiles: (files: File[], target: UploadTarget) => string | null
@@ -83,7 +80,7 @@ export function useFileUpload(editor: Editor | null, editable: boolean, onUpload
             editor.view.dom.querySelector(`.md-editor-upload-placeholder[data-upload-id="${id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
             const results = await Promise.allSettled(files.map(async (file) => {
                 if (kind === 'image') {
-                    const error = getImageFileError(file)
+                    const error = getMediaFileError('image', file)
                     if (error) throw new Error(error)
                 }
                 const readUrl = kind === 'image' ? readImageUrl : readMediaUrl

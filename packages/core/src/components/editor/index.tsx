@@ -24,12 +24,11 @@ import { trackEditorPosition } from '../../extensions/track-editor-position'
 import UploadPlaceholder, { type UploadKind } from '../../extensions/upload-placeholder'
 import { useActiveAnchor } from '../../hooks/use-active-anchor'
 import { useEditorOutline, type EditorOutlineItem } from '../../hooks/use-editor-outline'
-import { getImageFileError, useFileUpload, type FileUploadHandler } from '../../hooks/use-file-upload'
+import { useFileUpload, type FileUploadHandler } from '../../hooks/use-file-upload'
 import { installKeyboardScrollRestore, resolveEditorScrollTarget, type EditorScrollMode } from '../../scroll-target'
 import BlockMenu, { createBlockMenuDragHandle, createTableBlockMenuHandle } from '../block-menu'
 import BubbleMenu from '../bubble-menu'
 import { EditorControlsContext } from '../editor-controls'
-import ImageDialog from '../image-dialog'
 import MathBlockDialog, { type MathDraft } from '../math-block-dialog'
 import MediaDialog from '../media-dialog'
 
@@ -322,10 +321,6 @@ function Editor({
         const target = getSourceTarget()
         if (!target) return staleSourceDraftMessage
         const { kind, position, replace } = target
-        if (kind === 'image') {
-            const error = getImageFileError(file)
-            if (error) return error
-        }
         const error = uploads.uploadFiles([file], { kind, position, replace, fromBlockMenu: !replace })
         if (error) return error
 
@@ -408,22 +403,16 @@ function Editor({
                             onReplaceImage={onReplaceImage ?? (position => openReplaceSourceDialog('image', position))}
                             onReplaceMedia={openReplaceSourceDialog}
                         />
-                        {sourceDraft && (sourceDraft.kind === 'image' ? (
-                            <ImageDialog
-                                initialUrl={sourceDraft.replace ? sourceDraft.replace.attrs.src ?? '' : undefined}
-                                onUpload={onUpload ? uploadLocalMedia : undefined}
-                                onSubmit={saveImageLink}
-                                onClose={closeSourceDialog}
-                            />
-                        ) : (
+                        {sourceDraft && (
                             <MediaDialog
+                                key={sourceDraft.kind}
                                 kind={sourceDraft.kind}
                                 initialUrl={sourceDraft.replace ? sourceDraft.replace.attrs.src ?? '' : undefined}
                                 onUpload={onUpload ? uploadLocalMedia : undefined}
-                                onSubmit={saveMediaLink}
+                                onSubmit={sourceDraft.kind === 'image' ? saveImageLink : saveMediaLink}
                                 onClose={closeSourceDialog}
                             />
-                        ))}
+                        )}
                         {mathDraft && <MathBlockDialog draft={mathDraft} onClose={() => setMathDraft(null)} />}
                         {uploads.error && <p className="md-editor-upload-status" role="alert">{uploads.error}</p>}
                     </>

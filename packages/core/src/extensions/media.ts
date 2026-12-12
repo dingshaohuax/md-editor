@@ -1,6 +1,5 @@
 import { Node, encodeHtmlEntities } from '@tiptap/react'
 import { closeHistory } from '@tiptap/pm/history'
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { NodeSelection } from '@tiptap/pm/state'
 import { readMediaUrl, tokenizeMedia, type MediaKind } from './media-markdown.ts'
 import { readMediaWidth, type MediaWidth } from './media-width.ts'
@@ -8,17 +7,6 @@ import { readMediaWidth, type MediaWidth } from './media-width.ts'
 export { readMediaUrl, type MediaKind } from './media-markdown.ts'
 
 const minVideoResizeOverlayHeight = 144
-
-type MediaResize = {
-    pointerId: number
-    node: ProseMirrorNode
-    startX: number
-    startY: number
-    startWidth: number
-    maxWidth: number
-    aspectRatio: number
-    direction: 1 | -1
-}
 
 function horizontalPadding(style: CSSStyleDeclaration): number {
     return (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
@@ -116,7 +104,12 @@ function createMediaExtension(kind: MediaKind) {
                 const src = readMediaUrl(node.attrs.src)
                 if (src) player.setAttribute('src', src)
                 let currentNode = node
-                let resizing: MediaResize | null = null
+                let resizing: {
+                    pointerId: number
+                    node: typeof node
+                    startWidth: number
+                    widthAt: (event: PointerEvent) => number
+                } | null = null
                 let videoSizeObserver: ResizeObserver | undefined
 
                 if (kind === 'video') {
@@ -173,7 +166,7 @@ function createMediaExtension(kind: MediaKind) {
 
                 const resizeHandle = ownerDocument.createElement('span')
 
-                function finishResize(): MediaResize | null {
+                function finishResize() {
                     const drag = resizing
                     if (!drag) return null
 
@@ -186,14 +179,6 @@ function createMediaExtension(kind: MediaKind) {
 
                 function cancelResize() {
                     if (finishResize()) updateWidth(currentNode.attrs.width)
-                }
-
-                function widthAtPointer(drag: MediaResize, event: PointerEvent): number {
-                    const horizontal = (event.clientX - drag.startX) * drag.direction
-                    const vertical = (event.clientY - drag.startY) * drag.aspectRatio
-                    const delta = Math.abs(horizontal) >= Math.abs(vertical) ? horizontal : vertical
-                    const width = Math.round(drag.startWidth + delta)
-                    return Math.max(1, Math.min(width, drag.maxWidth))
                 }
 
                 resizeHandle.setAttribute('data-media-resize-handle', '')
@@ -219,16 +204,19 @@ function createMediaExtension(kind: MediaKind) {
                     }
 
                     event.preventDefault()
+                    const direction = frameStyle.direction === 'rtl' ? -1 : 1
+                    const aspectRatio = kind === 'video' ? startWidth / startHeight : 0
+                    const { clientX, clientY } = event
                     resizing = {
                         pointerId: event.pointerId,
                         node: currentNode,
-                        startX: event.clientX,
-                        startY: event.clientY,
-                        startWidth,
-                        maxWidth,
-                        // Only video converts vertical pointer movement to a width change.
-                        aspectRatio: kind === 'video' ? startWidth / startHeight : 0,
-                        direction: frameStyle.direction === 'rtl' ? -1 : 1,
+                        startWidth: Math.round(startWidth),
+                        widthAt(pointer) {
+                            const dx = (pointer.clientX - clientX) * direction
+                            const dy = (pointer.clientY - clientY) * aspectRatio
+                            const delta = Math.abs(dx) >= Math.abs(dy) ? dx : dy
+                            return Math.max(1, Math.min(maxWidth, Math.round(startWidth + delta)))
+                        },
                     }
                     dom.setAttribute('data-media-resizing', '')
                     browser.addEventListener('blur', cancelResize)
@@ -240,8 +228,8 @@ function createMediaExtension(kind: MediaKind) {
                         cancelResize()
                         return
                     }
-                    const width = widthAtPointer(resizing, event)
-                    updateWidth(width === Math.round(resizing.startWidth) ? resizing.node.attrs.width : width)
+                    const width = resizing.widthAt(event)
+                    updateWidth(width === resizing.startWidth ? resizing.node.attrs.width : width)
                 })
 
                 resizeHandle.addEventListener('pointerup', (event) => {
@@ -249,8 +237,8 @@ function createMediaExtension(kind: MediaKind) {
                     if (drag?.pointerId !== event.pointerId) return
                     finishResize()
                     const pos = getPos()
-                    const startWidth = Math.round(drag.startWidth)
-                    const width = widthAtPointer(drag, event)
+                    const { startWidth } = drag
+                    const width = drag.widthAt(event)
                     if (!view.editable || pos === undefined || view.state.doc.nodeAt(pos) !== drag.node || width === startWidth) {
                         updateWidth(currentNode.attrs.width)
                         return
