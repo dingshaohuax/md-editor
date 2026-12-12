@@ -3,6 +3,7 @@
   "type": "module",
   "version": "0.0.4",
   "description": "一个简单的组件库",
+  "homepage": "https://editor.dingshaohua.com",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/dingshaohuax/md-editor.git",
