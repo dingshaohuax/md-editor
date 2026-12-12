@@ -1,4 +1,5 @@
 .topbar .back-link,
+.topbar .playground-save-status > button,
 .topbar .playground-toolbar-controls > button {
   display: grid;
   flex: none;
@@ -25,14 +26,14 @@
 
 @media (hover: hover) and (pointer: fine) {
   .topbar .back-link:hover,
-  .topbar :is(.playground-toolbar-controls, .playground-toolbar-popover) > button:hover:not(:disabled) {
+  .topbar :is(.playground-toolbar-controls, .playground-toolbar-popover, .playground-save-status) > button:hover:not(:disabled) {
     background: var(--playground-hover, #edf4ff);
     color: var(--playground-accent, #1559bf);
   }
 }
 
 .topbar .back-link:focus-visible,
-.topbar :is(.playground-toolbar-controls, .playground-toolbar-popover) > button:focus-visible {
+.topbar :is(.playground-toolbar-controls, .playground-toolbar-popover, .playground-save-status) > button:focus-visible {
   outline: 2px solid var(--playground-focus, #1765d8);
   outline-offset: 2px;
 }
@@ -119,25 +120,33 @@ html[data-vizel-theme="dark"] .topbar .playground-theme-swatch {
 }
 
 .topbar .playground-save-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  min-inline-size: 0;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  anchor-name: --save-status;
   color: var(--playground-muted);
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.3;
 
-  &:empty {
-    position: absolute;
+  & > button {
+    width: 100%;
+    color: var(--playground-danger-text);
   }
 }
 
-.topbar .playground-save-status-text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
+.topbar .playground-save-popover {
+  top: calc(var(--playground-topbar-height) + 0.25rem);
+  max-inline-size: min(22rem, calc(100% - 2rem));
+  padding: 0.625rem 0.875rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+
+  @supports (justify-self: anchor-center) {
+    position-anchor: --save-status;
+    inset-inline: 1rem;
+    justify-self: anchor-center;
+  }
 }
 
 .topbar .playground-save-icon {

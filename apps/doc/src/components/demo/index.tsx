@@ -2,7 +2,7 @@ import Editor, { getEditorScrollTarget, scrollToAnchor, type EditorOutlineItem }
 import { isAxiosError } from 'axios'
 import { Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { createPortal } from 'react-dom'
-import { LuArrowUp, LuCheck, LuChevronDown, LuCloud, LuCloudOff, LuCodeXml, LuDownload, LuEllipsis, LuEye, LuMenu, LuMoon, LuPalette, LuPencil, LuSave, LuSparkles, LuSun, LuUpload } from 'react-icons/lu'
+import { LuCheck, LuChevronDown, LuCodeXml, LuDownload, LuEllipsis, LuEye, LuMenu, LuMoon, LuPalette, LuPencil, LuSave, LuSparkles, LuSun, LuUpload } from 'react-icons/lu'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
 import {
@@ -39,6 +39,7 @@ import DocumentNavigation from '../document-navigation'
 import DocumentSidebar from '../document-sidebar'
 import OutlineMenu, { OutlineProgress, withOutlineFragments, type PlaygroundOutlineItem } from '../outline-menu'
 import { replaceRichDocument, richDraft } from './editor-markdown'
+import SaveStatus from './save-status'
 import type { SourceEditorHandle } from './source-editor'
 import './style.css'
 
@@ -55,6 +56,7 @@ type ChildInsertion =
   | { state: 'pending' }
   | { state: 'created'; parentId: number; document: CreatedPlaygroundDocument }
   | { state: 'failed'; message: string }
+type OperationStatus = string | { state: 'saved'; savedAt: number } | { state: 'error'; message: string }
 type DocumentDeletion = { id: number; title: string; hasChildren: boolean; pending: boolean; error: string }
 type SlugChange = { id: number; title: string; slug: string | null; saving: boolean; error: string }
 type RemovedDocumentBranch = { nodes: PlaygroundDocumentNode[]; removedIds: Set<number>; fallbackId: number | null }
@@ -95,19 +97,6 @@ const importErrorMessages: Partial<Record<number, string>> = {
 const documentSwitchSkeletonDelay = 600
 const untitledDocumentTitle = '未命名文档'
 const editableStorageKey = 'md-editor:playground-editable'
-const savedTimeFormat = new Intl.DateTimeFormat('zh-CN', {
-  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
-})
-
-function getSaveLabel(status: PlaygroundSaveStatus | undefined): string {
-  switch (status?.state) {
-    case 'pending': return '待保存'
-    case 'saving': return status.mode === 'auto' ? '自动保存中…' : '正在保存…'
-    case 'saved': return `已保存 ${savedTimeFormat.format(status.savedAt)}`
-    case 'error': return status.needsRefresh ? '请核对版本' : '保存失败'
-    default: return ''
-  }
-}
 
 function removeDocumentBranch(nodes: PlaygroundDocumentNode[], id: number, parentId: number | null = null): RemovedDocumentBranch | null {
   for (const [index, node] of nodes.entries()) {
@@ -178,10 +167,9 @@ export default function Demo() {
   const [toolbarTarget, setToolbarTarget] = useState<HTMLElement | null>(null)
   const [compactToolbar, setCompactToolbar] = useState(false)
   const toolbarPopoverId = useId()
-  const toolbarPopover = useRef<HTMLDivElement>(null)
   const themePopoverId = useId()
   const themePopover = useRef<HTMLDivElement>(null)
-  const [operationStatus, setOperationStatus] = useState('')
+  const [operationStatus, setOperationStatus] = useState<OperationStatus>('')
   const [pendingMoves, setPendingMoves] = useState<DocumentMove[]>([])
   const moveQueue = useRef<DocumentMove[]>([])
   const treeMutationInProgress = useRef<'move' | 'edit' | null>(null)
@@ -259,8 +247,7 @@ export default function Demo() {
     function handleEscape(event: KeyboardEvent) {
       if (event.key !== 'Escape') return
 
-      const overlayOpen = themePopover.current?.matches(':popover-open')
-        || toolbarPopover.current?.matches(':popover-open')
+      const overlayOpen = document.querySelector('.topbar :popover-open')
         || panel?.querySelector(':popover-open')
         || document.querySelector('.playground dialog[open]')
       if (!overlayOpen) closeMobilePanel()
@@ -651,7 +638,7 @@ export default function Demo() {
     treeMutationInProgress.current = 'move'
     setOperationStatus('')
     if (childInsertion?.state === 'failed') setChildInsertion(null)
-    let moveError = ''
+    let moveError: OperationStatus | undefined
     try {
       while (queue.length) {
         const next = queue[0]
@@ -660,13 +647,13 @@ export default function Demo() {
           setDocumentList((list) => replaceDocumentList(list, nodes))
         } catch (error) {
           const status = isAxiosError(error) ? error.response?.status : undefined
-          moveError = (status && moveErrorMessages[status]) || '移动文档失败，请重试。'
+          moveError = { state: 'error', message: (status && moveErrorMessages[status]) || '移动文档失败，请重试。' }
           setOperationStatus(moveError)
         }
         queue.shift()
         setPendingMoves(queue.slice())
       }
-      setOperationStatus(moveError || '文档位置已更新')
+      setOperationStatus(moveError ?? { state: 'saved', savedAt: Date.now() })
     } finally {
       treeMutationInProgress.current = null
     }
@@ -676,6 +663,7 @@ export default function Demo() {
     if (!editable || treeMutationInProgress.current || deletion || slugChange) return
 
     treeMutationInProgress.current = 'edit'
+    setOperationStatus('')
     setChildInsertion({ state: 'pending' })
     try {
       const document = await createPlaygroundChild(parentId)
@@ -727,7 +715,7 @@ export default function Demo() {
       } else if (error instanceof Error && error.message) {
         message = error.message
       }
-      setOperationStatus(message)
+      setOperationStatus({ state: 'error', message })
     } finally {
       importController.current = null
       treeMutationInProgress.current = null
@@ -842,11 +830,20 @@ export default function Demo() {
   const creatingChild = childInsertion !== null && childInsertion.state !== 'failed'
   const treeActionsDisabled = creatingChild || importing || deletion !== null || slugChange !== null
   const importDisabled = documents === null || treeActionsDisabled || pendingMoves.length > 0
-  const childStatus = creatingChild ? '正在插入…' : childInsertion?.state === 'failed' ? childInsertion.message : ''
-  const toolbarFeedback = importing ? '正在导入…' : childStatus || operationStatus || (pendingMoves.length ? '正在保存目录…' : '')
   const saveError = saveStatus?.state === 'error' ? saveStatus : undefined
-  const toolbarSaveStatus = saveError ?? (editable && !toolbarFeedback ? saveStatus : undefined)
-  const toolbarStatus = saveError ? getSaveLabel(saveError) : toolbarFeedback || getSaveLabel(toolbarSaveStatus)
+  const operation = typeof operationStatus === 'string' ? undefined : operationStatus
+  const operationError = childInsertion?.state === 'failed' ? childInsertion.message
+    : operation?.state === 'error' ? operation.message : undefined
+  const feedback = importing ? '正在导入…' : creatingChild ? '正在插入…'
+    : typeof operationStatus === 'string' ? operationStatus : ''
+  let toolbarSaveStatus: PlaygroundSaveStatus | undefined = editable ? saveStatus : saveError
+  if (pendingMoves.length || importing || creatingChild) {
+    toolbarSaveStatus = { state: 'saving', mode: 'auto' }
+  } else if (editable && operation?.state === 'saved' &&
+    (!saveStatus || (saveStatus.state === 'saved' && saveStatus.savedAt < operation.savedAt))) {
+    toolbarSaveStatus = operation
+  }
+
   async function reloadDocument() {
     if (!selection) return
     try {
@@ -1192,26 +1189,13 @@ export default function Demo() {
       )}
       {toolbarTarget && createPortal(
         <div className="playground-toolbar-controls">
-          {(editable || toolbarFeedback || saveError) && (
-            <span className="playground-save-status" role="status" title={toolbarSaveStatus?.state === 'error' ? toolbarSaveStatus.message : toolbarStatus || undefined}>
-              {toolbarStatus && (
-                <span className={toolbarFeedback || toolbarSaveStatus?.state === 'error' ? 'playground-save-status-text' : 'playground-save-status-announcement'}>
-                  {toolbarStatus}
-                </span>
-              )}
-              {toolbarSaveStatus && (
-                <span className="playground-save-icon" data-state={toolbarSaveStatus.state} aria-hidden="true">
-                  {toolbarSaveStatus.state === 'error' ? <LuCloudOff /> : <LuCloud />}
-                  {(toolbarSaveStatus.state === 'saving' || toolbarSaveStatus.state === 'saved') && (
-                    <span className="playground-save-icon-mark">
-                      {toolbarSaveStatus.state === 'saving'
-                        ? <LuArrowUp className="playground-save-arrow" strokeWidth={4.25} />
-                        : <LuCheck strokeWidth={4.25} />}
-                    </span>
-                  )}
-                </span>
-              )}
-            </span>
+          {(editable || toolbarSaveStatus || operationError || feedback) && (
+            <SaveStatus
+              key={selection?.id}
+              status={toolbarSaveStatus}
+              error={saveError?.message ?? operationError}
+              feedback={feedback}
+            />
           )}
           {!showToolbarOverflow && toolbarActions}
           <button
@@ -1289,7 +1273,6 @@ export default function Demo() {
           )}
           {showToolbarOverflow && (
             <div
-              ref={toolbarPopover}
               id={toolbarPopoverId}
               className="playground-toolbar-popover"
               popover="auto"
