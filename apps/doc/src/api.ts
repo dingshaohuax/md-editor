@@ -4,20 +4,24 @@ type DocumentSummary = {
   id: number
   parent_id: number | null
   title: string
+  version?: number
   slug?: string | null
 }
 
 export type PlaygroundDocumentNode = {
   id: number
   title: string
+  version?: number
   slug: string | null
   children: PlaygroundDocumentNode[]
 }
 
-export type CreatedPlaygroundDocument = DocumentSummary & { content: string | null }
+export type PlaygroundSnapshot = { title: string; content: string; version: number }
+export type CreatedPlaygroundDocument = DocumentSummary & PlaygroundSnapshot
 export type ImportedDocument = { parent_index: number | null; title: string; content: string }
 export type DocumentPlacement = 'before' | 'after' | 'inside'
 
+type DocumentResponse = { document: CreatedPlaygroundDocument }
 type DocumentListResponse = { documents: DocumentSummary[] }
 type DocumentImportResponse = DocumentListResponse & { imported_ids: number[] }
 type UploadFolder = `documents/${number}` | `imports/${string}`
@@ -49,7 +53,7 @@ function getPlaygroundDocumentApiUrl(id: number): string {
 
 function buildDocumentTree(documents: DocumentSummary[]): PlaygroundDocumentNode[] {
   const nodes = new Map<number, PlaygroundDocumentNode>(
-    documents.map(({ id, title, slug }) => [id, { id, title, slug: slug ?? null, children: [] }]),
+    documents.map(({ id, title, version, slug }) => [id, { id, title, version, slug: slug ?? null, children: [] }]),
   )
   const roots: PlaygroundDocumentNode[] = []
 
@@ -68,20 +72,27 @@ export async function listPlaygroundDocuments(signal?: AbortSignal): Promise<Pla
   return buildDocumentTree(data.documents)
 }
 
-export async function readPlaygroundDocument(id: number, signal?: AbortSignal): Promise<string> {
-  const { data } = await api.get<{ document: { content: string | null } }>(
-    getPlaygroundDocumentApiUrl(id),
-    { signal },
-  )
-  return data.document.content ?? ''
+function requireDocumentVersion(version: number): void {
+  if (!Number.isSafeInteger(version) || version < 0) throw new Error('服务器未返回有效的文档版本。')
+}
+
+function documentSnapshot({ title, content, version }: CreatedPlaygroundDocument): PlaygroundSnapshot {
+  requireDocumentVersion(version)
+  return { title, content, version }
+}
+
+export async function readPlaygroundDocument(id: number, signal?: AbortSignal): Promise<PlaygroundSnapshot> {
+  const { data } = await api.get<DocumentResponse>(getPlaygroundDocumentApiUrl(id), { signal })
+  return documentSnapshot(data.document)
 }
 
 export async function createPlaygroundChild(parentId: number): Promise<CreatedPlaygroundDocument> {
-  const { data } = await api.post<{ document: CreatedPlaygroundDocument }>(
+  const { data } = await api.post<DocumentResponse>(
     `${collectionUrl()}/${parentId}/children`,
     undefined,
     { headers: writeHeaders },
   )
+  requireDocumentVersion(data.document.version)
   return data.document
 }
 
@@ -124,8 +135,12 @@ export async function uploadFile(file: File, signal: AbortSignal, folder: Upload
   return data.url
 }
 
-export async function savePlaygroundDocument(id: number, changes: { content?: string; title?: string }): Promise<void> {
-  await api.patch(getPlaygroundDocumentApiUrl(id), changes, { headers: writeHeaders })
+export async function savePlaygroundDocument(
+  id: number,
+  changes: { content?: string; title?: string; version: number },
+): Promise<PlaygroundSnapshot> {
+  const { data } = await api.patch<DocumentResponse>(getPlaygroundDocumentApiUrl(id), changes, { headers: writeHeaders })
+  return documentSnapshot(data.document)
 }
 
 export async function movePlaygroundDocument(id: number, targetId: number, placement: DocumentPlacement): Promise<PlaygroundDocumentNode[]> {

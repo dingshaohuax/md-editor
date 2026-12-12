@@ -16,8 +16,9 @@ function containsMedia(tokens: Token[] | undefined): boolean {
         || ('tokens' in token && containsMedia(token.tokens))) ?? false
 }
 
-function hasMediaParagraph(blocks: Token[]): boolean {
-    return blocks.some(block => isTextBlock(block) && containsMedia(block.tokens))
+function hasMediaOrFence(blocks: Token[]): boolean {
+    return blocks.some(block => (isTextBlock(block) && containsMedia(block.tokens))
+        || (block.type === 'code' && block.codeBlockStyle !== 'indented'))
 }
 
 function orderedItemBody(raw: string): string | null {
@@ -42,8 +43,9 @@ export class MediaListLexer<ParserOutput = string, RendererOutput = string> exte
             if (token.type === 'list') {
                 const list = token as Tokens.List
                 for (const item of list.items) {
+                    // Tiptap leaves one space of the list marker's padding in each fenced code line.
                     if (list.ordered && typeof item.text !== 'string'
-                        && (/<(?:audio|video)\b/i.test(item.raw) || item.raw.includes(attachmentTitle))) {
+                        && (/<(?:audio|video)\b|`{3,}|~{3,}/i.test(item.raw) || item.raw.includes(attachmentTitle))) {
                         this.relexOrderedItem(item)
                     }
 
@@ -62,7 +64,7 @@ export class MediaListLexer<ParserOutput = string, RendererOutput = string> exte
         const top = this.state.top
         try {
             const blocks = this.lexItemBlocks(body)
-            if (!hasMediaParagraph(blocks)) return
+            if (!hasMediaOrFence(blocks)) return
 
             // Tiptap collects nested ordered items separately from the item's own source.
             const nested = item.tokens.filter(child => child.type === 'list' && child.ordered)
@@ -91,10 +93,10 @@ export class MediaListLexer<ParserOutput = string, RendererOutput = string> exte
             const rest = this.lexItemBlocks(lines.join('\n'))
             const paragraph: Tokens.Paragraph = { type: 'paragraph', raw: text, text, tokens: this.inlineTokens(text) }
             const preserved = [paragraph, ...rest]
-            if (hasMediaParagraph(preserved)) return preserved
+            if (hasMediaOrFence(preserved)) return preserved
         }
 
-        // A list item with a block before its player still needs an opening paragraph.
+        // A list item must start with a paragraph, even when the first block is code.
         return [{ type: 'paragraph', raw: '', text: '', tokens: [] }, ...blocks]
     }
 }

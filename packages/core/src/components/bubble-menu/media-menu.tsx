@@ -15,7 +15,7 @@ type Props = {
     viewportPaddingTop: number
     portalContainer: RefObject<HTMLDivElement | null>
     dialogOpen: boolean
-    onReplaceImage?: (position: number) => void
+    onReplaceImage: (position: number) => void
     onReplaceMedia: (kind: MediaKind, position: number) => void
 }
 
@@ -57,11 +57,6 @@ function clearMediaSelection(editor: Editor) {
 }
 
 export default function MediaMenu({ editor, viewportPaddingTop, portalContainer, dialogOpen, onReplaceImage, onReplaceMedia }: Props) {
-    const { selection } = useEditorState({
-        editor,
-        selector: ({ editor }) => ({ doc: editor.state.doc, selection: editor.state.selection }),
-        equalityFn: (a, b) => !!b && a.doc === b.doc && a.selection.eq(b.selection),
-    })
     const menu = useRef<HTMLDivElement>(null)
     const widthDialog = useRef<HTMLDialogElement>(null)
     const [focusedTarget, setFocusedTarget] = useState<Target | null>(null)
@@ -69,16 +64,21 @@ export default function MediaMenu({ editor, viewportPaddingTop, portalContainer,
     const widthDraft = widthDialogDraft?.editor === editor ? widthDialogDraft : null
     const enabled = editor.isEditable && !dialogOpen && !widthDraft
     const { hoveredFrame, showSelectionActions, clearHover, scheduleClose, onMenuPointerEnter, onMenuPointerLeave } = useMediaHover(editor, menu, enabled)
-    const selectedTarget = showSelectionActions && selection instanceof NodeSelection ? getTarget(editor, selection.from) : null
-    let target: Target | null = null
-    if (enabled) {
-        const live = getFrameTarget(editor, focusedTarget?.frame ?? hoveredFrame)
-        if (focusedTarget) {
-            target = live?.node === focusedTarget.node ? live : null
-        } else {
-            target = live ?? selectedTarget
-        }
-    }
+    const target = useEditorState({
+        editor,
+        selector: ({ editor }) => {
+            if (!enabled || editor.isDestroyed) return null
+            const live = getFrameTarget(editor, focusedTarget?.frame ?? hoveredFrame)
+            if (focusedTarget) return live?.node === focusedTarget.node ? live : null
+            if (live || !showSelectionActions) return live
+
+            const { selection } = editor.state
+            return selection instanceof NodeSelection && isMediaKind(selection.node.type.name)
+                ? getTarget(editor, selection.from)
+                : null
+        },
+        equalityFn: (a, b) => a === b || (!!a && !!b && a.node === b.node && a.position === b.position && a.frame === b.frame),
+    })
     const toolsFrame = target?.frame
 
     useLayoutEffect(() => {
@@ -190,15 +190,13 @@ export default function MediaMenu({ editor, viewportPaddingTop, portalContainer,
                                 scheduleClose()
                             }}
                         >
-                            {(kind !== 'image' || onReplaceImage) && (
-                                <button type="button" aria-label={`替换${label}`} onClick={() => runAction(({ kind, position }) => {
-                                    if (kind === 'image') onReplaceImage?.(position)
-                                    else onReplaceMedia(kind, position)
-                                })}>
-                                    <ReplaceIcon aria-hidden="true" />
-                                    替换
-                                </button>
-                            )}
+                            <button type="button" aria-label={`替换${label}`} onClick={() => runAction(({ kind, position }) => {
+                                if (kind === 'image') onReplaceImage(position)
+                                else onReplaceMedia(kind, position)
+                            })}>
+                                <ReplaceIcon aria-hidden="true" />
+                                替换
+                            </button>
                             <button type="button" aria-label={`调整${label}宽度`} onClick={() => runAction(openWidthDialog)}>
                                 <LuMoveHorizontal aria-hidden="true" />
                                 宽度

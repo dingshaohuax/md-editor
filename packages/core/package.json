@@ -22,8 +22,10 @@
     "test": "node --test"
   },
   "devDependencies": {
+    "@tiptap/extension-drag-handle": "3.35.0",
     "@tsdown/css": "^0.23.7",
     "@types/react": "^19.3.0",
+    "mathlive": "0.111.4",
     "react-mathtype-editor": "1.0.6",
     "tsdown": "^0.23.7"
   },
@@ -36,7 +38,8 @@
     },
     "platform": "neutral",
     "deps": {
-      "alwaysBundle": ["react-mathtype-editor"]
+      "alwaysBundle": ["@tiptap/extension-drag-handle", "mathlive", "react-mathtype-editor"],
+      "onlyBundle": ["@tiptap/extension-drag-handle", "mathlive", "react-mathtype-editor"]
     },
     "css": {
       "inject": true,
@@ -51,15 +54,19 @@
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
-    "@tiptap/extension-code-block": "3.35.0",
-    "@tiptap/extension-drag-handle": "3.35.0",
-    "@tiptap/extension-mathematics": "3.35.0",
-    "@tiptap/extension-paragraph": "3.35.0",
-    "@tiptap/extension-table-of-contents": "3.35.0",
-    "@tiptap/markdown": "3.35.0",
+    "@floating-ui/dom": "^1.8.0",
+    "@tiptap/core": "^3.35.0",
+    "@tiptap/extension-code-block": "^3.35.0",
+    "@tiptap/extension-collaboration": "^3.35.0",
+    "@tiptap/extension-heading": "^3.35.0",
+    "@tiptap/extension-mathematics": "^3.35.0",
+    "@tiptap/extension-node-range": "^3.35.0",
+    "@tiptap/extension-paragraph": "^3.35.0",
+    "@tiptap/markdown": "^3.35.0",
     "@tiptap/pm": "^3.35.0",
     "@tiptap/react": "^3.35.0",
     "@tiptap/starter-kit": "^3.35.0",
+    "@tiptap/y-tiptap": "^3.3.1",
     "@visimer/core": "1.2.0",
     "@visimer/dom": "1.2.0",
     "@vizel/core": "2.0.2",
@@ -69,7 +76,6 @@
     "katex": "0.17.0",
     "lowlight": "3.3.0",
     "marked": "17.0.6",
-    "mathlive": "0.111.4",
     "mermaid": "^11.17.2",
     "react-icons": "^5.7.0"
   }

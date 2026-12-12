@@ -1,6 +1,5 @@
-/* 编辑器浮动工具栏共用深色面板。 */
-.md-editor-bubble-menu,
-.md-editor-floating-menu {
+/* 编辑器浮动工具栏的深色面板。 */
+.md-editor-bubble-menu {
   display: flex;
   align-items: center;
   gap: 0.125rem;
@@ -14,7 +13,7 @@
 }
 
 /* 统一菜单按钮的点击面积、图标对齐和基础颜色。 */
-:is(.md-editor-bubble-menu, .md-editor-floating-menu) > button {
+.md-editor-bubble-menu > button {
   display: grid;
   place-items: center;
   width: 1.75rem;
@@ -28,7 +27,7 @@
 }
 
 /* 带文字的菜单按钮宽度随内容增长。 */
-:is(.md-editor-floating-menu, .md-editor-image-menu, .md-editor-media-menu, .md-editor-math-menu) > button {
+:is(.md-editor-image-menu, .md-editor-media-menu, .md-editor-math-menu) > button {
   grid-auto-flow: column;
   gap: 0.25rem;
   width: auto;
@@ -38,26 +37,26 @@
   white-space: nowrap;
 }
 
-:is(.md-editor-bubble-menu, .md-editor-floating-menu) > button:hover:not(:disabled) {
+.md-editor-bubble-menu > button:hover:not(:disabled) {
   color: #fff;
   background: #2b3b51;
 }
 
 /* 加粗、斜体启用时，用浅蓝底标出当前格式。 */
-:is(.md-editor-bubble-menu, .md-editor-floating-menu) > button[aria-pressed='true'] {
+.md-editor-bubble-menu > button[aria-pressed='true'] {
   color: #172c4c;
   background: #bfdbfe;
 }
 
-/* 两个深色菜单的键盘焦点使用浅色外框。 */
-:is(.md-editor-bubble-menu, .md-editor-floating-menu):focus-visible,
-:is(.md-editor-bubble-menu, .md-editor-floating-menu) > button:focus-visible {
+/* 深色菜单的键盘焦点使用浅色外框。 */
+.md-editor-bubble-menu:focus-visible,
+.md-editor-bubble-menu > button:focus-visible {
   outline: 2px solid #93c5fd;
   outline-offset: 1px;
 }
 
 /* 限定图标尺寸，避免图标之间大小不一致。 */
-:is(.md-editor-bubble-menu, .md-editor-floating-menu) > button > svg {
+.md-editor-bubble-menu > button > svg {
   display: block;
   width: 0.875rem;
   height: 0.875rem;

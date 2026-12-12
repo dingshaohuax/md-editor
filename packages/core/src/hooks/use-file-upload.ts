@@ -1,11 +1,12 @@
+import { closeHistory } from '@tiptap/pm/history'
 import type { Editor } from '@tiptap/react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { fileInsertionPosition, insertUploadedBatch, type UploadedFile } from '../extensions/file-insert'
-import { insertImages, readImageUrl } from '../extensions/image'
+import { readImageUrl } from '../extensions/image'
 import { getMediaFileError, getUploadFileKind } from '../extensions/media-file'
 import { applyMediaInsertion } from '../extensions/media-insert'
 import { readMediaUrl } from '../extensions/media-markdown'
-import { uploadKey, type PendingUpload, type UploadTarget } from '../extensions/upload-placeholder'
+import { removeUploadPlaceholder, uploadKey, type PendingUpload, type UploadTarget } from '../extensions/upload-placeholder'
 
 export type FileUploadHandler = (file: File, signal: AbortSignal) => Promise<string>
 
@@ -20,16 +21,12 @@ type FileUploadControls = {
 function insertUploadedFiles(editor: Editor, target: PendingUpload, files: UploadedFile[]): boolean {
     const { position, kind, replace } = target
     if (replace) {
-        editor.view.dispatch(editor.state.tr.setNodeAttribute(position, 'src', files[0].src))
+        editor.view.dispatch(closeHistory(editor.state.tr).setNodeAttribute(position, 'src', files[0].src))
         return true
     }
-    if (kind === 'image') {
-        return insertImages(editor, position, files.map(({ src, file }) => ({ src, alt: file.name })), target)
-    }
-
     const tr = editor.state.tr
-    const inserted = kind === 'files'
-        ? insertUploadedBatch(tr, position, files)
+    const inserted = kind === 'files' || kind === 'image'
+        ? insertUploadedBatch(tr, position, files, target)
         : applyMediaInsertion(tr, position, kind, files[0].src, false)
     if (inserted) editor.view.dispatch(tr)
     return inserted
@@ -67,11 +64,10 @@ export function useFileUpload(editor: Editor | null, editable: boolean, onUpload
         const baseUrl = editor.view.dom.ownerDocument.baseURI
         const { kind } = target
         const label = labels[kind]
+        let inserted = false
         const clearUpload = () => {
             if (!controllers.current.delete(id)) return
-            if (!editor.isDestroyed && uploadKey.getState(editor.state)?.has(id)) {
-                editor.view.dispatch(editor.state.tr.setMeta(uploadKey, { remove: id }))
-            }
+            if (!editor.isDestroyed) removeUploadPlaceholder(editor, id, inserted)
         }
         controllers.current.set(id, controller)
         signal.addEventListener('abort', clearUpload, { once: true })
@@ -99,7 +95,8 @@ export function useFileUpload(editor: Editor | null, editable: boolean, onUpload
                 const current = uploadKey.getState(editor.state)?.get(id)
                 if (!current) throw new Error(target.replace
                     ? `原${label}已变更，请重新选择要替换的${label}。` : `插入位置已变更，请重新选择${label}。`)
-                if (!insertUploadedFiles(editor, current, uploaded)) throw new Error(`无法在当前位置插入${label}。`)
+                inserted = insertUploadedFiles(editor, current, uploaded)
+                if (!inserted) throw new Error(`无法在当前位置插入${label}。`)
             }
             const failure = results.find(result => result.status === 'rejected')
             if (failure) throw failure.reason
@@ -114,7 +111,7 @@ export function useFileUpload(editor: Editor | null, editable: boolean, onUpload
     function onFiles(files: File[], position: number) {
         if (!editor || !files.length) return
         const imagesOnly = files.every(file => getUploadFileKind(file) === 'image')
-        const target = imagesOnly ? position : fileInsertionPosition(editor.state.doc.resolve(position))
+        const target = fileInsertionPosition(editor.state.doc.resolve(position))
         const error = uploadFiles(files, { kind: imagesOnly ? 'image' : 'files', position: target })
         if (error) setError(error)
     }

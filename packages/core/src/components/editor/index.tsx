@@ -1,4 +1,4 @@
-import { Tiptap, useEditor, type Editor as TiptapEditor, type UseEditorOptions } from '@tiptap/react'
+import { Tiptap, useEditor, type Editor as TiptapEditor, type NodeConfig, type UseEditorOptions } from '@tiptap/react'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state'
 import { cellAround } from '@tiptap/pm/tables'
@@ -11,6 +11,7 @@ import MarkdownCodeBlock from '../../extensions/code-block'
 import EditableCallout from '../../extensions/editable-callout'
 import EditableDiagram from '../../extensions/editable-diagram'
 import EditorMarkdown from '../../extensions/editor-markdown'
+import MarkdownHeading, { type EditorOutlineItem } from '../../extensions/editor-outline'
 import MarkdownImage, { insertImages, readImageUrl } from '../../extensions/image'
 import MarkdownInlineMath from '../../extensions/inline-math'
 import MarkdownLink from '../../extensions/link'
@@ -25,7 +26,7 @@ import { textColorExtensions } from '../../extensions/text-colors'
 import { trackEditorPosition } from '../../extensions/track-editor-position'
 import UploadPlaceholder, { type UploadKind } from '../../extensions/upload-placeholder'
 import { useActiveAnchor } from '../../hooks/use-active-anchor'
-import { useEditorOutline, type EditorOutlineItem } from '../../hooks/use-editor-outline'
+import { useEditorOutline } from '../../hooks/use-editor-outline'
 import { useFileUpload, type FileUploadHandler } from '../../hooks/use-file-upload'
 import { installKeyboardScrollRestore, resolveEditorScrollTarget, type EditorScrollMode } from '../../scroll-target'
 import BlockMenu, { createBlockMenuDragHandle, createTableBlockMenuHandle } from '../block-menu'
@@ -35,6 +36,7 @@ import MathBlockDialog, { type MathDraft } from '../math-block-dialog'
 import MediaDialog from '../media-dialog'
 
 const starterKit = StarterKit.configure({
+    heading: false,
     paragraph: false,
     codeBlock: false,
     link: false,
@@ -84,7 +86,7 @@ const markdownTable = table.extend({
             }),
         ]
     },
-}).configure({ renderWrapper: true, allowTableNodeSelection: true })
+} satisfies Partial<NodeConfig>).configure({ renderWrapper: true, allowTableNodeSelection: true })
 const markdownTables = [markdownTable, ...tableParts]
 const staleSourceDraftMessage = '文档内容已变化，请关闭弹窗后重试。'
 
@@ -146,7 +148,6 @@ function Editor({
     ])
     const portalContainer = useRef<HTMLDivElement>(null)
     const editorControls = useMemo(() => ({ editable, theme, portalContainer }), [editable, theme])
-    const tableOfContents = useEditorOutline(onOutlineChange)
 
     function openMath(kind: MathKind, ranges: MathRanges, node?: ProseMirrorNode): boolean {
         const instance = editorRef.current
@@ -158,7 +159,7 @@ function Editor({
             kind,
             latex: node?.attrs.latex,
             blockAllowed: canPlaceMath(doc, ranges.block, 'block'),
-            apply(latex, nextKind) {
+            apply(latex: string, nextKind: MathKind) {
                 if (!instance.isEditable || instance.isDestroyed || instance.state.doc !== doc) return false
                 if (node && nextKind === kind && latex === node.attrs.latex) return true
 
@@ -197,7 +198,7 @@ function Editor({
     }
 
     const editor = useEditor({
-        extensions: [starterKit, ...textColorExtensions, MarkdownParagraph, MarkdownCodeBlock, MarkdownLink, EditableAttachment, EditableDiagram, ...mathExtensions, MarkdownImage, UploadPlaceholder, ...mediaExtensions, EditableCallout, ...markdownTables, ...taskListExtensions, EditorMarkdown, dragHandle, tableOfContents],
+        extensions: [starterKit, ...textColorExtensions, MarkdownParagraph, MarkdownHeading, MarkdownCodeBlock, MarkdownLink, EditableAttachment, EditableDiagram, ...mathExtensions, MarkdownImage, UploadPlaceholder, ...mediaExtensions, EditableCallout, ...markdownTables, ...taskListExtensions, EditorMarkdown, dragHandle],
         content: defaultValue,
         contentType: 'markdown',
         editable,
@@ -384,6 +385,7 @@ function Editor({
         if (editor && !editor.isDestroyed) return installKeyboardScrollRestore(editor.view.dom)
     }, [editor])
 
+    useEditorOutline(editor, onOutlineChange)
     useActiveAnchor(editor, scrollMode, onActiveAnchorChange)
 
     if (!editor) return null

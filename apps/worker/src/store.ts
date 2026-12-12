@@ -3,8 +3,9 @@ import { documentTextBudget, renderDocumentHtml } from './document-html'
 export type DocumentInput = {
   parent_id?: number | null
   title?: string
-  content?: string | null
+  content?: string
   sort_order?: number
+  version?: number
 }
 
 export type DocumentPlacement = 'before' | 'after' | 'inside'
@@ -19,6 +20,7 @@ type DocumentSummary = {
   id: number
   parent_id: number | null
   title: string
+  version: number
   slug: string | null
   sort_order: number
   created_at: string
@@ -26,13 +28,13 @@ type DocumentSummary = {
 }
 
 type Document = DocumentSummary & {
-  content: string | null
+  content: string
 }
 
-export type PlaygroundArticle = Pick<Document, 'id' | 'slug' | 'title' | 'content'> & { html: string | null }
+export type PlaygroundArticle = Pick<Document, 'id' | 'slug' | 'title' | 'content' | 'version'> & { html: string | null }
 
 type UpdateCheck = {
-  document_exists: number
+  version: number
   parent_exists: number
 }
 
@@ -43,7 +45,7 @@ type PositionCheck = {
 }
 
 const documentsTable = 'md_editor_documents'
-const summaryColumns = 'id, parent_id, title, slug, sort_order, created_at, updated_at'
+const summaryColumns = 'id, parent_id, title, version, slug, sort_order, created_at, updated_at'
 const documentColumns = `${summaryColumns}, content`
 
 const listDocumentsQuery = `
@@ -64,7 +66,7 @@ export function readDocument(db: D1Database, id: number) {
 
 export function readPlaygroundArticle(db: D1Database, key: number | string) {
   const column = typeof key === 'number' ? 'id' : 'slug'
-  return db.prepare(`SELECT id, slug, title, content, html FROM ${documentsTable} WHERE ${column} = ?`)
+  return db.prepare(`SELECT id, slug, title, content, html, version FROM ${documentsTable} WHERE ${column} = ?`)
     .bind(key).first<PlaygroundArticle>()
 }
 
@@ -73,6 +75,7 @@ export function createDocument(
   input: DocumentInput & { title: string },
   { appendToSiblings = false }: { appendToSiblings?: boolean } = {},
 ) {
+  const content = input.content ?? ''
   // At the highest sibling sort order, the new auto-incremented ID sorts last.
   return db.prepare(`
     INSERT INTO ${documentsTable} (parent_id, title, content, html, sort_order)
@@ -82,8 +85,8 @@ export function createDocument(
     WHERE ?1 IS NULL OR EXISTS (SELECT 1 FROM ${documentsTable} WHERE id = ?1)
     RETURNING ${documentColumns}
   `).bind(
-    input.parent_id ?? null, input.title, input.content ?? null,
-    renderDocumentHtml(input.content ?? null, input.title), input.sort_order ?? (appendToSiblings ? null : 0),
+    input.parent_id ?? null, input.title, content,
+    renderDocumentHtml(content, input.title), input.sort_order ?? (appendToSiblings ? null : 0),
   ).first<Document>()
 }
 
@@ -119,12 +122,13 @@ export async function updateDocument(
   db: D1Database,
   id: number,
   input: DocumentInput,
-): Promise<Document | 'not-found' | 'parent-not-found' | 'cycle'> {
+): Promise<Document | 'not-found' | 'parent-not-found' | 'cycle' | 'version-conflict'> {
   const parentId = input.parent_id ?? null
+  const hasTextFields = input.title !== undefined || input.content !== undefined
   const nextTitle = 'COALESCE(?4, title)'
-  const nextContent = 'CASE WHEN ?5 THEN ?6 ELSE content END'
-  const nextHtml = 'CASE WHEN ?5 THEN ?8 ELSE html END'
-  // Check the proposed parent chain in the same statement that writes the new parent.
+  const nextContent = 'COALESCE(?5, content)'
+  const nextHtml = 'CASE WHEN ?5 IS NULL THEN html ELSE ?7 END'
+  // Even identical writes must match the version.
   const update = db.prepare(`
     WITH RECURSIVE ancestors(id, parent_id) AS (
       SELECT id, parent_id FROM ${documentsTable} WHERE id = ?2
@@ -137,11 +141,13 @@ export async function updateDocument(
     SET parent_id = CASE WHEN ?3 THEN ?2 ELSE parent_id END,
         title = ${nextTitle},
         content = ${nextContent},
-        html = CASE WHEN octet_length(${nextTitle}) + COALESCE(octet_length(${nextContent}), 0)
+        html = CASE WHEN octet_length(${nextTitle}) + octet_length(${nextContent})
                          + octet_length(${nextHtml}) <= ${documentTextBudget} THEN ${nextHtml} END,
-        sort_order = COALESCE(?7, sort_order),
+        sort_order = COALESCE(?6, sort_order),
+        version = version + (title <> ${nextTitle} OR content <> ${nextContent}),
         updated_at = CURRENT_TIMESTAMP
     WHERE id = ?1
+      AND (NOT ?8 OR version = ?9)
       AND (?2 IS NULL OR (
         EXISTS (SELECT 1 FROM ancestors)
         AND NOT EXISTS (SELECT 1 FROM ancestors WHERE id = ?1)
@@ -149,12 +155,14 @@ export async function updateDocument(
     RETURNING ${documentColumns}
   `).bind(
     id, parentId, input.parent_id !== undefined, input.title ?? null,
-    input.content !== undefined, input.content ?? null, input.sort_order ?? null,
+    input.content ?? null, input.sort_order ?? null,
     input.content === undefined ? null : renderDocumentHtml(input.content, input.title),
+    hasTextFields, input.version ?? null,
   )
   const check = db.prepare(`
-    SELECT EXISTS (SELECT 1 FROM ${documentsTable} WHERE id = ?1) AS document_exists,
+    SELECT version,
            EXISTS (SELECT 1 FROM ${documentsTable} WHERE id = ?2) AS parent_exists
+    FROM ${documentsTable} WHERE id = ?1
   `).bind(id, parentId)
 
   const [updated, checked] = await db.batch([update, check]) as [
@@ -164,9 +172,10 @@ export async function updateDocument(
   const document = updated.results[0]
   if (document) return document
 
-  const { document_exists, parent_exists } = checked.results[0]
-  if (!document_exists) return 'not-found'
-  if (!parent_exists) return 'parent-not-found'
+  const current = checked.results[0]
+  if (!current) return 'not-found'
+  if (hasTextFields && current.version !== input.version) return 'version-conflict'
+  if (parentId !== null && !current.parent_exists) return 'parent-not-found'
   return 'cycle'
 }
 

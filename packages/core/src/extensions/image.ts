@@ -1,6 +1,7 @@
-import { Extension, fromString, mergeAttributes, type Attributes, type Editor, type JSONContent } from '@tiptap/react'
-import type { ResolvedPos } from '@tiptap/pm/model'
+import { Extension, fromString, mergeAttributes, type Attributes, type Editor } from '@tiptap/react'
+import { Fragment } from '@tiptap/pm/model'
 import { VizelImage } from '@vizel/core'
+import { insertInlineFiles, type FileInsertionOptions } from './file-insert.ts'
 import { tokenizeSizedImage } from './image-markdown.ts'
 import { readMediaWidth, type RelativeWidth } from './media-width.ts'
 
@@ -18,39 +19,18 @@ export function readImageUrl(value: unknown, baseUrl: string): string | null {
     }
 }
 
-export function imageInsertionRange($position: ResolvedPos, fromBlockMenu = false, originalRemoved = false): { from: number; to: number } {
-    if (!$position.parent.type.spec.code) return { from: $position.pos, to: $position.pos }
-
-    // A blank code block can become an image paragraph. Other code blocks keep their text.
-    const after = $position.after()
-    const replaceBlock = fromBlockMenu && !originalRemoved && $position.parent.childCount === 0
-    return { from: replaceBlock ? $position.before() : after, to: after }
-}
-
 export function insertImages(
     editor: Editor,
     position: number,
     images: ImageAttributes[],
-    { fromBlockMenu = false, originalRemoved = false } = {},
+    options?: FileInsertionOptions,
 ): boolean {
-    const $position = editor.state.doc.resolve(position)
-    const { parent } = $position
-    const imageNodes: JSONContent[] = images.map((attrs) => ({ type: 'image', attrs }))
-    const paragraph: JSONContent = { type: 'paragraph', content: imageNodes }
-    const insertAt = imageInsertionRange($position, fromBlockMenu, originalRemoved)
-    let content: JSONContent | JSONContent[] = imageNodes
-
-    if (parent.type.spec.code) {
-        content = paragraph
-    } else if (!parent.inlineContent) {
-        // At a list boundary, wrap the paragraph in a sibling list item.
-        const wrapping = fromBlockMenu
-            ? parent.contentMatchAt($position.index()).findWrapping(editor.schema.nodes.paragraph)
-            : null
-        content = wrapping?.reduceRight<JSONContent>((child, type) => ({ type: type.name, content: [child] }), paragraph) ?? paragraph
-    }
-
-    return editor.commands.insertContentAt(insertAt, content, { updateSelection: false })
+    if (!images.length) return false
+    const tr = editor.state.tr
+    const inline = Fragment.fromArray(images.map(attrs => editor.schema.nodes.image.create(attrs)))
+    if (!insertInlineFiles(tr, position, inline, options)) return false
+    editor.view.dispatch(tr)
+    return true
 }
 
 function escapeImageAttribute(value: string): string {

@@ -5,7 +5,7 @@ const encoder = new TextEncoder()
 // Reserve room in the D1 row for the slug, timestamps, integers and SQLite record header.
 export const documentTextBudget = 2_000_000 - 1_024
 
-export function renderDocumentHtml(content: string | null, title = ''): string | null {
+export function renderDocumentHtml(content: string, title = ''): string | null {
   if (!content) return ''
   const remaining = documentTextBudget - encoder.encode(content).byteLength - encoder.encode(title).byteLength
   if (remaining <= 0) return null

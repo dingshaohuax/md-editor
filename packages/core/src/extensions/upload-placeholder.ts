@@ -1,9 +1,10 @@
+import { closeHistory } from '@tiptap/pm/history'
 import type { Node } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { Extension } from '@tiptap/react'
+import { Extension, type Editor } from '@tiptap/react'
 import { createUploadPlaceholder } from '../components/upload-placeholder.ts'
-import { imageInsertionRange } from './image.ts'
+import { fileInsertionRange } from './file-insert.ts'
 
 export type UploadKind = 'image' | 'audio' | 'video'
 export type UploadTarget = { kind: UploadKind | 'files'; position: number; replace?: Node; fromBlockMenu?: boolean }
@@ -13,6 +14,14 @@ type Uploads = ReadonlyMap<number, PendingUpload>
 type UploadAction = { add: PendingUpload } | { remove: number }
 
 export const uploadKey: PluginKey<Uploads> = new PluginKey('uploadPlaceholder')
+
+export function removeUploadPlaceholder(editor: Editor, id: number, inserted: boolean): void {
+    if (!inserted && !uploadKey.getState(editor.state)?.has(id)) return
+    const tr = editor.state.tr.setMeta(uploadKey, { remove: id })
+    // A successful insert starts its own undo group. End it before the next keystroke.
+    editor.view.dispatch(inserted ? closeHistory(tr) : tr)
+}
+
 export const uploadPlaceholderPlugin: Plugin<Uploads> = new Plugin<Uploads>({
     key: uploadKey,
     state: {
@@ -24,16 +33,19 @@ export const uploadPlaceholderPlugin: Plugin<Uploads> = new Plugin<Uploads>({
             const next = new Map(current)
             if (transaction.docChanged) {
                 for (const [id, upload] of current) {
-                    const { pos, deleted, deletedAcross } = transaction.mapping.mapResult(upload.position, upload.replace ? 1 : -1)
+                    const { pos, deleted, deletedAcross, deletedAfter } = transaction.mapping.mapResult(upload.position, upload.replace ? 1 : -1)
                     if (upload.replace) {
                         const node = transaction.doc.nodeAt(pos)
                         if (deleted || node?.type !== upload.replace.type || node.attrs.src !== upload.replace.attrs.src) {
                             next.delete(id)
                             continue
                         }
-                    } else if (upload.kind !== 'image') {
+                    } else {
+                        // A caret survives edits on either side. A block edge follows the preceding
+                        // block, except at the start of the document where only the next block exists.
                         const insideText = transaction.before.resolve(upload.position).parent.inlineContent
-                        if (insideText ? deletedAcross : deleted) {
+                        const blockRemoved = upload.position === 0 ? deletedAfter : deleted
+                        if (insideText ? deletedAcross : blockRemoved) {
                             next.delete(id)
                             continue
                         }
@@ -53,8 +65,8 @@ export const uploadPlaceholderPlugin: Plugin<Uploads> = new Plugin<Uploads>({
             if (!uploads?.size) return null
 
             const widgets = Array.from(uploads.values(), upload => {
-                const position = upload.kind === 'image'
-                    ? imageInsertionRange(state.doc.resolve(upload.position), upload.fromBlockMenu, upload.originalRemoved).from
+                const position = !upload.replace && (upload.kind === 'image' || upload.kind === 'files')
+                    ? fileInsertionRange(state.doc.resolve(upload.position), upload).from
                     : upload.position
                 return Decoration.widget(position, view => createUploadPlaceholder(view.dom.ownerDocument, upload), {
                     key: `upload-${upload.id}`,

@@ -4,6 +4,7 @@ import { Selection, type Transaction } from '@tiptap/pm/state'
 import type { UploadKind } from './upload-placeholder.ts'
 
 export type UploadedFile = { kind: UploadKind | 'attachment'; file: File; src: string }
+export type FileInsertionOptions = { fromBlockMenu?: boolean; originalRemoved?: boolean }
 
 export function fileInsertionPosition(position: ResolvedPos): number {
     // Code blocks only accept text; a drop there belongs immediately after the code.
@@ -21,7 +22,26 @@ export function fileInsertionPosition(position: ResolvedPos): number {
     return target.pos
 }
 
-export function insertUploadedBatch(transaction: Transaction, position: number, uploads: UploadedFile[]): boolean {
+export function fileInsertionRange(
+    position: ResolvedPos,
+    { fromBlockMenu, originalRemoved }: FileInsertionOptions = {},
+): { from: number; to: number } {
+    // A menu action targets the chosen block, even when the next paragraph could accept a drop.
+    if (fromBlockMenu && position.parent.type.spec.code) {
+        const after = position.after()
+        const replaceBlock = !originalRemoved && position.parent.childCount === 0
+        return { from: replaceBlock ? position.before() : after, to: after }
+    }
+    const anchor = fromBlockMenu ? position.pos : fileInsertionPosition(position)
+    return { from: anchor, to: anchor }
+}
+
+export function insertUploadedBatch(
+    transaction: Transaction,
+    position: number,
+    uploads: UploadedFile[],
+    options?: FileInsertionOptions,
+): boolean {
     if (!uploads.length) return false
     const { nodes } = transaction.doc.type.schema
     const inline = Fragment.fromArray(uploads.map(({ kind, file, src }) => {
@@ -31,19 +51,29 @@ export function insertUploadedBatch(transaction: Transaction, position: number, 
         return nodes[kind].create(kind === 'image' ? { src, alt: file.name } : { src })
     }))
 
-    const anchor = fileInsertionPosition(transaction.doc.resolve(position))
-    const target = transaction.doc.resolve(anchor)
+    return insertInlineFiles(transaction, position, inline, options)
+}
+
+export function insertInlineFiles(
+    transaction: Transaction,
+    position: number,
+    inline: Fragment,
+    options?: FileInsertionOptions,
+): boolean {
+    const { from, to } = fileInsertionRange(transaction.doc.resolve(position), options)
+    const target = transaction.doc.resolve(from)
     let content = inline
     if (!target.parent.inlineContent) {
-        // Between leaf blocks the inline files need a paragraph of their own.
+        // At a block boundary the files need a paragraph, sometimes inside a sibling list item.
+        const { paragraph } = transaction.doc.type.schema.nodes
         const index = target.index()
-        const wrapping = target.parent.contentMatchAt(index).findWrapping(nodes.paragraph)
+        const wrapping = target.parent.contentMatchAt(index).findWrapping(paragraph)
         if (!wrapping) return false
-        const paragraph = nodes.paragraph.create(null, inline)
-        content = Fragment.from(wrapping.reduceRight((child, type) => type.create(null, child), paragraph))
-        if (!target.parent.canReplace(index, index, content)) return false
+        const wrapped = wrapping.reduceRight((child, type) => type.create(null, child), paragraph.create(null, inline))
+        content = Fragment.from(wrapped)
+        if (!target.parent.canReplace(index, transaction.doc.resolve(to).index(), content)) return false
     }
     // ProseMirror maps a caret at this insertion past the files and keeps other selections in place.
-    closeHistory(transaction).insert(anchor, content)
+    closeHistory(transaction).replaceWith(from, to, content)
     return transaction.docChanged
 }

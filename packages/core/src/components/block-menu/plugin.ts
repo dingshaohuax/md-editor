@@ -1,0 +1,59 @@
+import type { DragHandlePlugin } from '@tiptap/extension-drag-handle'
+import type { Node } from '@tiptap/pm/model'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
+import type { TableRect } from '@tiptap/pm/tables'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import type { Editor } from '@tiptap/react'
+import { installTouchHandle, isCalloutHeaderGap } from './touch-handle.ts'
+
+type HighlightTarget = { pos: number; node: Node; tableTarget: TableRect | null }
+
+const blockHighlightKey = new PluginKey<DecorationSet>('mdEditorBlockHighlight')
+
+export function setBlockMenuHighlight(editor: Editor, target: HighlightTarget | null) {
+    // Tiptap's lockDragHandle command dispatches separately, even in a chain.
+    editor.view.dispatch(editor.state.tr.setMeta(blockHighlightKey, target).setMeta('lockDragHandle', !!target))
+}
+
+function blockHighlights(doc: Node, { pos, node, tableTarget }: HighlightTarget): DecorationSet {
+    if (pos >= doc.content.size || doc.nodeAt(pos) !== node) return DecorationSet.empty
+
+    const highlights = [Decoration.node(pos, pos + node.nodeSize, { class: 'md-editor-block-highlight' })]
+    if (tableTarget && doc.nodeAt(tableTarget.tableStart - 1) === tableTarget.table) {
+        const { map, table, tableStart, top, bottom, left, right } = tableTarget
+        for (const [axis, rect] of [
+            ['row', { top, bottom, left: 0, right: map.width }],
+            ['column', { top: 0, bottom: map.height, left, right }],
+        ] as const) {
+            for (const offset of map.cellsInRect(rect)) {
+                const cell = table.nodeAt(offset)
+                if (cell) highlights.push(Decoration.node(tableStart + offset, tableStart + offset + cell.nodeSize, {
+                    class: `md-editor-table-delete-${axis}`,
+                }))
+            }
+        }
+    }
+    return DecorationSet.create(doc, highlights)
+}
+
+export function createBlockMenuPlugin(element: HTMLButtonElement, controller: ReturnType<typeof DragHandlePlugin>): Plugin<DecorationSet> {
+    return new Plugin<DecorationSet>({
+        key: blockHighlightKey,
+        state: {
+            init: () => DecorationSet.empty,
+            apply(transaction, decorations) {
+                const target: HighlightTarget | null | undefined = transaction.getMeta(blockHighlightKey)
+                if (target === undefined) return decorations.map(transaction.mapping, transaction.doc)
+                return target ? blockHighlights(transaction.doc, target) : DecorationSet.empty
+            },
+        },
+        props: {
+            decorations: state => blockHighlightKey.getState(state),
+            handleDOMEvents: {
+                mousemove: (_, event) => element.hasAttribute('data-md-editor-touch') || isCalloutHeaderGap(event),
+                mouseleave: () => element.hasAttribute('data-md-editor-touch'),
+            },
+        },
+        view: view => ({ destroy: installTouchHandle(view, element, controller) }),
+    })
+}

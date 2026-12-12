@@ -50,7 +50,7 @@ const EditorMarkdown = Markdown.extend({
     onBeforeCreate(props) {
         const hasMedia = Boolean(this.editor.schema.nodes.audio || this.editor.schema.nodes.video || this.editor.schema.nodes.attachment)
         const { marked } = this.options
-        if (hasMedia && marked instanceof Marked) marked.Lexer = MediaListLexer
+        if ((hasMedia || this.editor.schema.nodes.codeBlock) && marked instanceof Marked) marked.Lexer = MediaListLexer
 
         this.parent?.(props)
         const { manager } = this.storage

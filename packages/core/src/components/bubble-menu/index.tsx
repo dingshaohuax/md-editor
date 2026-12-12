@@ -18,7 +18,7 @@ interface Props {
     scrollTarget: HTMLElement | Window | null
     portalContainer: RefObject<HTMLDivElement | null>
     dialogOpen: boolean
-    onReplaceImage?: (position: number) => void
+    onReplaceImage: (position: number) => void
     onReplaceMedia: (kind: MediaKind, position: number) => void
     onEditMath: (node: ProseMirrorNode, pos: number) => void
 }
@@ -73,7 +73,10 @@ export default function MyBubbleMenu({ editor, scrollTarget, portalContainer, di
         editor,
         selector: ({ editor }) => {
             const { selection } = editor.state
-            const hasTextSelection = selection instanceof TextSelection && !selection.empty
+            if (isMathSelection(selection)) return { mathConversion: getMathConversion(editor.state.doc, selection) }
+            if (selection.empty || selection instanceof NodeSelection) return null
+
+            const hasTextSelection = selection instanceof TextSelection
             const { hasMarks, headings } = getSelectedFormatting(editor.state)
             const textColor: string | null = editor.getAttributes('textStyle').color
             const highlight: string | null = editor.getAttributes('highlight').color
@@ -82,7 +85,7 @@ export default function MyBubbleMenu({ editor, scrollTarget, portalContainer, di
                 italic: editor.isActive('italic'),
                 strike: editor.isActive('strike'),
                 underline: editor.isActive('underline'),
-                canToggleMarks: !selection.empty && !(selection instanceof NodeSelection) && canToggleTextMarks(editor),
+                canToggleMarks: canToggleTextMarks(editor),
                 canClearFormatting: hasMarks || headings.length > 0,
                 linkActive: !!getSelectedLink(editor),
                 canSetLink: hasTextSelection && editor.can().setLink({ href: '#' }),
@@ -90,10 +93,9 @@ export default function MyBubbleMenu({ editor, scrollTarget, portalContainer, di
                 canSetHighlight: hasTextSelection && editor.can().setMark('highlight'),
                 textColor: textColor && editor.isActive('textStyle', { color: textColor }) ? textColor : undefined,
                 highlight: highlight && editor.isActive('highlight', { color: highlight }) ? highlight : undefined,
-                mathConversion: isMathSelection(selection) ? getMathConversion(editor.state.doc, selection) : null,
             }
         },
-    })
+    }) ?? {}
     const textMenu = useRef<HTMLDivElement>(null)
     const [openColor, setOpenColor] = useState<TextColorKind | null>(null)
     const [linkDraft, setLinkDraft] = useState<LinkDraft | null>(null)

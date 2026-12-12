@@ -1,18 +1,13 @@
-import type { TableOfContentDataItem } from '@tiptap/extension-table-of-contents'
 import type { Editor } from '@tiptap/react'
 import { useEffect, useRef } from 'react'
-import { anchorNavigationEvent, getEditorScrollTarget, getScrollTop, getScrollViewport, resolveEditorScrollTarget, type EditorScrollMode } from '../scroll-target'
+import { getOutline, type EditorOutlineItem } from '../extensions/editor-outline.ts'
+import { anchorNavigationEvent, getEditorScrollTarget, getScrollTop, getScrollViewport, resolveEditorScrollTarget, type EditorScrollMode } from '../scroll-target.ts'
 
 const anchorOffset = 16
 
-function getAnchors(editor: Editor): TableOfContentDataItem[] {
-    return (editor.storage.tableOfContents?.content ?? []).filter(({ id, textContent }) => id && textContent.trim())
-}
-
-function getHeading(editor: Editor, { id, pos }: TableOfContentDataItem): HTMLElement | null {
-    const node = editor.view.nodeDOM(pos)
-    const elementType = node?.ownerDocument?.defaultView?.HTMLElement
-    return elementType && node instanceof elementType && node.dataset.tocId === id ? node : null
+function getHeading(editor: Editor, { id }: EditorOutlineItem): HTMLElement | null {
+    const heading = editor.view.dom.querySelector<HTMLElement>(`#${CSS.escape(id)}`)
+    return heading?.dataset.tocId === id ? heading : null
 }
 
 /** Scrolls to an outline anchor, or to the top for null, keeping the current focus. */
@@ -26,7 +21,7 @@ export function scrollToAnchor(editor: Editor, id: string | null): boolean {
 
     let top = 0
     if (id !== null) {
-        const anchor = getAnchors(editor).find((item) => item.id === id)
+        const anchor = getOutline(editor.state).find((item) => item.id === id)
         const heading = anchor && getHeading(editor, anchor)
         if (!heading) return false
 
@@ -40,13 +35,13 @@ export function scrollToAnchor(editor: Editor, id: string | null): boolean {
 }
 
 function getActiveAnchor(editor: Editor, target: HTMLElement | Window, selectedId?: string): string | null {
-    const anchors = getAnchors(editor)
+    const anchors = getOutline(editor.state)
     if (!anchors.length) return null
 
     const viewport = getScrollViewport(target)
     const viewportTop = viewport.top + viewport.paddingTop
     const firstId = anchors[0].id
-    const selected = anchors.find(({ id }) => id === selectedId)
+    const selected = selectedId && anchors.find(({ id }) => id === selectedId)
     const selectedBounds = selected && getHeading(editor, selected)?.getBoundingClientRect()
     if (selected && selectedBounds && selectedBounds.bottom > viewportTop &&
         selectedBounds.top < viewport.top + viewport.height) {
@@ -59,14 +54,16 @@ function getActiveAnchor(editor: Editor, target: HTMLElement | Window, selectedI
         return anchors[anchors.length - 1].id
     }
 
-    let activeId = firstId
-    for (const anchor of anchors) {
-        const heading = getHeading(editor, anchor)
-        if (!heading) continue
-        if (heading.getBoundingClientRect().top > viewportTop + anchorOffset + 1) break
-        activeId = anchor.id
+    // Find the last heading above the activation line without measuring every preceding heading.
+    let start = 0
+    let end = anchors.length
+    while (start + 1 < end) {
+        const middle = Math.floor((start + end) / 2)
+        const heading = getHeading(editor, anchors[middle])
+        if (heading && heading.getBoundingClientRect().top <= viewportTop + anchorOffset + 1) start = middle
+        else end = middle
     }
-    return activeId
+    return anchors[start].id
 }
 
 export function useActiveAnchor(
@@ -119,8 +116,8 @@ export function useActiveAnchor(
             schedule()
         }
 
-        const handleTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
-            if (transaction.docChanged) schedule()
+        const handleTransaction: Editor['options']['onTransaction'] = ({ transaction, appendedTransactions }) => {
+            if (transaction.docChanged || appendedTransactions.some(tr => tr.docChanged)) schedule()
         }
 
         target.addEventListener('scroll', handleScroll, { passive: true })

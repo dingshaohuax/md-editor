@@ -4,6 +4,7 @@
   "version": "0.0.4",
   "scripts": {
     "dev": "astro dev",
+    "test": "node --test test/*.test.mjs",
     "start": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
@@ -24,6 +25,7 @@
     "@dnd-kit/react": "0.5.3",
     "@lezer/highlight": "^1.2.5",
     "@lezer/markdown": "^1.8.3",
+    "@tiptap/pm": "^3.35.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "astro": "^7.4.13",

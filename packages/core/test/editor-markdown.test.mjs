@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
+import MarkdownCodeBlock from '../src/extensions/code-block/markdown.ts'
+import MarkdownDiagram from '../src/extensions/diagram.ts'
 import EditorMarkdown from '../src/extensions/editor-markdown.ts'
 import MarkdownParagraph from '../src/extensions/paragraph.ts'
 import { taskListExtensions } from '../src/extensions/task-list.ts'
@@ -10,13 +12,102 @@ import { textColorExtensions } from '../src/extensions/text-colors.ts'
 function createEditor(t, content) {
   const editor = new Editor({
     element: null,
-    extensions: [StarterKit.configure({ paragraph: false }), MarkdownParagraph, ...textColorExtensions, ...taskListExtensions, EditorMarkdown],
+    extensions: [
+      StarterKit.configure({ paragraph: false, codeBlock: false }),
+      MarkdownParagraph, MarkdownCodeBlock, MarkdownDiagram, ...textColorExtensions, ...taskListExtensions, EditorMarkdown,
+    ],
     content,
     contentType: 'markdown',
   })
   t.after(() => editor.destroy())
   return editor
 }
+
+function editAndReopenBlock(t, source) {
+  const editor = createEditor(t, ['A', source, 'B'].join('\n\n'))
+  assert.equal(editor.state.doc.childCount, 3, source)
+  editor.view.dispatch(editor.state.tr.insertText('X', 1))
+  const saved = editor.getMarkdown()
+  const reopened = createEditor(t, saved)
+  assert.deepEqual(reopened.getJSON(), editor.getJSON())
+  const [first, block, last] = reopened.state.doc.content.content
+  assert.equal(first.textContent, 'XA')
+  assert.equal(last.textContent, 'B')
+  return block
+}
+
+test('fenced code survives an unrelated edit with zero to three spaces before either fence', (t) => {
+  for (const fence of ['```', '~~~']) {
+    for (const indent of ['', ' ', '  ', '   ']) {
+      const source = [fence + 'js', 'console.log(42)', '  // nested', fence].map(line => indent + line).join('\n')
+      const block = editAndReopenBlock(t, source)
+      assert.equal(block.type.name, 'codeBlock')
+      assert.equal(block.attrs.language, 'js')
+      assert.equal(block.textContent, 'console.log(42)\n  // nested')
+    }
+  }
+})
+
+test('saving preserves missing, explicit plain text and unknown fence labels', t => {
+  for (const label of ['', 'plaintext', 'txt', 'Custom']) {
+    const block = editAndReopenBlock(t, '```' + label + '\nconst n = 1\n```')
+    assert.equal(block.attrs.language, label || null)
+  }
+})
+
+test('fences remove only the available indentation on each line', (t) => {
+  for (const fence of ['```', '~~~']) {
+    const source = ['  ' + fence + 'python', ' if x:', '      print(42)', 'done()', '  ' + fence].join('\n')
+    const block = editAndReopenBlock(t, source)
+    assert.equal(block.textContent, 'if x:\n    print(42)\ndone()')
+  }
+})
+
+test('ordered list fences preserve code indentation across repeated saves', (t) => {
+  for (const [marker, fence] of [['1. ', '```'], ['10. ', '~~~']]) {
+    const indent = ' '.repeat(marker.length)
+    const source = [fence + 'python', 'if x:', '    print(42)', fence].map(line => indent + line).join('\n')
+    const editor = createEditor(t, marker + '安装\n\n' + source + '\n' + indent + '1. 子项')
+    for (let i = 0; i < 3; i++) {
+      const item = editor.state.doc.firstChild.firstChild
+      assert.equal(item.child(1).type.name, 'codeBlock')
+      assert.equal(item.child(1).textContent, 'if x:\n    print(42)')
+      assert.equal(item.child(2).textContent, '子项')
+      editor.commands.setContent(editor.getMarkdown(), { contentType: 'markdown' })
+    }
+  }
+})
+
+test('four-space indented code keeps literal fences and has no language', (t) => {
+  const block = editAndReopenBlock(t, '    ```js\n    console.log(42)\n    ```')
+  assert.equal(block.type.name, 'codeBlock')
+  assert.equal(block.attrs.language, null)
+  assert.equal(block.textContent, '```js\nconsole.log(42)\n```')
+})
+
+test('a Markdown example can contain its own closing fence and more code', (t) => {
+  const example = '```js\nconsole.log(42)\n   ```\nmore'
+  const block = editAndReopenBlock(t, '````markdown\n' + example + '\n````')
+  assert.equal(block.attrs.language, 'markdown')
+  assert.equal(block.textContent, example)
+})
+
+test('tilde fences allow backticks in the info string', (t) => {
+  const block = editAndReopenBlock(t, '~~~~js `example`\n~~~\n~~~~')
+  assert.equal(block.attrs.language, 'js `example`')
+  assert.equal(block.textContent, '~~~')
+})
+
+test('empty fences and Mermaid diagrams remain distinct from ordinary code', (t) => {
+  const empty = editAndReopenBlock(t, '  ~~~js\n  ~~~')
+  assert.equal(empty.type.name, 'codeBlock')
+  assert.equal(empty.attrs.language, 'js')
+  assert.equal(empty.textContent, '')
+
+  const diagram = editAndReopenBlock(t, '  ```Mermaid\n  graph LR\n  ```')
+  assert.equal(diagram.type.name, 'diagram')
+  assert.equal(diagram.attrs.code, 'graph LR')
+})
 
 test('task checks persist when Markdown is regenerated and reopened', (t) => {
   const editor = createEditor(t, '- [ ] 待完成\n- [x] 已完成')

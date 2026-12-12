@@ -260,6 +260,9 @@ importers:
       '@lezer/markdown':
         specifier: ^1.8.3
         version: 1.8.3
+      '@tiptap/pm':
+        specifier: ^3.35.0
+        version: 3.35.0
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
@@ -333,23 +336,32 @@ importers:
       '@base-ui/react':
         specifier: 1.9.0
         version: 1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@floating-ui/dom':
+        specifier: ^1.8.0
+        version: 1.8.0
+      '@tiptap/core':
+        specifier: ^3.35.0
+        version: 3.35.0(@tiptap/pm@3.35.0)
       '@tiptap/extension-code-block':
-        specifier: 3.35.0
+        specifier: ^3.35.0
         version: 3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0)
-      '@tiptap/extension-drag-handle':
-        specifier: 3.35.0
-        version: 3.35.0(patch_hash=12c43f0dd2a6639af32d57d7eb2e351e3f3f1030b5bf20578e4e14dda37a5ced)(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/extension-collaboration@3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0)(@tiptap/y-tiptap@3.3.1(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.0)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33))(@tiptap/extension-node-range@3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0)(@tiptap/y-tiptap@3.3.1(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.0)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))
-      '@tiptap/extension-mathematics':
-        specifier: 3.35.0
-        version: 3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0)(katex@0.17.0)
-      '@tiptap/extension-paragraph':
-        specifier: 3.35.0
+      '@tiptap/extension-collaboration':
+        specifier: ^3.35.0
+        version: 3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0)(@tiptap/y-tiptap@3.3.1(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.0)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33)
+      '@tiptap/extension-heading':
+        specifier: ^3.35.0
         version: 3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))
-      '@tiptap/extension-table-of-contents':
-        specifier: 3.35.0
+      '@tiptap/extension-mathematics':
+        specifier: ^3.35.0
+        version: 3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0)(katex@0.17.0)
+      '@tiptap/extension-node-range':
+        specifier: ^3.35.0
         version: 3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0)
+      '@tiptap/extension-paragraph':
+        specifier: ^3.35.0
+        version: 3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))
       '@tiptap/markdown':
-        specifier: 3.35.0
+        specifier: ^3.35.0
         version: 3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0)
       '@tiptap/pm':
         specifier: ^3.35.0
@@ -360,6 +372,9 @@ importers:
       '@tiptap/starter-kit':
         specifier: ^3.35.0
         version: 3.35.0
+      '@tiptap/y-tiptap':
+        specifier: ^3.3.1
+        version: 3.3.1(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.0)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
       '@visimer/core':
         specifier: 1.2.0
         version: 1.2.0
@@ -387,9 +402,6 @@ importers:
       marked:
         specifier: 17.0.6
         version: 17.0.6
-      mathlive:
-        specifier: 0.111.4
-        version: 0.111.4(patch_hash=4333ccb6474ebb0026f4f3a025f28a4398a9d1df764d5cfd3fa59d0f3c60ba5f)
       mermaid:
         specifier: ^11.17.2
         version: 11.17.2
@@ -400,12 +412,18 @@ importers:
         specifier: ^5.7.0
         version: 5.7.0(react@19.3.1)
     devDependencies:
+      '@tiptap/extension-drag-handle':
+        specifier: 3.35.0
+        version: 3.35.0(patch_hash=12c43f0dd2a6639af32d57d7eb2e351e3f3f1030b5bf20578e4e14dda37a5ced)(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/extension-collaboration@3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0)(@tiptap/y-tiptap@3.3.1(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.0)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33))(@tiptap/extension-node-range@3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0)(@tiptap/y-tiptap@3.3.1(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.0)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))
       '@tsdown/css':
         specifier: ^0.23.7
         version: 0.23.7(jiti@2.7.0)(postcss@8.5.33)(tsdown@0.23.7)(yaml@2.9.1)
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
+      mathlive:
+        specifier: 0.111.4
+        version: 0.111.4(patch_hash=4333ccb6474ebb0026f4f3a025f28a4398a9d1df764d5cfd3fa59d0f3c60ba5f)
       react-mathtype-editor:
         specifier: 1.0.6
         version: 1.0.6(patch_hash=eeb2f233f64e2f3d8134cdba9992756ebe82b199d3b4e49e343648e6550c43d5)(katex@0.17.0)(mathlive@0.111.4(patch_hash=4333ccb6474ebb0026f4f3a025f28a4398a9d1df764d5cfd3fa59d0f3c60ba5f))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1878,12 +1896,6 @@ packages:
 
   '@tiptap/extension-superscript@3.35.0':
     resolution: {integrity: sha512-0uCAHuf0hNEb39L9ZcNsE3tzxLNdqe/L6Z78XF9moADpZsZog3LLGO2ofYSvS2nAOl/Azho+gjtMXvaMUrpDkA==}
-    peerDependencies:
-      '@tiptap/core': 3.35.0
-      '@tiptap/pm': 3.35.0
-
-  '@tiptap/extension-table-of-contents@3.35.0':
-    resolution: {integrity: sha512-DurErcMwVBXYFSGBO/mdLvRAMTx1DpW4aPBcrXgHOlMTudJ80iBCLV34JFxO1vV1Vh8CmZAjSPYf9MzVayYBjQ==}
     peerDependencies:
       '@tiptap/core': 3.35.0
       '@tiptap/pm': 3.35.0
@@ -5581,12 +5593,6 @@ snapshots:
     dependencies:
       '@tiptap/core': 3.35.0(@tiptap/pm@3.35.0)
       '@tiptap/pm': 3.35.0
-
-  '@tiptap/extension-table-of-contents@3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0)':
-    dependencies:
-      '@tiptap/core': 3.35.0(@tiptap/pm@3.35.0)
-      '@tiptap/pm': 3.35.0
-      uuid: 14.0.3
 
   '@tiptap/extension-table@3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0)':
     dependencies:

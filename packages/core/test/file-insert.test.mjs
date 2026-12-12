@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { history, undoDepth } from '@tiptap/pm/history'
 import { TextSelection } from '@tiptap/pm/state'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
@@ -28,6 +29,30 @@ function uploaded(name, type) {
 }
 
 const paragraph = text => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] })
+
+test('single images, multiple images and mixed batches each undo separately from typing', t => {
+    const first = uploaded('p.png', 'image/png')
+    for (const [batch, expected] of [
+        [[first], 'doc(paragraph("a", image, "b"))'],
+        [[first, uploaded('q.png', 'image/png')], 'doc(paragraph("a", image, image, "b"))'],
+        [[first, uploaded('a.pdf', 'application/pdf')], 'doc(paragraph("a", image, attachment, "b"))'],
+    ]) {
+        const editor = createEditor(t, [paragraph('a')])
+        editor.registerPlugin(history({ newGroupDelay: 60_000 }))
+        editor.commands.setTextSelection(2)
+        editor.view.dispatch(editor.state.tr.insertText('b'))
+        const tr = editor.state.tr
+        assert.ok(insertUploadedBatch(tr, 2, batch))
+        editor.view.dispatch(tr)
+        assert.equal(editor.state.doc.toString(), expected)
+        assert.equal(editor.state.selection.from, 3 + batch.length)
+        assert.equal(undoDepth(editor.state), 2)
+        assert.ok(editor.commands.undo())
+        assert.equal(editor.state.doc.toString(), 'doc(paragraph("ab"))')
+        assert.ok(editor.commands.redo())
+        assert.equal(editor.state.doc.toString(), expected)
+    }
+})
 
 test('typing continues immediately after inline attachments in the same paragraph', t => {
     const batch = [uploaded('a.pdf', 'application/pdf'), uploaded('b.zip', 'application/zip')]
@@ -97,6 +122,10 @@ test('attachments and media stay at the table cell caret or its padding edge', t
     tr.doc.check()
     assert.equal(tr.doc.toString(), 'doc(table(tableRow(tableCell(paragraph("c", attachment, audio, "!ell")))))')
     assert.equal(fileInsertionPosition(editor.state.doc.resolve(3)), 4)
+
+    const drop = editor.state.tr
+    assert.ok(insertUploadedBatch(drop, 3, [uploaded('p.png', 'image/png')]))
+    assert.equal(drop.doc.toString(), 'doc(table(tableRow(tableCell(paragraph(image, "cell")))))')
 })
 
 test('a code block drop preserves the code and creates a paragraph for inline files only when needed', t => {
@@ -114,6 +143,22 @@ test('a code block drop preserves the code and creates a paragraph for inline fi
         tr.doc.check()
         assert.equal(tr.doc.toString(), expected)
     }
+})
+
+test('converting a paragraph to code while uploading moves the placeholder and batch together', t => {
+    const editor = createEditor(t, [paragraph('a'), paragraph('b')])
+    const image = uploaded('p.png', 'image/png')
+    const upload = { id: 1, kind: 'image', position: 2, files: [image.file], originalRemoved: false, cancel() {} }
+    editor.view.dispatch(editor.state.tr.setMeta(uploadKey, { add: upload }))
+    editor.commands.setCodeBlock()
+
+    const [widget] = uploadPlaceholderPlugin.props.decorations(editor.state).find()
+    const target = uploadKey.getState(editor.state).get(1)
+    const tr = editor.state.tr
+    assert.ok(insertUploadedBatch(tr, target.position, [image], target))
+    assert.equal(widget.from, tr.doc.firstChild.nodeSize + 1)
+    assert.equal(tr.doc.nodeAt(widget.from).type.name, 'image')
+    assert.equal(tr.doc.toString(), 'doc(codeBlock("a"), paragraph(image, "b"))')
 })
 
 test('generic MIME types fall back to media suffixes and other files keep their attachment type', () => {

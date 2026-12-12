@@ -113,21 +113,28 @@ const readInput = createMiddleware<WorkerEnvironment>(async (c, next) => {
     return c.json({ error: 'Expected a JSON object' }, 400)
   }
 
-  const { parent_id, title, content, sort_order } = body as Record<string, unknown>
+  const { parent_id, title, content, sort_order, version } = body as Record<string, unknown>
   if (parent_id != null && (!isInteger(parent_id) || parent_id < 1)) {
     return c.json({ error: 'parent_id must be a positive integer or null' }, 400)
   }
   if (title !== undefined && (typeof title !== 'string' || !title.trim())) {
     return c.json({ error: 'title must be a non-empty string' }, 400)
   }
-  if (content != null && typeof content !== 'string') {
-    return c.json({ error: 'content must be a string or null' }, 400)
+  if (content !== undefined && typeof content !== 'string') {
+    return c.json({ error: 'content must be a string' }, 400)
   }
   if (sort_order !== undefined && !isInteger(sort_order)) {
     return c.json({ error: 'sort_order must be an integer' }, 400)
   }
 
-  c.set('documentInput', { parent_id, title, content, sort_order })
+  const input: DocumentInput = { parent_id, title, content, sort_order }
+  if (c.req.method === 'PATCH' && (title !== undefined || content !== undefined)) {
+    if (!isInteger(version) || version < 0) {
+      return c.json({ error: 'version must be a non-negative safe integer' }, 400)
+    }
+    input.version = version
+  }
+  c.set('documentInput', input)
   await next()
 })
 
@@ -272,7 +279,6 @@ router.post('/:id/children', requirePlaygroundOrWriteToken, async (c) => {
   const document = await createDocument(c.env.DB, {
     parent_id: c.var.documentId,
     title: '未命名文档',
-    content: '',
   }, { appendToSiblings: true })
   if (!document) return c.json({ error: 'Parent document not found' }, 404)
   return c.json({ document }, 201, { Location: `${documentsPath}/${document.id}` })
@@ -291,6 +297,7 @@ router.patch('/:id', requirePlaygroundOrWriteToken, readInput, async (c) => {
 
   const document = await updateDocument(c.env.DB, documentId, documentInput)
   if (document === 'not-found') return c.json({ error: 'Document not found' }, 404)
+  if (document === 'version-conflict') return c.json({ code: 'version_conflict', error: 'Document version conflict' }, 409)
   if (document === 'parent-not-found') return c.json({ error: 'Parent document does not exist' }, 409)
   if (document === 'cycle') return c.json({ error: 'Moving the document would create a cycle' }, 409)
   return c.json({ document })

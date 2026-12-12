@@ -1,4 +1,4 @@
-import { InputRule } from '@tiptap/react'
+import { InputRule, type MarkdownTokenizer } from '@tiptap/react'
 import { createVizelTaskListExtensions } from '@vizel/core'
 
 const [taskList, taskItem, ...keymaps] = createVizelTaskListExtensions()
@@ -31,7 +31,7 @@ const MarkdownTaskList = taskList.extend({
             const raw = token.raw.split('\n').map((line, index) => line ? lines[index] : line).join('\n')
             return { ...token, raw }
         },
-    },
+    } satisfies MarkdownTokenizer,
 })
 
 const MarkdownTaskItem = taskItem.extend({

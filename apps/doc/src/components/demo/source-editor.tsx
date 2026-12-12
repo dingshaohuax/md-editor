@@ -3,31 +3,32 @@ import { javascriptLanguage, jsxLanguage, tsxLanguage, typescriptLanguage } from
 import { markdown } from '@codemirror/lang-markdown'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { openSearchPanel, search, searchPanelOpen } from '@codemirror/search'
-import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state'
+import { Compartment, EditorState, type Text } from '@codemirror/state'
 import { EditorView, highlightActiveLine, keymap } from '@codemirror/view'
 import { Tag, styleTags, tags } from '@lezer/highlight'
 import { GFM } from '@lezer/markdown'
 import { useImperativeHandle, useLayoutEffect, useRef, type Ref } from 'react'
+import { sourceDraft } from './editor-markdown'
 import { createSourceSearchPanel, sourceSearchKeymap } from './source-search-panel'
 import './source-editor.css'
 
 export type SourceEditorHandle = {
   blur(): void
   focus(): void
+  captureFinishedComposition(): void
 }
 
 type SourceEditorProps = {
-  value: string
+  markdown: string
   readOnly: boolean
   appearance: 'light' | 'dark'
   hidden?: boolean
-  onChange: (markdown: string) => void
+  onChange: (readMarkdown: () => string) => void
   onCompositionStart: () => void
-  onCompositionEnd: (markdown: string) => void
+  onCompositionEnd: () => void
   ref?: Ref<SourceEditorHandle>
 }
 
-const syncFromProps = Annotation.define<boolean>()
 const themes = {
   light: EditorView.theme({}),
   dark: EditorView.theme({}, { dark: true }),
@@ -67,35 +68,22 @@ function editorAccess(readOnly: boolean) {
   return [EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]
 }
 
-function newlineStyle(value: string) {
-  const lineBreak = value.match(/\r\n?|\n/)?.[0]
-  return lineBreak ?? '\n'
-}
-
-function documentChange(previous: string, next: string) {
-  let from = 0
-  while (from < previous.length && from < next.length && previous[from] === next[from]) from++
-
-  let to = previous.length
-  let nextEnd = next.length
-  while (to > from && nextEnd > from && previous[to - 1] === next[nextEnd - 1]) {
-    to--
-    nextEnd--
-  }
-
-  return { from, to, insert: next.slice(from, nextEnd) }
-}
-
 export default function SourceEditor(props: SourceEditorProps) {
-  const { appearance, hidden, readOnly, ref, value } = props
+  const { appearance, hidden, readOnly, ref } = props
   const mount = useRef<HTMLDivElement>(null)
   const active = useRef<{
     view: EditorView
-    sync(markdown: string, readOnly: boolean, appearance: SourceEditorProps['appearance']): void
+    captureFinishedComposition(): void
+    sync(markdown: string | undefined, readOnly: boolean, appearance: SourceEditorProps['appearance']): void
   }>(null)
   const latest = useRef(props)
 
-  useLayoutEffect(() => { latest.current = props }, [props])
+  useLayoutEffect(() => {
+    // When hiding, the new snapshot already came from CodeMirror itself.
+    const changed = !hidden && props.markdown !== latest.current.markdown
+    latest.current = props
+    active.current?.sync(changed ? props.markdown : undefined, readOnly, appearance)
+  }, [props])
 
   useLayoutEffect(() => {
     const parent = mount.current
@@ -115,33 +103,40 @@ export default function SourceEditor(props: SourceEditorProps) {
     const initial = latest.current
     const access = new Compartment()
     const theme = new Compartment()
-    let currentMarkdown = initial.value
-    let lineBreak = newlineStyle(currentMarkdown)
-    let composing = false
-    let finishFrame: number | null = null
-    let compositionVersion = 0
+    let composition: { ended: boolean; doc?: Text; frame?: number } | undefined
     let editContext: EventTarget | null = null
 
+    function reportChange(doc: Text) {
+      // A later composition can change the view before this immutable snapshot is read.
+      const input = original
+      latest.current.onChange(() => sourceDraft(doc, input))
+    }
+
+    function captureFinishedComposition() {
+      if (!composition?.ended || !composition.doc) return
+      reportChange(composition.doc)
+      composition.doc = undefined
+    }
+
     function startComposition() {
-      compositionVersion++
-      if (finishFrame !== null) editorWindow.cancelAnimationFrame(finishFrame)
-      finishFrame = null
-      if (composing) return
-      composing = true
+      if (composition && !composition.ended) return
+      if (composition?.frame !== undefined) editorWindow.cancelAnimationFrame(composition.frame)
+      captureFinishedComposition()
+      composition = { ended: false }
       latest.current.onCompositionStart()
     }
 
     function finishComposition() {
-      if (!composing) return
-      const version = ++compositionVersion
+      if (!composition || composition.ended) return
+      const pending = composition
+      pending.ended = true
       // Android may flush the final input on an animation frame queued by CodeMirror.
       queueMicrotask(() => {
-        if (version !== compositionVersion) return
-        if (finishFrame !== null) editorWindow.cancelAnimationFrame(finishFrame)
-        finishFrame = editorWindow.requestAnimationFrame(() => {
-          finishFrame = null
-          composing = false
-          latest.current.onCompositionEnd(currentMarkdown)
+        if (composition !== pending) return
+        pending.frame = editorWindow.requestAnimationFrame(() => {
+          captureFinishedComposition()
+          composition = undefined
+          latest.current.onCompositionEnd()
         })
       })
     }
@@ -243,13 +238,12 @@ export default function SourceEditor(props: SourceEditorProps) {
       })
     }
 
-    const view = new EditorView({
-      parent,
-      state: EditorState.create({
-        doc: currentMarkdown,
+    function createState(doc: string, readOnly: boolean, appearance: SourceEditorProps['appearance']) {
+      return EditorState.create({
+        doc,
         extensions: [
-          access.of(editorAccess(initial.readOnly)),
-          theme.of(themes[initial.appearance]),
+          access.of(editorAccess(readOnly)),
+          theme.of(themes[appearance]),
           EditorView.contentAttributes.of({
             'aria-label': 'Markdown 源码',
             autocapitalize: 'off',
@@ -278,15 +272,16 @@ export default function SourceEditor(props: SourceEditorProps) {
             if (update.focusChanged || update.selectionSet || update.startState.readOnly !== update.state.readOnly) {
               revealCaretAboveKeyboard()
             }
-            if (!update.docChanged || update.transactions.some((transaction) => transaction.annotation(syncFromProps))) return
-
-            const text = update.state.doc.toString()
-            currentMarkdown = lineBreak === '\n' ? text : text.replaceAll('\n', lineBreak)
-            latest.current.onChange(currentMarkdown)
+            if (!update.docChanged) return
+            if (composition) composition.doc = update.state.doc
+            else reportChange(update.state.doc)
           }),
         ],
-      }),
-    })
+      })
+    }
+
+    const view = new EditorView({ parent, state: createState(initial.markdown, initial.readOnly, initial.appearance) })
+    let original = { text: initial.markdown, doc: view.state.doc }
 
     editorWindow.addEventListener('resize', revealCaretAboveKeyboard)
     viewport?.addEventListener('resize', revealCaretAboveKeyboard)
@@ -306,35 +301,25 @@ export default function SourceEditor(props: SourceEditorProps) {
     bindEditContext(content.editContext ?? null)
     active.current = {
       view,
+      captureFinishedComposition,
       sync(markdown, readOnly, appearance) {
-        const effects = []
-        if (view.state.readOnly !== readOnly) effects.push(access.reconfigure(editorAccess(readOnly)))
-        if (theme.get(view.state) !== themes[appearance]) effects.push(theme.reconfigure(themes[appearance]))
-
-        let changes
-        if (markdown !== currentMarkdown) {
-          currentMarkdown = markdown
-          lineBreak = newlineStyle(markdown)
-          const previous = view.state.doc.toString()
-          const next = markdown.replace(/\r\n?/g, '\n')
-          // Keep the current selection and history mapped over external edits.
-          if (previous !== next) changes = documentChange(previous, next)
+        if (markdown !== undefined) {
+          view.setState(createState(markdown, readOnly, appearance))
+          original = { text: markdown, doc: view.state.doc }
+        } else {
+          const effects = []
+          if (view.state.readOnly !== readOnly) effects.push(access.reconfigure(editorAccess(readOnly)))
+          if (theme.get(view.state) !== themes[appearance]) effects.push(theme.reconfigure(themes[appearance]))
+          if (!effects.length) return
+          view.dispatch({ effects })
         }
-
-        if (changes || effects.length) {
-          view.dispatch({
-            changes,
-            effects,
-            annotations: [syncFromProps.of(true), Transaction.addToHistory.of(false)],
-          })
-          bindEditContext(content.editContext ?? null)
-        }
+        bindEditContext(content.editContext ?? null)
       },
     }
 
     return () => {
-      compositionVersion++
-      if (finishFrame !== null) editorWindow.cancelAnimationFrame(finishFrame)
+      if (composition?.frame !== undefined) editorWindow.cancelAnimationFrame(composition.frame)
+      composition = undefined
       editorWindow.removeEventListener('resize', revealCaretAboveKeyboard)
       viewport?.removeEventListener('resize', revealCaretAboveKeyboard)
       editorWindow.removeEventListener('touchmove', releaseKeyboardScroll)
@@ -348,10 +333,6 @@ export default function SourceEditor(props: SourceEditorProps) {
   }, [])
 
   useLayoutEffect(() => {
-    active.current?.sync(value, readOnly, appearance)
-  }, [value, readOnly, appearance])
-
-  useLayoutEffect(() => {
     const view = active.current?.view
     if (hidden || !view) return
 
@@ -362,6 +343,7 @@ export default function SourceEditor(props: SourceEditorProps) {
   useImperativeHandle(ref, () => ({
     blur() { active.current?.view.contentDOM.blur() },
     focus() { active.current?.view.focus() },
+    captureFinishedComposition() { active.current?.captureFinishedComposition() },
   }), [])
 
   return <div ref={mount} className="playground-source-editor" data-appearance={appearance} hidden={hidden} />

@@ -9,8 +9,10 @@ function initialArticle() {
 export function readInitialSelection() {
   const data = document.getElementById(initialDataId)?.textContent
   if (!data) return null
-  const { id, title, markdown } = JSON.parse(data) as InitialArticleData
-  return { id, attempt: 0, defaultValue: markdown, initialTitle: title }
+  const { id, title, markdown, version } = JSON.parse(data) as InitialArticleData
+  // Older HTML lacks a version. Fetch the document before editing it.
+  if (!Number.isSafeInteger(version) || version < 0) return { id, attempt: 0 }
+  return { id, attempt: 0, snapshot: { title, content: markdown, version } }
 }
 
 export function discardInitialArticle(article = initialArticle()) {

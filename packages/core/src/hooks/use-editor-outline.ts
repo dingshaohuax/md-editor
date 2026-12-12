@@ -1,43 +1,35 @@
-import { TableOfContents } from '@tiptap/extension-table-of-contents'
-import { useEffect, useRef, useState } from 'react'
-
-export type EditorOutlineItem = {
-    id: string
-    title: string
-    level: number
-}
+import type { Editor } from '@tiptap/react'
+import { useEffect, useEffectEvent } from 'react'
+import { getOutline, type EditorOutlineItem } from '../extensions/editor-outline.ts'
 
 export function useEditorOutline(
+    editor: Editor | null,
     onOutlineChange?: (outline: EditorOutlineItem[]) => void,
-): typeof TableOfContents {
-    const [outline, setOutline] = useState<{ items: EditorOutlineItem[]; signature: string } | null>(null)
-    const publishedOutline = useRef<typeof outline>(null)
-    const [tableOfContents] = useState(() => TableOfContents.configure({
-        scrollParent: undefined,
-        onUpdate(anchors) {
-            const items: EditorOutlineItem[] = []
-            for (const { id, textContent, originalLevel } of anchors) {
-                const title = textContent.trim()
-                if (id && title) items.push({ id, title, level: originalLevel })
-            }
-
-            // 扩展可能在正文编辑时重新上报目录，只在标题数据变化时更新。
-            const signature = JSON.stringify(items)
-            setOutline((previous) => previous?.signature === signature ? previous : { items, signature })
-        },
-    }))
+): void {
+    const enabled = onOutlineChange !== undefined
+    const notify = useEffectEvent((items: EditorOutlineItem[]) => onOutlineChange?.(items))
 
     useEffect(() => {
-        if (!onOutlineChange) {
-            publishedOutline.current = null
-            return
+        if (!enabled || !editor || editor.isDestroyed) return
+
+        let published: EditorOutlineItem[] | undefined
+        const publish = () => {
+            const items = getOutline(editor.state)
+            if (items === published) return
+            published = items
+            notify(items.map(item => ({ ...item })))
         }
-        // 父组件重新渲染可能生成新的回调，已发布的目录无需再通知。
-        if (!outline || publishedOutline.current === outline) return
+        const subscribe = () => {
+            editor.on('transaction', publish)
+            publish()
+        }
 
-        publishedOutline.current = outline
-        onOutlineChange(outline.items)
-    }, [outline, onOutlineChange])
+        if (editor.isInitialized) subscribe()
+        else editor.on('create', subscribe)
 
-    return tableOfContents
+        return () => {
+            editor.off('create', subscribe)
+            editor.off('transaction', publish)
+        }
+    }, [editor, enabled])
 }

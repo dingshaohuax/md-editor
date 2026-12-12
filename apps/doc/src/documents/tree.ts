@@ -1,6 +1,70 @@
-import type { DocumentPlacement, PlaygroundDocumentNode } from '../api'
+import type { DocumentPlacement, PlaygroundDocumentNode, PlaygroundSnapshot } from '../api'
 
 export type DocumentMove = { id: number; targetId: number; placement: DocumentPlacement }
+type ConfirmedTitle = Pick<PlaygroundSnapshot, 'title' | 'version'>
+
+export type DocumentList = {
+  nodes: PlaygroundDocumentNode[] | null
+  error?: string
+  // A direct link can load and save the article before the list is available.
+  unlisted?: ConfirmedTitle & { id: number }
+}
+
+export function confirmDocumentTitle(list: DocumentList, id: number, { title, version }: ConfirmedTitle): DocumentList {
+  if (!list.nodes) {
+    if (list.unlisted?.id === id && list.unlisted.version >= version) return list
+    return { ...list, unlisted: { id, title, version } }
+  }
+  const nodes = updateDocumentNode(list.nodes, id, (node) =>
+    (node.version ?? -1) >= version ? node : { ...node, title, version })
+  return nodes === list.nodes ? list : { nodes }
+}
+
+// A move or import can return an older title even though its hierarchy is current.
+export function replaceDocumentList(list: DocumentList, nodes: PlaygroundDocumentNode[]): DocumentList {
+  if (!list.nodes) {
+    return list.unlisted ? confirmDocumentTitle({ nodes }, list.unlisted.id, list.unlisted) : { nodes }
+  }
+
+  const previous = new Map<number, PlaygroundDocumentNode>()
+  function index(branch: PlaygroundDocumentNode[]) {
+    for (const node of branch) {
+      previous.set(node.id, node)
+      if (node.children.length) index(node.children)
+    }
+  }
+  index(list.nodes)
+  return {
+    nodes: mapDocumentTitles(nodes, (node) => {
+      const old = previous.get(node.id)
+      if (!old || (old.version ?? -1) <= (node.version ?? -1)) return node
+      return { ...node, title: old.title, version: old.version }
+    }),
+  }
+}
+
+function mapDocumentTitles(
+  nodes: PlaygroundDocumentNode[],
+  update: (node: PlaygroundDocumentNode) => PlaygroundDocumentNode,
+): PlaygroundDocumentNode[] {
+  let next = nodes
+  for (const [index, node] of nodes.entries()) {
+    const children = node.children.length ? mapDocumentTitles(node.children, update) : node.children
+    const updated = update(children === node.children ? node : { ...node, children })
+    if (updated === node) continue
+    if (next === nodes) next = nodes.slice()
+    next[index] = updated
+  }
+  return next
+}
+
+export function applyDraftTitles(nodes: PlaygroundDocumentNode[], drafts: ReadonlyMap<number, string>) {
+  if (!drafts.size) return nodes
+  return mapDocumentTitles(nodes, (node) => {
+    const title = drafts.get(node.id)
+    return title === undefined || title === node.title ? node : { ...node, title }
+  })
+}
 
 export function findDocument(
   nodes: PlaygroundDocumentNode[],

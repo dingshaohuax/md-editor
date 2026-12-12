@@ -1,16 +1,14 @@
 import { Combobox } from '@base-ui/react/combobox'
-import { CodeBlock } from '@tiptap/extension-code-block'
 import { ReactRenderer } from '@tiptap/react'
 import { useContext } from 'react'
 import { LuCheck, LuChevronDown } from 'react-icons/lu'
 import CodeCopyButton from '../../components/code-copy-button'
 import { EditorControlsContext } from '../../components/editor-controls'
-import { codeLanguages } from './grammars'
+import { codeLanguages, grammarAliases } from './grammars'
 import { codeHighlighting } from './highlighting'
+import MarkdownCodeBlock from './markdown'
 
 const languageNames = new Map([
-    ['', '自动识别'],
-    ['plaintext', '纯文本'],
     ['cpp', 'C++'],
     ['csharp', 'C#'],
     ['css', 'CSS'],
@@ -26,20 +24,17 @@ const languageNames = new Map([
     ['xml', 'XML'],
     ['yaml', 'YAML'],
 ])
-const languageAliases = new Map([
-    ['bash', ['sh', 'zsh']],
-    ['cpp', ['c++', 'cc', 'cxx']],
-    ['csharp', ['c#', 'cs']],
-    ['javascript', ['js', 'mjs', 'cjs']],
-    ['markdown', ['md']],
-    ['plaintext', ['text', 'txt']],
-    ['python', ['py']],
-    ['typescript', ['ts', 'mts', 'cts']],
-    ['yaml', ['yml']],
-])
 
-const languages = ['', 'plaintext', ...[...codeLanguages, 'html', 'jsx', 'tsx'].filter((language) => language !== 'plaintext').sort()]
-    .map((id) => ({ id, label: languageNames.get(id) ?? id.charAt(0).toUpperCase() + id.slice(1), aliases: languageAliases.get(id) ?? [] }))
+// These fences share a grammar but have their own labels and must keep their IDs.
+const standalone = ['html', 'jsx', 'tsx']
+const languages = [
+    { id: '', label: '纯文本', aliases: ['plaintext', 'text', 'txt'] },
+    ...[...codeLanguages, ...standalone].sort().map((id) => ({
+        id,
+        label: languageNames.get(id) ?? id.charAt(0).toUpperCase() + id.slice(1),
+        aliases: grammarAliases(id).filter((alias) => !standalone.includes(alias)),
+    })),
+]
 type LanguageOption = (typeof languages)[number]
 
 type LanguagePickerProps = {
@@ -106,7 +101,7 @@ function CodeBlockToolbar({ readCode, ...languagePickerProps }: CodeBlockToolbar
     )
 }
 
-const MarkdownCodeBlock = CodeBlock.extend({
+const EditableCodeBlock = MarkdownCodeBlock.extend({
     addProseMirrorPlugins() {
         return [...(this.parent?.() ?? []), codeHighlighting(this.name)]
     },
@@ -164,4 +159,4 @@ const MarkdownCodeBlock = CodeBlock.extend({
     },
 })
 
-export default MarkdownCodeBlock
+export default EditableCodeBlock

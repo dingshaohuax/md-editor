@@ -2,7 +2,6 @@ import type { LanguageFn, createLowlight } from 'lowlight'
 
 type GrammarEntry = { load: () => Promise<{ default: LanguageFn }>; aliases?: readonly string[] }
 
-// Keep the same languages and detection order as lowlight's common registry.
 const grammars = {
     arduino: { load: () => import('highlight.js/lib/languages/arduino'), aliases: ['ino'] },
     bash: { load: () => import('highlight.js/lib/languages/bash'), aliases: ['sh', 'zsh'] },
@@ -26,7 +25,6 @@ const grammars = {
     perl: { load: () => import('highlight.js/lib/languages/perl'), aliases: ['pl', 'pm'] },
     php: { load: () => import('highlight.js/lib/languages/php') },
     'php-template': { load: () => import('highlight.js/lib/languages/php-template') },
-    plaintext: { load: () => import('highlight.js/lib/languages/plaintext'), aliases: ['text', 'txt'] },
     python: { load: () => import('highlight.js/lib/languages/python'), aliases: ['py', 'gyp', 'ipython'] },
     'python-repl': { load: () => import('highlight.js/lib/languages/python-repl'), aliases: ['pycon'] },
     r: { load: () => import('highlight.js/lib/languages/r') },
@@ -43,17 +41,21 @@ const grammars = {
     yaml: { load: () => import('highlight.js/lib/languages/yaml'), aliases: ['yml'] },
 } satisfies Record<string, GrammarEntry>
 
-type Grammar = keyof typeof grammars
+export type Grammar = keyof typeof grammars
 type Lowlight = ReturnType<typeof createLowlight>
-export type HighlightLanguage = Grammar | 'auto'
 export type Highlighter = (code: string) => ReturnType<Lowlight['highlight']>
 export const codeLanguages = Object.keys(grammars) as readonly Grammar[]
 
+export function grammarAliases(id: string): readonly string[] {
+    if (!Object.hasOwn(grammars, id)) return []
+    const entry: GrammarEntry = grammars[id as Grammar]
+    return entry.aliases ?? []
+}
+
 const languageByName = new Map<string, Grammar>()
 for (const id of codeLanguages) {
-    const entry: GrammarEntry = grammars[id]
     languageByName.set(id, id)
-    for (const alias of entry.aliases ?? []) languageByName.set(alias, id)
+    for (const alias of grammarAliases(id)) languageByName.set(alias, id)
 }
 
 // A grammar can delegate parts of a block to other installed grammars.
@@ -71,8 +73,8 @@ const embeddedLanguages: Partial<Record<Grammar, readonly Grammar[]>> = {
 const grammarLoads = new Map<Grammar, Promise<void>>()
 let engine: Promise<Lowlight> | undefined
 
-export function resolveHighlightLanguage(language: string | null): HighlightLanguage {
-    return languageByName.get(language?.toLowerCase() ?? '') ?? 'auto'
+export function resolveHighlightLanguage(language: string | null) {
+    return languageByName.get(language?.toLowerCase() ?? '')
 }
 
 function loadGrammar(id: Grammar, ready: Promise<Lowlight>): Promise<void> {
@@ -89,8 +91,8 @@ function loadGrammar(id: Grammar, ready: Promise<Lowlight>): Promise<void> {
     return pending
 }
 
-export function loadHighlighter(language: HighlightLanguage): Promise<Highlighter> {
-    const required = new Set<Grammar>(language === 'auto' ? codeLanguages : [language])
+export async function loadHighlighter(language: Grammar): Promise<Highlighter> {
+    const required = new Set<Grammar>([language])
     for (const id of required) {
         for (const embedded of embeddedLanguages[id] ?? []) required.add(embedded)
     }
@@ -101,9 +103,6 @@ export function loadHighlighter(language: HighlightLanguage): Promise<Highlighte
     })
     const ready = engine
     const registrations = Array.from(required, (id) => loadGrammar(id, ready))
-    return Promise.all([ready, ...registrations]).then(([lowlight]) => {
-        return language === 'auto'
-            ? (code) => lowlight.highlightAuto(code, { subset: codeLanguages })
-            : (code) => lowlight.highlight(language, code)
-    })
+    const [lowlight] = await Promise.all([ready, ...registrations])
+    return (code) => lowlight.highlight(language, code)
 }

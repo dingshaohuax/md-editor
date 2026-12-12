@@ -17,9 +17,14 @@ import {
   type CreatedPlaygroundDocument,
   type DocumentPlacement,
   type PlaygroundDocumentNode,
+  type PlaygroundSnapshot,
 } from '../../api'
+import type { TitleChange } from '../../documents/autosave'
 import { exportDocuments } from '../../documents/export'
-import { countDocuments, findDocument, moveDocumentBranch, updateDocumentNode, type DocumentMove } from '../../documents/tree'
+import {
+  applyDraftTitles, confirmDocumentTitle, countDocuments, findDocument, moveDocumentBranch, replaceDocumentList,
+  updateDocumentNode, type DocumentList, type DocumentMove,
+} from '../../documents/tree'
 import { usePlaygroundAutosave, type PlaygroundSaveStatus } from '../../hooks/use-playground-autosave'
 import { discardInitialArticle, readInitialSelection, usePlaygroundBootstrap } from '../../hooks/use-playground-bootstrap'
 import {
@@ -33,6 +38,7 @@ import DocumentSlugDialog from '../document-dialogs/document-slug-dialog'
 import DocumentNavigation from '../document-navigation'
 import DocumentSidebar from '../document-sidebar'
 import OutlineMenu, { OutlineProgress, withOutlineFragments, type PlaygroundOutlineItem } from '../outline-menu'
+import { replaceRichDocument, richDraft } from './editor-markdown'
 import type { SourceEditorHandle } from './source-editor'
 import './style.css'
 
@@ -41,11 +47,10 @@ const SourceEditor = lazy(() => import('./source-editor'))
 
 type EditorCreate = NonNullable<ComponentProps<typeof Editor>['onCreate']>
 type EditorInstance = Parameters<EditorCreate>[0]['editor']
-type DocumentSelection = { id: number; attempt: number; defaultValue?: string; initialTitle?: string }
+type DocumentSelection = { id: number; attempt: number; snapshot?: PlaygroundSnapshot }
 type DocumentFocus = 'title' | 'body'
-type DocumentSelectOptions = { focus?: DocumentFocus; defaultValue?: string; history?: DocumentLinkChange['method']; preserveHash?: boolean }
+type DocumentSelectOptions = { focus?: DocumentFocus; snapshot?: PlaygroundSnapshot; history?: DocumentLinkChange['method']; preserveHash?: boolean }
 type AnchorRequest = { documentId: number; hash: string }
-type DocumentList = { nodes: PlaygroundDocumentNode[] } | { error: string }
 type ChildInsertion =
   | { state: 'pending' }
   | { state: 'created'; parentId: number; document: CreatedPlaygroundDocument }
@@ -55,13 +60,8 @@ type SlugChange = { id: number; title: string; slug: string | null; saving: bool
 type RemovedDocumentBranch = { nodes: PlaygroundDocumentNode[]; removedIds: Set<number>; fallbackId: number | null }
 type LoadedArticle = { selection: DocumentSelection; markdown: string }
 type TitleEdit = { selection: DocumentSelection; value: string }
-type DocumentEditor = { article: LoadedArticle; instance: EditorInstance; initialRichMarkdown: string }
-// richMarkdown 为 null 时，源码改动尚未应用到可视化编辑器。
-type MarkdownEdit = { article: LoadedArticle; text: string; richMarkdown: string | null }
-type PendingRichDraft = DocumentEditor & {
-  doc: EditorInstance['state']['doc']
-  timer: ReturnType<typeof setTimeout>
-}
+type RichInput = { text: string; richMarkdown: string }
+type DocumentEditor = { article: LoadedArticle; instance: EditorInstance; initial: RichInput }
 type MobilePanel = 'documents' | 'outline'
 type DocumentOutline = {
   selection: DocumentSelection
@@ -93,7 +93,6 @@ const importErrorMessages: Partial<Record<number, string>> = {
 }
 
 const documentSwitchSkeletonDelay = 600
-const richDraftDelay = 250
 const untitledDocumentTitle = '未命名文档'
 const editableStorageKey = 'md-editor:playground-editable'
 const savedTimeFormat = new Intl.DateTimeFormat('zh-CN', {
@@ -105,17 +104,9 @@ function getSaveLabel(status: PlaygroundSaveStatus | undefined): string {
     case 'pending': return '待保存'
     case 'saving': return status.mode === 'auto' ? '自动保存中…' : '正在保存…'
     case 'saved': return `已保存 ${savedTimeFormat.format(status.savedAt)}`
-    case 'error': return status.mode === 'auto' ? '自动保存失败' : status.message
+    case 'error': return status.needsRefresh ? '请核对版本' : '保存失败'
     default: return ''
   }
-}
-
-function combineSaveStatus(content: PlaygroundSaveStatus | undefined, title: PlaygroundSaveStatus | undefined) {
-  if (content?.state === 'saved' && title?.state === 'saved') return title.savedAt > content.savedAt ? title : content
-  return content?.state === 'error' ? content
-    : title?.state === 'error' ? title
-    : content?.state === 'saving' || content?.state === 'pending' ? content
-    : title ?? content
 }
 
 function removeDocumentBranch(nodes: PlaygroundDocumentNode[], id: number, parentId: number | null = null): RemovedDocumentBranch | null {
@@ -151,18 +142,14 @@ export default function Demo() {
   const [editable, setEditable] = useState(false)
   const [sourceMode, setSourceMode] = useState(false)
   const [titleEdit, setTitleEdit] = useState<TitleEdit | null>(null)
-  const [editedTitles, setEditedTitles] = useState(() => new Map<number, string>())
+  const [draftTitles, setDraftTitles] = useState(() => new Map<number, string>())
   const titleComposing = useRef<DocumentSelection | null>(null)
-  // Keep the current source view mounted across mode switches to retain its selection and history.
-  const [sourceArticle, setSourceArticle] = useState<LoadedArticle>()
-  const [markdownEdit, setMarkdownEdit] = useState<MarkdownEdit | null>(null)
-  // Save and navigation can read the edit before React renders it.
-  const latestMarkdownEdit = useRef<MarkdownEdit | null>(null)
-  const pendingRichDraft = useRef<PendingRichDraft | null>(null)
+  // A source preview changes neither editor's history nor the Markdown last parsed by Tiptap.
+  const [syncedMarkdown, setSyncedMarkdown] = useState<{ article: LoadedArticle; text: string; richInput: RichInput }>()
   const sourceInput = useRef<SourceEditorHandle>(null)
   const sourceComposing = useRef(false)
   const afterSourceComposition = useRef<(() => void) | null>(null)
-  const [documentList, setDocumentList] = useState<DocumentList | null>(null)
+  const [documentList, setDocumentList] = useState<DocumentList>({ nodes: null })
   const [listAttempt, setListAttempt] = useState(0)
   const [selection, setSelection] = useState<DocumentSelection | null>(null)
   const currentSelection = useRef<DocumentSelection | null>(null)
@@ -172,12 +159,19 @@ export default function Demo() {
   const titleInput = useRef<HTMLTextAreaElement>(null)
   const focusRequest = useRef<{ selection: DocumentSelection; target: DocumentFocus } | null>(null)
   const [article, setArticle] = useState<LoadedArticle | { selection: DocumentSelection; markdown: null } | null>(null)
-  const { status: contentSaveStatus, getDraft, restoreDraft, initialize, updateDraft, saveNow, flush, forget } = usePlaygroundAutosave(selection?.id ?? null)
+  const syncTitle = useCallback<TitleChange>((id, draft, confirmed) => {
+    if (confirmed) setDocumentList((list) => confirmDocumentTitle(list, id, confirmed))
+    setDraftTitles((previous) => {
+      if (previous.get(id) === draft) return previous
+      const next = new Map(previous)
+      if (draft === undefined) next.delete(id)
+      else next.set(id, draft)
+      return next
+    })
+  }, [])
   const {
-    status: titleSaveStatus, restoreDraft: restoreTitleDraft, initialize: initializeTitle,
-    updateDraft: updateTitleDraft, saveNow: saveTitleNow, flush: flushTitle, forget: forgetTitle,
-  } = usePlaygroundAutosave(selection?.id ?? null, 'title')
-  const saveStatus = combineSaveStatus(contentSaveStatus, titleSaveStatus)
+    status: saveStatus, statuses, getContent, getPending, initialize, updateContent, updateTitle, saveNow, flush, forget,
+  } = usePlaygroundAutosave(selection?.id ?? null, syncTitle)
   const [displayedEditor, setDisplayedEditor] = useState<DocumentEditor | null>(null)
   const [preparedEditor, setPreparedEditor] = useState<DocumentEditor | null>(null)
   const [slowSelection, setSlowSelection] = useState<DocumentSelection | null>(null)
@@ -198,7 +192,7 @@ export default function Demo() {
   const [childInsertion, setChildInsertion] = useState<ChildInsertion | null>(null)
   const [deletion, setDeletion] = useState<DocumentDeletion | null>(null)
   const [slugChange, setSlugChange] = useState<SlugChange | null>(null)
-  const [showExport, setShowExport] = useState(false)
+  const [exportDialog, setExportDialog] = useState<{ markdown: string | null } | null>(null)
   const [showAiCopy, setShowAiCopy] = useState(false)
   const [outline, setOutline] = useState<DocumentOutline | null>(null)
   const currentAnchor = useRef<string | null>(null)
@@ -210,32 +204,28 @@ export default function Demo() {
   const editorPane = useRef<HTMLDivElement>(null)
   const displayedArticle = displayedEditor?.article
   const editor = displayedEditor?.article.selection === selection ? displayedEditor.instance : null
-  const currentMarkdownEdit = markdownEdit?.article === displayedArticle ? markdownEdit : null
-  const currentMarkdown = currentMarkdownEdit?.text ?? displayedArticle?.markdown ?? ''
   const showSource = editable && sourceMode
   const showToolbarOverflow = compactToolbar && editable
-  const confirmedDocuments = documentList && 'nodes' in documentList ? documentList.nodes : null
+  const confirmedDocuments = documentList.nodes
+  const loadingDocuments = !confirmedDocuments && documentList.error === undefined
   const documents = useMemo(() => {
     if (!confirmedDocuments) return null
 
-    // A move or import response can contain an older snapshot of a locally edited title.
-    let titledDocuments = confirmedDocuments
-    for (const [id, title] of editedTitles) {
-      titledDocuments = updateDocumentNode(titledDocuments, id, (node) => node.title === title ? node : { ...node, title })
-    }
+    const titledDocuments = applyDraftTitles(confirmedDocuments, draftTitles)
     return pendingMoves.reduce((nodes, move) => moveDocumentBranch(nodes, move) ?? nodes, titledDocuments)
-  }, [confirmedDocuments, editedTitles, pendingMoves])
+  }, [confirmedDocuments, draftTitles, pendingMoves])
   const currentDocument = selection && documents ? findDocument(documents, (node) => node.id === selection.id) : undefined
 
   function documentTitleFor(target: DocumentSelection) {
     const node = target === selection ? currentDocument : documents && findDocument(documents, (item) => item.id === target.id)
-    return editedTitles.get(target.id) ?? node?.title ?? target.initialTitle
+    const unlisted = documentList.unlisted?.id === target.id ? documentList.unlisted.title : undefined
+    return node?.title ?? draftTitles.get(target.id) ?? unlisted ?? target.snapshot?.title
   }
 
   const selectedTitle = selection ? documentTitleFor(selection) : undefined
   const pageTitle = selectedTitle ?? (documents ? '组件演示' : undefined)
   const articleError = article?.markdown === null
-  const editorLoading = selection ? !articleError && editor === null : documentList === null
+  const editorLoading = selection ? !articleError && editor === null : loadingDocuments
   const pendingSwitch = displayedEditor && !editor && !articleError ? selection : null
   const showSwitchSkeleton = pendingSwitch !== null && slowSelection === pendingSwitch
   const showSkeleton = editorLoading && (!displayedEditor || showSwitchSkeleton)
@@ -329,7 +319,7 @@ export default function Demo() {
     void listPlaygroundDocuments(controller.signal).then(
       (nodes) => {
         if (controller.signal.aborted) return
-        setDocumentList({ nodes })
+        setDocumentList((list) => replaceDocumentList(list, nodes))
         if (!currentSelection.current) {
           const { id, unresolved } = readDocumentLink(nodes)
           setUnresolvedLink(unresolved)
@@ -343,51 +333,42 @@ export default function Demo() {
       },
       (error: unknown) => {
         if (controller.signal.aborted) return
-        setDocumentList({
+        setDocumentList((list) => ({
+          ...list,
           error: error instanceof Error && !isAxiosError(error) ? error.message : '无法加载文档列表。',
-        })
+        }))
       },
     )
     return () => controller.abort()
   }, [listAttempt])
 
-  const showEditedTitle = useCallback((id: number, title: string) => {
-    setEditedTitles((previous) => {
-      if (previous.get(id) === title) return previous
-      return new Map(previous).set(id, title)
-    })
-  }, [])
-
-  useEffect(() => {
-    if (!selection || selectedTitle === undefined) return
-
-    const draft = restoreTitleDraft(selection.id)
-    if (draft === undefined) initializeTitle(selection.id, selectedTitle)
-    else showEditedTitle(selection.id, draft)
-  }, [initializeTitle, restoreTitleDraft, selectedTitle, selection, showEditedTitle])
-
   useEffect(() => {
     if (!selection) return
+    const { id, snapshot } = selection
+    const pending = !snapshot && getPending(id)
+    if (pending) {
+      // Returning to a document with an outstanding write must not reset its queue.
+      setArticle({ selection, markdown: pending.content })
+      return
+    }
 
     const controller = new AbortController()
-    const draft = restoreDraft(selection.id) ?? selection.defaultValue
-    const markdown = draft === undefined ? readPlaygroundDocument(selection.id, controller.signal) : Promise.resolve(draft)
-    void markdown.then(
-      (content) => {
-        if (!controller.signal.aborted && currentSelection.current === selection) {
-          setArticle({ selection, markdown: content })
-        }
+    const request = snapshot ? Promise.resolve(snapshot) : readPlaygroundDocument(id, controller.signal)
+    void request.then(
+      (remote) => {
+        if (controller.signal.aborted || currentSelection.current !== selection) return
+        initialize(id, remote)
+        setArticle({ selection, markdown: remote.content })
       },
       () => {
-        if (!controller.signal.aborted && currentSelection.current === selection) {
-          setDisplayedEditor(null)
-          setArticle({ selection, markdown: null })
-          setOutline({ selection, items: [], activeId: null })
-        }
+        if (controller.signal.aborted || currentSelection.current !== selection) return
+        setDisplayedEditor(null)
+        setArticle({ selection, markdown: null })
+        setOutline({ selection, items: [], activeId: null })
       },
     )
     return () => controller.abort()
-  }, [restoreDraft, selection])
+  }, [getPending, initialize, selection])
 
   const nextEditor = preparedEditor?.article.selection === selection && preparedEditor !== displayedEditor ? preparedEditor : null
   const revealEditor = useCallback(() => {
@@ -404,10 +385,6 @@ export default function Demo() {
       window.scrollTo({ top: 0, behavior: 'instant' })
     }
   }, [articleError, editor, selection, showSkeleton])
-
-  useLayoutEffect(() => {
-    if (showSource && editor) setSourceArticle(displayedArticle)
-  }, [displayedArticle, editor, showSource])
 
   const connectSourceInput = useCallback((input: SourceEditorHandle | null) => {
     sourceInput.current = input
@@ -446,77 +423,48 @@ export default function Demo() {
     }
   }, [editable, editor, focusDocument, selection, showSource])
 
-  const recordDraft = useCallback((entry: LoadedArticle, markdown: string) => {
-    setOperationStatus('')
-    updateDraft(entry.selection.id, markdown)
-  }, [updateDraft])
+  function editBody(entry: LoadedArticle, read: () => string | undefined) {
+    if (currentSelection.current !== entry.selection) return
+    const { id } = entry.selection
+    updateContent(id, read)
+    // Uploads can finish while the export dialog is counting assets.
+    if (exportDialog) setExportDialog({ markdown: getContent(id) ?? entry.markdown })
+    if (operationStatus) setOperationStatus('')
+  }
 
-  const updateMarkdownEdit = useCallback((edit: MarkdownEdit) => {
-    latestMarkdownEdit.current = edit
-    setMarkdownEdit(edit)
-  }, [])
+  function recordRichEdit(entry: LoadedArticle, instance: EditorInstance) {
+    if (showSource || displayedEditor?.instance !== instance || instance.isDestroyed ||
+      !instance.isInitialized || !instance.isEditable || instance.view.composing) return
 
-  const commitRichDraft = useCallback(() => {
-    const pending = pendingRichDraft.current
-    if (!pending) return
-
-    clearTimeout(pending.timer)
-    pendingRichDraft.current = null
-    const { article, instance, doc, initialRichMarkdown } = pending
-    if (currentSelection.current !== article.selection || instance.isDestroyed) return
-
-    // If composition has started again, serialize the last committed document.
-    const markdown = instance.state.doc === doc ? instance.getMarkdown() : instance.markdown?.serialize(doc.toJSON())
-    const previous = latestMarkdownEdit.current
-    const previousRichMarkdown = previous?.article === article ? previous.richMarkdown : initialRichMarkdown
-    if (markdown === undefined || markdown === previousRichMarkdown) return
-
-    updateMarkdownEdit({ article, text: markdown, richMarkdown: markdown })
-    recordDraft(article, markdown)
-  }, [recordDraft, updateMarkdownEdit])
-
-  function scheduleRichDraft(entry: LoadedArticle, instance: EditorInstance) {
-    if (showSource || displayedEditor?.instance !== instance || currentSelection.current !== entry.selection ||
-      instance.isDestroyed || !instance.isInitialized || !instance.isEditable || instance.view.composing) return
-
-    const pending = pendingRichDraft.current
     const { doc } = instance.state
-    if (pending?.instance === instance) {
-      pending.doc = doc
-      return
-    }
-
-    // Keep the checkpoint interval bounded even while the user keeps typing.
-    clearTimeout(pending?.timer)
-    pendingRichDraft.current = { ...displayedEditor, doc, timer: setTimeout(commitRichDraft, richDraftDelay) }
+    const original = syncedMarkdown?.richInput ?? displayedEditor.initial
+    editBody(entry, () => {
+      // If composition has started again, serialize the last committed document.
+      const markdown = instance.state.doc === doc ? instance.getMarkdown() : instance.markdown?.serialize(doc.toJSON())
+      return markdown === undefined ? undefined : richDraft(markdown, original)
+    })
   }
 
   useEffect(() => {
-    function checkpointWhenHidden() {
-      if (document.visibilityState === 'hidden') commitRichDraft()
+    function saveBeforeHide() {
+      // A background tab may suspend the frame that collects the final IME input.
+      sourceInput.current?.captureFinishedComposition()
+      if (currentSelection.current) flush(currentSelection.current.id)
     }
 
-    document.addEventListener('visibilitychange', checkpointWhenHidden)
-    window.addEventListener('pagehide', commitRichDraft)
+    function saveWhenHidden() {
+      if (document.visibilityState === 'hidden') saveBeforeHide()
+    }
+
+    document.addEventListener('visibilitychange', saveWhenHidden)
+    window.addEventListener('pagehide', saveBeforeHide)
     return () => {
-      document.removeEventListener('visibilitychange', checkpointWhenHidden)
-      window.removeEventListener('pagehide', commitRichDraft)
-      clearTimeout(pendingRichDraft.current?.timer)
-      pendingRichDraft.current = null
+      document.removeEventListener('visibilitychange', saveWhenHidden)
+      window.removeEventListener('pagehide', saveBeforeHide)
     }
-  }, [commitRichDraft])
+  }, [flush])
 
-  function recordSourceDraft(entry: LoadedArticle, markdown: string) {
-    if (currentSelection.current !== entry.selection) return
-
-    const edit = latestMarkdownEdit.current
-    if (markdown !== (edit?.article === entry ? edit.text : entry.markdown)) {
-      updateMarkdownEdit({ article: entry, text: markdown, richMarkdown: null })
-    }
-    if (!sourceComposing.current) recordDraft(entry, markdown)
-  }
-
-  function recordTitleDraft(selection: DocumentSelection, input: string) {
+  function recordTitleEdit(selection: DocumentSelection, input: string) {
     if (currentSelection.current !== selection) return
 
     const value = input.replace(/[\r\n]/g, '')
@@ -525,33 +473,34 @@ export default function Demo() {
 
     const title = value.trim() || untitledDocumentTitle
     setOperationStatus('')
-    showEditedTitle(selection.id, title)
-    updateTitleDraft(selection.id, title)
+    updateTitle(selection.id, title)
   }
 
-  function switchToRichEditor() {
-    const edit = latestMarkdownEdit.current
-    if (displayedEditor && edit?.article === displayedEditor.article && edit.richMarkdown === null && !displayedEditor.instance.isDestroyed) {
-      const { instance } = displayedEditor
-      instance.commands.setContent(edit.text, { contentType: 'markdown', emitUpdate: false })
-      updateMarkdownEdit({ ...edit, richMarkdown: instance.getMarkdown() })
+  function switchEditor(mode: 'source' | 'visual') {
+    if (displayedEditor && editor && !editor.isDestroyed) {
+      const { article, initial } = displayedEditor
+      const text = getContent(article.selection.id) ?? article.markdown
+      let richInput = syncedMarkdown?.richInput ?? initial
+      if (mode === 'visual' && text !== (syncedMarkdown?.text ?? article.markdown)) {
+        const next = editor.schema.nodeFromJSON(editor.storage.markdown.manager.parse(text))
+        replaceRichDocument(editor.view, next)
+        richInput = { text, richMarkdown: editor.getMarkdown() }
+      }
+      setSyncedMarkdown({ article, text, richInput })
     }
-    setSourceMode(false)
+    setSourceMode(mode === 'source')
   }
 
   const save = useCallback(() => {
-    if (!editable || !selection || currentSelection.current !== selection || !displayedArticle || !editor || editor.isDestroyed || sourceComposing.current) return
+    if (!editable || !selection || currentSelection.current !== selection || !editor || editor.isDestroyed ||
+      sourceComposing.current || titleComposing.current === selection) return
 
-    commitRichDraft()
-    const edit = latestMarkdownEdit.current
     setOperationStatus('')
-    const savingTitle = titleComposing.current !== selection && saveTitleNow(selection.id)
-    const markdown = edit?.article === displayedArticle ? edit.text : displayedArticle.markdown
-    saveNow(selection.id, savingTitle ? undefined : markdown)
-  }, [commitRichDraft, displayedArticle, editable, editor, saveNow, saveTitleNow, selection])
+    saveNow(selection.id)
+  }, [editable, editor, saveNow, selection])
 
   useEffect(() => {
-    if (!editable || !editor || deletion || slugChange || showExport) return
+    if (!editable || !editor || deletion || slugChange || exportDialog) return
 
     function handleSaveShortcut(event: KeyboardEvent) {
       if (
@@ -568,7 +517,7 @@ export default function Demo() {
 
     window.addEventListener('keydown', handleSaveShortcut)
     return () => window.removeEventListener('keydown', handleSaveShortcut)
-  }, [deletion, editable, editor, finishSourceCompositionBefore, save, showExport, slugChange])
+  }, [deletion, editable, editor, exportDialog, finishSourceCompositionBefore, save, slugChange])
 
   function handleOutlineChange(selection: DocumentSelection, items: EditorOutlineItem[]) {
     if (currentSelection.current !== selection) return
@@ -602,14 +551,14 @@ export default function Demo() {
   }
 
   const selectDocument = useCallback((id: number | null, {
-    focus, defaultValue, history = 'pushState', preserveHash = false,
+    focus, snapshot, history = 'pushState', preserveHash = false,
   }: DocumentSelectOptions = {}) => {
     closeMobilePanel()
     setChildInsertion((insertion) => insertion?.state === 'failed' ? null : insertion)
     setUnresolvedLink(false)
     focusRequest.current = null
     const previousSelection = currentSelection.current
-    if (id === previousSelection?.id && article?.markdown !== null) {
+    if (!snapshot && id === previousSelection?.id && article?.markdown !== null) {
       if (focus && (!editor || !focusDocument(focus, editor, showSource))) {
         focusRequest.current = { selection: previousSelection, target: focus }
       }
@@ -619,11 +568,10 @@ export default function Demo() {
     if (previousSelection) {
       // The initial fallback belongs to the document we are leaving, even if the next load fails.
       discardInitialArticle()
-      commitRichDraft()
       flush(previousSelection.id)
-      flushTitle(previousSelection.id)
+      setSyncedMarkdown(undefined)
     }
-    const nextSelection = id === null ? null : { id, attempt: (previousSelection?.attempt ?? 0) + 1, defaultValue }
+    const nextSelection = id === null ? null : { id, attempt: (previousSelection?.attempt ?? 0) + 1, snapshot }
     currentSelection.current = nextSelection
     nextLinkChange.current = { method: history, preserveHash }
     setAnchorRequest(preserveHash && id !== null ? { documentId: id, hash: window.location.hash } : null)
@@ -631,6 +579,7 @@ export default function Demo() {
     currentAnchor.current = null
     setSelection(nextSelection)
     setArticle(null)
+    setExportDialog(null)
     setPreparedEditor(null)
     setShowAiCopy(false)
     setOperationStatus('')
@@ -638,7 +587,7 @@ export default function Demo() {
       setDisplayedEditor(null)
       setOutline(null)
     }
-  }, [article?.markdown, closeMobilePanel, commitRichDraft, editor, flush, flushTitle, focusDocument, showSource])
+  }, [article?.markdown, closeMobilePanel, editor, flush, focusDocument, showSource])
 
   const handleDocumentSelect = useCallback((id: number | null, options?: DocumentSelectOptions) => {
     finishSourceCompositionBefore(() => selectDocument(id, options))
@@ -647,15 +596,15 @@ export default function Demo() {
   useEffect(() => {
     if (!documents) return
 
-    const onLocationChange = () => {
+    const onLocationChange = () => finishSourceCompositionBefore(() => {
       const { id, unresolved } = readDocumentLink(documents)
       if (id === currentSelection.current?.id) {
         setAnchorRequest({ documentId: id, hash: window.location.hash })
       } else {
-        handleDocumentSelect(id, { history: 'replaceState', preserveHash: true })
+        selectDocument(id, { history: 'replaceState', preserveHash: true })
       }
       setUnresolvedLink(unresolved)
-    }
+    })
 
     window.addEventListener('popstate', onLocationChange)
     window.addEventListener('hashchange', onLocationChange)
@@ -663,7 +612,7 @@ export default function Demo() {
       window.removeEventListener('popstate', onLocationChange)
       window.removeEventListener('hashchange', onLocationChange)
     }
-  }, [documents, handleDocumentSelect])
+  }, [documents, finishSourceCompositionBefore, selectDocument])
 
   useEffect(() => {
     if (!documents || currentSelection.current !== selection || (selection && !currentDocument)) return
@@ -708,7 +657,7 @@ export default function Demo() {
         const next = queue[0]
         try {
           const nodes = await movePlaygroundDocument(next.id, next.targetId, next.placement)
-          setDocumentList({ nodes })
+          setDocumentList((list) => replaceDocumentList(list, nodes))
         } catch (error) {
           const status = isAxiosError(error) ? error.response?.status : undefined
           moveError = (status && moveErrorMessages[status]) || '移动文档失败，请重试。'
@@ -763,7 +712,7 @@ export default function Demo() {
       const { nodes, importedIds } = await importPlaygroundDocuments(parentId, imported)
       if (controller.signal.aborted) return
 
-      setDocumentList({ nodes })
+      setDocumentList((list) => replaceDocumentList(list, nodes))
       const [firstImportedId] = importedIds
       if (firstImportedId !== undefined) handleDocumentSelect(firstImportedId)
       setOperationStatus(`已导入 ${importedIds.length} 篇文档`)
@@ -788,7 +737,7 @@ export default function Demo() {
 
   const updateListedDocument = useCallback((id: number, update: (node: PlaygroundDocumentNode) => PlaygroundDocumentNode) => {
     setDocumentList((list) => {
-      if (!list || !('nodes' in list)) return list
+      if (!list.nodes) return list
       const nodes = updateDocumentNode(list.nodes, id, update)
       return nodes === list.nodes ? list : { nodes }
     })
@@ -797,10 +746,10 @@ export default function Demo() {
   useEffect(() => {
     if (childInsertion?.state !== 'created') return
 
-    const { parentId, document: { id, title, slug, content } } = childInsertion
-    const child = { id, title, slug: slug ?? null, children: [] }
+    const { parentId, document: { id, title, slug, content, version } } = childInsertion
+    const child = { id, title, version, slug: slug ?? null, children: [] }
     updateListedDocument(parentId, (node) => ({ ...node, children: [...node.children, child] }))
-    handleDocumentSelect(id, { focus: editable ? 'title' : undefined, defaultValue: content ?? '' })
+    handleDocumentSelect(id, { focus: editable ? 'title' : undefined, snapshot: { title, content, version } })
     treeMutationInProgress.current = null
     setChildInsertion(null)
   }, [childInsertion, editable, handleDocumentSelect, updateListedDocument])
@@ -811,9 +760,9 @@ export default function Demo() {
   }
 
   async function handleConfirmDelete() {
-    if (!deletion || !documents || treeMutationInProgress.current) return
+    if (!deletion || !confirmedDocuments || treeMutationInProgress.current) return
 
-    const removed = removeDocumentBranch(documents, deletion.id)
+    const removed = removeDocumentBranch(confirmedDocuments, deletion.id)
     if (!removed) return
 
     treeMutationInProgress.current = 'edit'
@@ -821,17 +770,12 @@ export default function Demo() {
     try {
       await deletePlaygroundDocument(deletion.id, deletion.hasChildren)
       setDeletion(null)
-      setDocumentList({ nodes: removed.nodes })
+      setDocumentList((list) => replaceDocumentList(list, removed.nodes))
 
       const selected = currentSelection.current
       const deletedSelection = selected !== null && removed.removedIds.has(selected.id)
-      if (deletedSelection) {
-        clearTimeout(pendingRichDraft.current?.timer)
-        pendingRichDraft.current = null
-      }
       forget(removed.removedIds)
-      forgetTitle(removed.removedIds)
-      setEditedTitles((previous) => new Map([...previous].filter(([id]) => !removed.removedIds.has(id))))
+      setDraftTitles((previous) => new Map([...previous].filter(([id]) => !removed.removedIds.has(id))))
       if (deletedSelection) {
         handleDocumentSelect(removed.fallbackId, { focus: 'body', history: 'replaceState' })
       }
@@ -884,11 +828,11 @@ export default function Demo() {
     else setMobilePanel(panel)
   }
 
-  const listFeedback = documentList && 'error' in documentList ? (
+  const listFeedback = documentList.error !== undefined ? (
     <div className="playground-document-feedback">
       <p role="status">{documentList.error}</p>
       <button type="button" onClick={() => {
-        setDocumentList(null)
+        setDocumentList((list) => ({ ...list, error: undefined }))
         setListAttempt((attempt) => attempt + 1)
       }}>重试</button>
     </div>
@@ -900,10 +844,24 @@ export default function Demo() {
   const importDisabled = documents === null || treeActionsDisabled || pendingMoves.length > 0
   const childStatus = creatingChild ? '正在插入…' : childInsertion?.state === 'failed' ? childInsertion.message : ''
   const toolbarFeedback = importing ? '正在导入…' : childStatus || operationStatus || (pendingMoves.length ? '正在保存目录…' : '')
-  const toolbarSaveStatus = editable && !toolbarFeedback ? saveStatus : undefined
-  const toolbarStatus = toolbarFeedback || getSaveLabel(toolbarSaveStatus)
-  const exportMarkdown = displayedArticle?.selection === selection ? currentMarkdown
-    : article?.selection === selection ? article.markdown : null
+  const saveError = saveStatus?.state === 'error' ? saveStatus : undefined
+  const toolbarSaveStatus = saveError ?? (editable && !toolbarFeedback ? saveStatus : undefined)
+  const toolbarStatus = saveError ? getSaveLabel(saveError) : toolbarFeedback || getSaveLabel(toolbarSaveStatus)
+  async function reloadDocument() {
+    if (!selection) return
+    try {
+      const snapshot = await readPlaygroundDocument(selection.id)
+      if (selection !== currentSelection.current) return
+      finishSourceCompositionBefore(() => {
+        if (selection !== currentSelection.current) return
+        if (!window.confirm('重新加载会丢弃这篇文档未保存的标题和正文。请先复制或导出需要保留的内容。确定重新加载吗？')) return
+        selectDocument(selection.id, { snapshot, history: 'replaceState', preserveHash: true })
+      })
+    } catch {
+      if (selection === currentSelection.current) window.alert('无法读取服务器版本，当前修改已保留。请稍后重试。')
+    }
+  }
+
   const modeActionLabel = editable ? '只读' : '编辑'
   const sourceActionLabel = sourceMode ? '可视化' : '源码'
   const themeActionLabel = theme.appearance === 'dark' ? '日间模式' : '夜间模式'
@@ -917,7 +875,7 @@ export default function Demo() {
             aria-label="保存"
             title="保存"
             aria-keyshortcuts="Control+S Meta+S"
-            disabled={!editor || saveStatus?.state === 'saving'}
+            disabled={!editor || saveError?.needsRefresh || saveStatus?.state === 'saving'}
             onClick={() => finishSourceCompositionBefore(save)}
           >
             <LuSave aria-hidden="true" />
@@ -931,12 +889,11 @@ export default function Demo() {
             disabled={!editor}
             onClick={() => {
               if (sourceMode) {
-                finishSourceCompositionBefore(switchToRichEditor)
+                finishSourceCompositionBefore(() => switchEditor('visual'))
               } else {
-                commitRichDraft()
                 if (mobilePanel === 'outline') setMobilePanel(null)
                 if (selection) focusRequest.current = { selection, target: 'body' }
-                setSourceMode(true)
+                switchEditor('source')
               }
             }}
           >
@@ -974,10 +931,9 @@ export default function Demo() {
         aria-haspopup="dialog"
         title="导出"
         disabled={!documents?.length}
-        onClick={() => {
-          commitRichDraft()
-          setShowExport(true)
-        }}
+        onClick={() => finishSourceCompositionBefore(() => {
+          setExportDialog({ markdown: selection ? getContent(selection.id) ?? null : null })
+        })}
       >
         <LuDownload aria-hidden="true" />
         {showToolbarOverflow && '导出'}
@@ -1031,9 +987,10 @@ export default function Demo() {
         <DocumentSidebar
           id={documentMenuId}
           nodes={documents}
-          loading={documentList === null}
+          loading={loadingDocuments}
           fallback={selection ? listFeedback : null}
           selectedId={selection?.id ?? null}
+          saveStatuses={statuses}
           editable={editable}
           treeActionsDisabled={treeActionsDisabled}
           importDisabled={importDisabled}
@@ -1048,6 +1005,14 @@ export default function Demo() {
           {showSkeleton && (selection ? '正在加载文档…' : '正在加载文档列表…')}
         </div>
         <div className="playground-editor" ref={editorPane} data-md-editor-layout={editable ? 'editable' : 'readonly'} tabIndex={-1} role="region" aria-label="文档正文" aria-busy={editorLoading || undefined}>
+          {editor && selection && saveError && (
+            <div className="playground-save-notice" role="alert">
+              {saveError.message}
+              {saveError.needsRefresh
+                ? <button type="button" onClick={reloadDocument}>重新加载服务器版本</button>
+                : <button type="button" onClick={() => finishSourceCompositionBefore(() => saveNow(selection.id))}>重试保存</button>}
+            </div>
+          )}
           {[displayedArticle, incomingArticle].map((entry) => {
             if (!entry) return null
             const visible = entry === displayedArticle
@@ -1061,7 +1026,7 @@ export default function Demo() {
                 data-pending={!visible || showSwitchSkeleton || undefined}
                 data-source={sourceVisible || undefined}
                 inert={!active}
-                onCompositionEnd={active && editor && !sourceVisible ? () => queueMicrotask(() => scheduleRichDraft(entry, editor)) : undefined}
+                onCompositionEnd={active && editor && !sourceVisible ? () => queueMicrotask(() => recordRichEdit(entry, editor)) : undefined}
               >
                 {title !== undefined && (
                   <div className="playground-document-header">
@@ -1073,11 +1038,11 @@ export default function Demo() {
                         aria-label="文档标题"
                         placeholder="请输入标题"
                         value={titleEdit?.selection === entry.selection ? titleEdit.value : title === untitledDocumentTitle ? '' : title}
-                        onChange={(event) => recordTitleDraft(entry.selection, event.currentTarget.value)}
+                        onChange={(event) => recordTitleEdit(entry.selection, event.currentTarget.value)}
                         onCompositionStart={() => { titleComposing.current = entry.selection }}
                         onCompositionEnd={(event) => {
                           titleComposing.current = null
-                          recordTitleDraft(entry.selection, event.currentTarget.value)
+                          recordTitleEdit(entry.selection, event.currentTarget.value)
                         }}
                         onBlur={() => setTitleEdit(null)}
                         onKeyDown={(event) => {
@@ -1098,31 +1063,30 @@ export default function Demo() {
                   editable={editable && active && !sourceVisible}
                   onCreate={({ editor }) => {
                     if (currentSelection.current === entry.selection && !editor.isDestroyed && editor.view.dom.isConnected) {
-                      initialize(entry.selection.id, entry.markdown)
-                      setPreparedEditor({ article: entry, instance: editor, initialRichMarkdown: editor.getMarkdown() })
+                      const initial = { text: entry.markdown, richMarkdown: editor.getMarkdown() }
+                      setPreparedEditor({ article: entry, instance: editor, initial })
                     }
                   }}
-                  onUpdate={({ editor }) => scheduleRichDraft(entry, editor)}
+                  onUpdate={({ editor }) => recordRichEdit(entry, editor)}
                   onUpload={(file, signal) => uploadFile(file, signal, `documents/${entry.selection.id}`)}
                   onOutlineChange={active ? (items) => handleOutlineChange(entry.selection, items) : undefined}
                   onActiveAnchorChange={active && !sourceVisible ? (id) => handleActiveAnchorChange(entry.selection, id) : undefined}
                 />
-                {visible && (sourceVisible || sourceArticle === entry) && (
+                {visible && (sourceVisible || syncedMarkdown?.article === entry) && (
                   <Suspense fallback={sourceVisible && <div className="playground-source-loading" role="status">正在载入源码编辑器…</div>}>
                     <SourceEditor
                       ref={active && sourceVisible ? connectSourceInput : undefined}
                       hidden={!sourceVisible}
-                      value={currentMarkdown}
+                      markdown={syncedMarkdown?.article === entry ? syncedMarkdown.text : entry.markdown}
                       readOnly={!active || !sourceVisible}
                       appearance={theme.appearance}
-                      onChange={(markdown) => recordSourceDraft(entry, markdown)}
+                      onChange={(readMarkdown) => editBody(entry, readMarkdown)}
                       onCompositionStart={() => {
                         if (currentSelection.current === entry.selection) sourceComposing.current = true
                       }}
-                      onCompositionEnd={(markdown) => {
+                      onCompositionEnd={() => {
                         if (currentSelection.current !== entry.selection) return
                         sourceComposing.current = false
-                        recordSourceDraft(entry, markdown)
                         const action = afterSourceComposition.current
                         afterSourceComposition.current = null
                         action?.()
@@ -1210,33 +1174,25 @@ export default function Demo() {
           }}
         />
       )}
-      {showExport && documents && (
+      {exportDialog && documents && (
         <Suspense fallback={null}>
           <DocumentExportDialog
             currentDocumentCount={currentDocument ? countDocuments([currentDocument]) : 0}
             totalDocumentCount={countDocuments(documents)}
-            currentMarkdown={exportMarkdown}
-            onClose={() => setShowExport(false)}
-            onExport={(exportSelection) => {
-              commitRichDraft()
-              const edit = latestMarkdownEdit.current
-              const markdown = edit && edit.article.selection === selection ? edit.text : exportMarkdown
-              return exportDocuments({
-                documents,
-                currentId: currentDocument?.id ?? null,
-                ...exportSelection,
-                readMarkdown: async (id) => {
-                  if (id === currentDocument?.id && markdown !== null) return markdown
-                  return getDraft(id) ?? readPlaygroundDocument(id)
-                },
-              })
-            }}
+            currentMarkdown={exportDialog.markdown}
+            onClose={() => setExportDialog(null)}
+            onExport={(exportSelection) => exportDocuments({
+              documents,
+              currentId: currentDocument?.id ?? null,
+              ...exportSelection,
+              readMarkdown: async (id) => getContent(id) ?? (await readPlaygroundDocument(id)).content,
+            })}
           />
         </Suspense>
       )}
       {toolbarTarget && createPortal(
         <div className="playground-toolbar-controls">
-          {(editable || toolbarFeedback) && (
+          {(editable || toolbarFeedback || saveError) && (
             <span className="playground-save-status" role="status" title={toolbarSaveStatus?.state === 'error' ? toolbarSaveStatus.message : toolbarStatus || undefined}>
               {toolbarStatus && (
                 <span className={toolbarFeedback || toolbarSaveStatus?.state === 'error' ? 'playground-save-status-text' : 'playground-save-status-announcement'}>
@@ -1266,14 +1222,10 @@ export default function Demo() {
             onClick={() => finishSourceCompositionBefore(() => {
               const nextEditable = !editable
               if (!nextEditable) {
-                commitRichDraft()
-                if (currentSelection.current) {
-                  flush(currentSelection.current.id)
-                  flushTitle(currentSelection.current.id)
-                }
+                if (currentSelection.current) flush(currentSelection.current.id)
                 focusRequest.current = null
                 setShowAiCopy(false)
-                if (sourceMode) switchToRichEditor()
+                if (sourceMode) switchEditor('visual')
               }
               setEditable(nextEditable)
               try {

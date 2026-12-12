@@ -1,9 +1,37 @@
+import { closeHistory } from '@tiptap/pm/history'
 import type { NodeViewRendererProps } from '@tiptap/react'
-import { createMermaidRenderer, type MermaidTheme } from '../mermaid-renderer'
+import { createMermaidRenderer, type MermaidTheme } from '../mermaid-renderer.ts'
 
 let diagramId = 0
 
-export function createMermaidNodeView({ node, editor, view }: NodeViewRendererProps) {
+export function createDiagramTarget({ node, editor, getPos, view }: NodeViewRendererProps) {
+    const readCode = () => String(node.attrs.code ?? '')
+    const editablePosition = () => {
+        if (editor.isDestroyed || !editor.isEditable) return
+        const position = getPos()
+        const { doc } = view.state
+        if (position !== undefined && position >= 0 && position < doc.content.size && doc.nodeAt(position) === node) return position
+    }
+    return {
+        editablePosition,
+        readCode,
+        applyCode(previous: string, next: string) {
+            const position = editablePosition()
+            if (position === undefined || previous !== readCode()) return false
+            if (next !== previous) view.dispatch(closeHistory(view.state.tr).setNodeAttribute(position, 'code', next))
+            return true
+        },
+        update(next: typeof node, draft?: string) {
+            // A save keeps the focused textarea. External changes and undo rebuild the preview.
+            if (next.type !== node.type || next.attrs.type !== node.attrs.type ||
+                (next.attrs.code !== node.attrs.code && next.attrs.code !== draft)) return false
+            node = next
+            return true
+        },
+    }
+}
+
+export function createMermaidNodeView({ editor, view }: NodeViewRendererProps, { readCode, applyCode }: ReturnType<typeof createDiagramTarget>) {
     const { ownerDocument } = view.dom
     const dom = ownerDocument.createElement('div')
     dom.className = 'vizel-diagram'
@@ -26,17 +54,20 @@ export function createMermaidNodeView({ node, editor, view }: NodeViewRendererPr
     const textarea = ownerDocument.createElement('textarea')
     textarea.className = 'vizel-diagram-textarea'
     textarea.spellcheck = false
+    textarea.placeholder = '输入 Mermaid 源码…'
+    textarea.setAttribute('aria-label', 'Mermaid 源码')
 
     const draftPreview = ownerDocument.createElement('div')
     draftPreview.className = 'vizel-diagram-preview'
     sourceEditor.append(textarea, draftPreview)
     dom.append(label, preview, sourceEditor)
 
-    const code = String(node.attrs.code ?? '')
     const id = ++diagramId
     const renderer = createMermaidRenderer()
     let theme: MermaidTheme | undefined
     let editing = false
+    let composing = false
+    let blurredDuringComposition = false
     let revision = 0
     let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -46,7 +77,7 @@ export function createMermaidNodeView({ node, editor, view }: NodeViewRendererPr
         if (!theme) return
 
         const target = editing ? draftPreview : preview
-        const source = editing ? textarea.value : code
+        const source = editing ? textarea.value : readCode()
         dom.setAttribute('aria-busy', 'true')
         try {
             if (!source.trim()) {
@@ -82,16 +113,14 @@ export function createMermaidNodeView({ node, editor, view }: NodeViewRendererPr
         }
     }
 
-    function openSource(event: MouseEvent) {
-        if (editing || !editor.isEditable) return
-        event.preventDefault()
-        event.stopPropagation()
+    function openSource() {
+        if (editing || editor.isDestroyed || !editor.isEditable) return
         editing = true
         dom.classList.add('vizel-diagram-editing')
         preview.style.display = 'none'
         label.style.display = 'none'
         sourceEditor.style.display = ''
-        textarea.value = code
+        textarea.value = readCode()
         textarea.focus()
         void render()
     }
@@ -107,14 +136,43 @@ export function createMermaidNodeView({ node, editor, view }: NodeViewRendererPr
         void render()
     }
 
-    preview.addEventListener('click', openSource)
+    function commitSource() {
+        if (editing && !composing) applyCode(readCode(), textarea.value)
+    }
+
+    function finishSource() {
+        commitSource()
+        closeSource()
+    }
+
+    textarea.addEventListener('compositionstart', () => { composing = true })
+    textarea.addEventListener('compositionend', () => {
+        composing = false
+        if (blurredDuringComposition) finishSource()
+        blurredDuringComposition = false
+    })
     textarea.addEventListener('blur', ({ relatedTarget }) => {
-        if (!(relatedTarget instanceof Node) || !sourceEditor.contains(relatedTarget)) closeSource()
+        if (relatedTarget && relatedTarget instanceof Node && sourceEditor.contains(relatedTarget)) return
+        if (composing) blurredDuringComposition = true
+        else finishSource()
     })
     textarea.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape' || event.isComposing) return
+        if (!editing) return
+        const mod = event.metaKey || event.ctrlKey
+        if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
+            if (composing || event.isComposing) {
+                event.preventDefault()
+                event.stopPropagation()
+                return
+            }
+            // Commit before the host's save handler reads Markdown as this event bubbles.
+            if (!event.repeat) commitSource()
+            return
+        }
+        if (composing || event.isComposing || (event.key !== 'Escape' && !(mod && event.key === 'Enter'))) return
         event.preventDefault()
-        closeSource()
+        if (event.key === 'Enter') finishSource()
+        else closeSource()
         view.focus()
     })
     textarea.addEventListener('input', () => {
@@ -125,6 +183,12 @@ export function createMermaidNodeView({ node, editor, view }: NodeViewRendererPr
 
     return {
         dom,
+        label,
+        textarea,
+        preview,
+        openSource,
+        commitSource,
+        readDraft: () => editing ? textarea.value : undefined,
         setMermaidTheme(nextTheme: MermaidTheme) {
             if (theme === nextTheme) return
             theme = nextTheme
@@ -133,6 +197,7 @@ export function createMermaidNodeView({ node, editor, view }: NodeViewRendererPr
         selectNode() { dom.classList.add('vizel-diagram-selected') },
         deselectNode() { dom.classList.remove('vizel-diagram-selected') },
         destroy() {
+            editing = false
             ++revision
             clearTimeout(timer)
         },

@@ -53,9 +53,16 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: 构建组件库
         run: pnpm build
-      - name: 检查 npm 打包清单
+      - name: 打包待发布的组件库
         working-directory: packages/core
-        run: npm pack --dry-run
-      - name: 发布组件包到 npm
-        working-directory: packages/core
-        run: npm publish
+        run: |
+          mkdir "$RUNNER_TEMP/package"
+          npm pack --pack-destination "$RUNNER_TEMP/package"
+      - name: 在工作区外安装 npm 包并用 Vite 构建示例
+        run: |
+          cp -R .github/npm-consumer "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          npm install --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/package/*.tgz
+          npm run build
+      - name: 发布已验证的组件包到 npm
+        run: npm publish "$RUNNER_TEMP"/package/*.tgz

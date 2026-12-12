@@ -20,7 +20,7 @@ async function fetchPlaygroundTemplate(articleUrl: string) {
 export async function renderPlaygroundArticle(c: Context, document: PlaygroundArticle) {
   const segment = document.slug ?? String(document.id)
   const canonical = new URL(playgroundDocumentPath(segment), c.req.url)
-  const markdown = document.content ?? ''
+  const markdown = document.content
   const body = document.html === null ? html`<pre>${markdown}</pre>` : raw(document.html)
   const article = await html`<article>
     <h1>${document.title}</h1>
@@ -30,7 +30,7 @@ export async function renderPlaygroundArticle(c: Context, document: PlaygroundAr
 
   const template = await fetchPlaygroundTemplate(c.req.url)
   if (template.includes(`id="${initialArticleId}"`)) {
-    const data: InitialArticleData = { id: document.id, title: document.title, markdown }
+    const data: InitialArticleData = { id: document.id, title: document.title, markdown, version: document.version }
     const initialData = JSON.stringify(data).replaceAll('<', '\\u003c')
     return new HTMLRewriter()
       .on('html', { element: (element) => { element.setAttribute('data-playground-article', '') } })

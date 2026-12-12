@@ -1,12 +1,13 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
-import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
-import { loadHighlighter, resolveHighlightLanguage, type Highlighter, type HighlightLanguage } from './grammars'
+import { AttrStep } from '@tiptap/pm/transform'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { loadHighlighter, resolveHighlightLanguage, type Grammar, type Highlighter } from './grammars.ts'
 
 type TokenRange = { from: number; to: number; className: string }
 type HighlightNode = ReturnType<Highlighter>['children'][number]
-type CodeBlock = { node: ProseMirrorNode; position: number }
-type HighlightState = { blocks: CodeBlock[]; decorations: DecorationSet; missing: Set<HighlightLanguage> }
+type CodeBlock = { node: ProseMirrorNode; position: number; language: Grammar }
+type HighlightState = { blocks: CodeBlock[]; decorations: DecorationSet; pending: Set<Grammar> }
 
 const highlightKey = new PluginKey<HighlightState>('mdEditorCodeHighlight')
 
@@ -33,15 +34,15 @@ function readTokenRanges(highlight: Highlighter, code: string): TokenRange[] {
 }
 
 export function codeHighlighting(nodeName: string): Plugin<HighlightState> {
-    const highlighters = new Map<HighlightLanguage, Highlighter>()
-    const requested = new Set<HighlightLanguage>()
+    const highlighters = new Map<Grammar, Highlighter>()
     const tokensByNode = new WeakMap<ProseMirrorNode, TokenRange[]>()
 
-    function findCodeBlocks(doc: ProseMirrorNode): CodeBlock[] {
+    function findCodeBlocks(doc: ProseMirrorNode, from = 0, to = doc.content.size): CodeBlock[] {
         const blocks: CodeBlock[] = []
-        doc.descendants((node, position) => {
-            if (node.type.name !== nodeName) return
-            blocks.push({ node, position })
+        doc.nodesBetween(from, to, (node, position) => {
+            if (node.type.name !== nodeName) return !node.isTextblock
+            const language = resolveHighlightLanguage(node.attrs.language)
+            if (language && node.content.size) blocks.push({ node, position, language })
             return false
         })
         return blocks
@@ -49,14 +50,11 @@ export function codeHighlighting(nodeName: string): Plugin<HighlightState> {
 
     function highlightDocument(doc: ProseMirrorNode, blocks: CodeBlock[]): HighlightState {
         const decorations: Decoration[] = []
-        const missing = new Set<HighlightLanguage>()
-        for (const { node, position } of blocks) {
-            const language = resolveHighlightLanguage(node.attrs.language)
-            if (language === 'plaintext' || node.content.size === 0) continue
-
+        const pending = new Set<Grammar>()
+        for (const { node, position, language } of blocks) {
             const highlight = highlighters.get(language)
             if (!highlight) {
-                missing.add(language)
+                pending.add(language)
                 continue
             }
 
@@ -71,61 +69,77 @@ export function codeHighlighting(nodeName: string): Plugin<HighlightState> {
                 decorations.push(Decoration.inline(start + from, start + to, { class: className }))
             }
         }
-        return { blocks, decorations: DecorationSet.create(doc, decorations), missing }
+        return { blocks, decorations: DecorationSet.create(doc, decorations), pending }
     }
 
-    function requestMissing(view: EditorView) {
-        const state = highlightKey.getState(view.state)
-        if (!state) return
-
-        for (const language of state.missing) {
-            if (requested.has(language)) continue
-            requested.add(language)
-            void loadHighlighter(language).then((highlight) => {
-                highlighters.set(language, highlight)
-                if (view.isDestroyed || !highlightKey.getState(view.state)?.missing.has(language)) return
-
-                // Repaint the latest document without recording an edit or an undo step.
-                view.dispatch(view.state.tr.setMeta(highlightKey, true).setMeta('addToHistory', false))
-            }, () => {
-                // A missing chunk leaves the code visible and editable as plain text.
-            })
-        }
-    }
-
-    return new Plugin({
+    return new Plugin<HighlightState>({
         key: highlightKey,
         state: {
             init: (_config, { doc }) => highlightDocument(doc, findCodeBlocks(doc)),
             apply(transaction, state) {
-                const repaint = transaction.getMeta(highlightKey)
-                if (!transaction.docChanged && !repaint) return state
-
                 const { doc, mapping } = transaction
-                const blocks = transaction.docChanged ? findCodeBlocks(doc) : state.blocks
-                if (repaint) return highlightDocument(doc, blocks)
+                if (!transaction.docChanged) {
+                    return transaction.getMeta(highlightKey) ? highlightDocument(doc, state.blocks) : state
+                }
 
-                const sameBlocks = blocks.length === state.blocks.length && blocks.every(({ node, position }, index) => {
-                    const previous = state.blocks[index]
-                    const mapped = mapping.mapResult(previous.position)
-                    return previous.node === node && !mapped.deleted && mapped.pos === position
-                })
+                // Attribute steps have no mapped range, even in a multi-step edit.
+                if (transaction.steps.some((step, index) =>
+                    step instanceof AttrStep && transaction.docs[index].nodeAt(step.pos)?.type.name === nodeName
+                )) {
+                    return highlightDocument(doc, findCodeBlocks(doc))
+                }
 
-                // An edit elsewhere can shift code without changing its tokens.
-                return sameBlocks
-                    ? { ...state, blocks, decorations: state.decorations.map(mapping, doc) }
-                    : highlightDocument(doc, blocks)
+                const range = transaction.changedRange()
+                if (!range) return state
+
+                const blocks = findCodeBlocks(doc, range.from, range.to)
+                let rebuild = blocks.length > 0
+                // Only keep untouched blocks. A changed block may have become plain text.
+                for (const { node, position, language } of state.blocks) {
+                    const { pos, deleted } = mapping.mapResult(position)
+                    if (!deleted && (pos >= range.to || pos + node.nodeSize <= range.from)) {
+                        blocks.push({ node, position: pos, language })
+                    } else {
+                        rebuild = true
+                    }
+                }
+
+                return rebuild
+                    ? highlightDocument(doc, blocks)
+                    : { ...state, blocks, decorations: state.decorations.map(mapping, doc) }
             },
         },
         props: {
             decorations: (state) => highlightKey.getState(state)?.decorations,
         },
         view(view) {
-            requestMissing(view)
+            const requested = new Set<Grammar>()
+            let destroyed = false
+
+            function requestPending() {
+                const state = highlightKey.getState(view.state)
+                if (!state) return
+
+                for (const language of state.pending) {
+                    if (requested.has(language)) continue
+                    requested.add(language)
+                    void loadHighlighter(language).then((highlight) => {
+                        highlighters.set(language, highlight)
+                        if (destroyed || view.isDestroyed || !highlightKey.getState(view.state)?.pending.has(language)) return
+                        view.dispatch(view.state.tr.setMeta(highlightKey, true).setMeta('addToHistory', false))
+                    }, () => {
+                        // Leave the text editable and retry on a later update.
+                        requested.delete(language)
+                    })
+                }
+            }
+
+            requestPending()
             return {
                 update(nextView, previousState) {
-                    if (highlightKey.getState(nextView.state) !== highlightKey.getState(previousState)) requestMissing(nextView)
+                    if (highlightKey.getState(nextView.state) !== highlightKey.getState(previousState)) requestPending()
                 },
+                destroy() { destroyed = true },
             }
         },
     })

@@ -11,13 +11,13 @@ Worker 位于 `apps/worker/`。Hono 负责路由和请求校验。Worker 通过 
 
 | 方法与路径 | 行为 |
 | --- | --- |
-| `GET /api/documents` | 返回 `{ documents }`。列表包含文档 ID、上级 ID 和 `slug`，省略正文，按上级、`sort_order`、`id` 排序。 |
-| `GET /api/documents/:id` | 按数字 ID 返回 `{ document }`，包含正文 `content` 和可为空的 `slug`。目标不存在时返回 `404`。 |
-| `POST /api/documents` | 新建文档。JSON 必填 `title`，可传 `parent_id`、`content` 和 `sort_order`。返回 `201`、`{ document }` 和指向新文档的 `Location`。指定的父文档不存在时返回 `409`。 |
+| `GET /api/documents` | 返回 `{ documents }`。列表包含文档 ID、上级 ID、标题 `title`、版本号 `version` 和 `slug`，省略正文，按上级、`sort_order`、`id` 排序。移动和导入返回的列表使用相同字段。 |
+| `GET /api/documents/:id` | 按数字 ID 返回 `{ document }`，包含标题 `title`、正文 `content`、版本号 `version` 和可为空的 `slug`。目标不存在时返回 `404`。 |
+| `POST /api/documents` | 新建文档。JSON 必填 `title`，可传 `parent_id`、`content` 和 `sort_order`。省略 `content` 时正文默认为 `""`。返回 `201`、`{ document }` 和指向新文档的 `Location`。指定的父文档不存在时返回 `409`。 |
 | `POST /api/documents/:id/children` | 在指定文档的子文档列表末尾插入「未命名文档」，正文为空。请求不带正文。返回 `201`、`{ document }` 和指向新文档的 `Location`。父文档不存在时返回 `404`。 |
 | `POST /api/documents/import` | 批量导入 Markdown 文档树。返回 `201` 和 `{ documents, imported_ids }`。 |
 | `POST /api/documents/assets` | 请求正文为文件，最大 50 MiB。`folder` 为 `documents/<文档ID>` 或 `imports/<批次UUIDv4>`，`filename` 传包含扩展名的原文件名。旧客户端可继续只传 `folder` 和 `extension`。返回 `201` 和 `{ url }`。 |
-| `PATCH /api/documents/:id` | 更新 JSON 中提供的字段。传 `parent_id: null` 可移到顶层，传 `content: null` 可清空正文。返回 `200` 和 `{ document }`。文档不存在时返回 `404`，上级不存在或移动会造成循环时返回 `409`。 |
+| `PATCH /api/documents/:id` | 更新 JSON 中提供的字段。修改标题或正文时须提交读取时的 `version`。传 `parent_id: null` 可移到顶层。省略 `content` 保留原正文，传 `content: ""` 清空正文。返回 `200` 和 `{ document }`。文档不存在时返回 `404`，版本冲突、上级不存在或移动会造成循环时返回 `409`。 |
 | `PATCH /api/documents/:id/slug` | 使用 `{ "slug": "别名" }` 设置链接别名，或 `{ "slug": null }` 清除。返回 `200` 和 `{ document }`。无效别名返回 `400`，目标不存在返回 `404`，别名已占用返回 `409`。 |
 | `PATCH /api/documents/:id/position` | 使用 `target_id` 和 `placement` 移动文档。`before` 和 `after` 分别放在目标前后，`inside` 放在目标的子文档末尾。成功返回 `200` 和重新排序的 `{ documents }`。参数无效返回 `400`，文档或目标不存在返回 `404`，移向自身或后代返回 `409`。 |
 | `DELETE /api/documents/:id` | 删除文档，成功返回 `204`。省略 `recursive` 或传 `recursive=false` 时，有子文档返回 `409`。传 `recursive=true` 会一并删除所有后代。目标不存在时返回 `404`，重复或无效的 `recursive` 参数返回 `400`。 |
@@ -25,6 +25,21 @@ Worker 位于 `apps/worker/`。Hono 负责路由和请求校验。Worker 通过 
 </div>
 
 新建文档的 `slug` 默认为 `null`。别名去除首尾空白，转为小写并使用 Unicode NFC 规范化。别名最多 80 个 Unicode 码点，可用连字符分隔字母、数字和其后的组合标记。纯 ASCII 数字保留给文档 ID 链接。Playground 使用 `/playground/<slug>/` 分享有别名的文档，其余文档使用 `/playground/<id>/`。目录链接可跳到文档内的标题，例如 `/playground/guide/#quick-start`。编辑模式下，可以从文档的三点菜单设置或清除别名。
+
+## 保存标题和正文
+
+先用 `GET /api/documents/:id` 读取文档。标题和正文共用一个版本号。提交时携带这次读取的 `document.version`，只提交实际改动的字段。假设读到的版本是 `7`，只修改正文时，向同一地址发送以下 `PATCH` 请求体。
+
+```json
+{ "version": 7, "content": "# 修改后的完整正文" }
+```
+
+同时修改标题和正文时，在同一请求中加入 `title`。版本校验通过后，只要标题或正文与数据库中的值不同，版本号就从 `7` 变为 `8`，两者同时变化也只加 1。
+
+如果提交的标题和正文都没有变化，接口仍返回 `200`，版本号保持为 `7`。单独更新上级、排序或别名也不会改变版本号。下次编辑以响应中的 `document` 和 `document.version` 为准，无需自行推算版本号。
+
+- `400` 表示请求无效。新建或更新文档时，`content` 只接受字符串，传 `null` 会被拒绝。更新标题或正文时，`version` 必须是非负安全整数，清空正文时也要提供。
+- `409` 且 `code` 为 `version_conflict` 表示版本号不匹配，即使提交的值与当前值相同，服务器也会拒绝写入。先备份未保存的修改，再重新读取文档，核对并合并差异后再保存。不要只替换版本号重发旧内容。
 
 ## 文章页面
 
@@ -79,29 +94,25 @@ curl -i http://localhost:8787/api/documents
 
 ## 部署 Worker
 
-`apps/worker/wrangler.jsonc` 将 `DB` 绑定到 `one-db`，将 `FILES` 绑定到 `file-hub`。Worker 使用 Hono 的 CORS 中间件允许任意来源访问 API。发布 Worker 前先应用 D1 迁移。`0001` 添加文档别名，`0002` 给现有的 `md_editor_documents` 表添加可为空的 `html TEXT` 字段。[Cloudflare D1 迁移](https://developers.cloudflare.com/d1/reference/migrations/)
+`apps/worker/wrangler.jsonc` 将 `DB` 绑定到 `one-db`，将 `FILES` 绑定到 `file-hub`。Worker 使用 Hono 的 CORS 中间件允许任意来源访问 API。
+
+仅在新数据库中执行一次 [`apps/worker/schema.sql`](../documents/#建表-sql)，创建文档表和别名唯一索引。已有文档表的数据库跳过这一步。
 
 ```bash
-pnpm -F md-editor-worker exec wrangler d1 migrations apply DB --remote
+pnpm -F md-editor-worker exec wrangler d1 execute DB --remote --file=schema.sql
 ```
 
-如果此前手动添加了 `slug` 和唯一索引，且迁移记录中缺少 `0001`，上面的命令会尝试重复添加 `slug`。这种情况下，确认表中还没有 `html` 后，单独执行一次 `0002`。
-
-```bash
-pnpm -F md-editor-worker exec wrangler d1 execute DB --remote --file=migrations/0002_add_document_html.sql
-```
-
-需要调用通用新建接口或直接更新上级和排序时，用 Wrangler 设置生产环境的 `WRITE_TOKEN` Secret。
+需要调用通用新建接口或直接更新上级和排序时，先用 Wrangler 配置生产环境的 `WRITE_TOKEN`。已配置时跳过第一条命令。先部署 Worker，再发布 Playground。
 
 ```bash
 pnpm -F md-editor-worker exec wrangler secret put WRITE_TOKEN
 pnpm -F md-editor-worker run deploy
 ```
 
-新版 Worker 会在保存正文时一并写入 HTML。要让已有文章也立即提供带标题、段落和链接的 HTML，可在本机使用 Node.js 24 运行一次回填命令。`--remote` 将生成结果写入远程 D1。未回填的文章会在下一次保存正文时生成 HTML。
+Worker 会在保存正文时一并写入 HTML。如需批量补全缺失的 HTML 缓存，可在本机使用 Node.js 24 运行以下命令。`--remote` 将生成结果写入远程 D1。
 
 ```bash
 pnpm -F md-editor-worker run render:missing --remote
 ```
 
-先部署 Worker，再发布 Playground。上面的 `deploy` 命令会把生产站点的 `/api/*` 和 `/playground/*` 绑定到 `md-editor`。带文档 ID 或别名的地址由 Worker 返回文章 HTML，`/playground/`、`/playground/?document=1` 等入口由 Worker 从同域的 GitHub Pages 读取静态模板。本地开发时，Astro 直接提供模板。GitHub Pages 的 `.github/workflows/deploy-pages.yml` 将 `PUBLIC_DOCUMENTS_API_ORIGIN` 设置为 `https://editor.dingshaohua.com`，Playground 通过同域的 `/api/documents` 请求文档 API。
+上面的 `deploy` 命令会把生产站点的 `/api/*` 和 `/playground/*` 绑定到 `md-editor`。带文档 ID 或别名的地址由 Worker 返回文章 HTML，`/playground/`、`/playground/?document=1` 等入口由 Worker 从同域的 GitHub Pages 读取静态模板。本地开发时，Astro 直接提供模板。GitHub Pages 的 `.github/workflows/deploy-pages.yml` 将 `PUBLIC_DOCUMENTS_API_ORIGIN` 设置为 `https://editor.dingshaohua.com`，Playground 通过同域的 `/api/documents` 请求文档 API。

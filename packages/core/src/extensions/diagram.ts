@@ -1,6 +1,7 @@
 import { GapCursor } from '@tiptap/pm/gapcursor'
 import { NodeSelection, Plugin, Selection } from '@tiptap/pm/state'
 import { VizelDiagram } from '@vizel/core'
+import { renderFencedCode } from './code-block/markdown.ts'
 
 export const defaultDiagramCode = `flowchart LR
     A([开始]) --> B{检查通过？}
@@ -15,11 +16,7 @@ const MarkdownDiagram = VizelDiagram.extend({
         return helpers.createNode('diagram', { type: 'mermaid', code: token.text ?? '' })
     },
     renderMarkdown(node) {
-        const code = String(node.attrs?.code ?? '')
-        const fenceLength = [...code.matchAll(/^ {0,3}(`{3,})/gm)]
-            .reduce((length, match) => Math.max(length, match[1].length + 1), 3)
-        const fence = '`'.repeat(fenceLength)
-        return `${fence}mermaid\n${code}\n${fence}`
+        return renderFencedCode(String(node.attrs?.code ?? ''), 'mermaid')
     },
     onCreate({ editor }) {
         const { selection } = editor.state

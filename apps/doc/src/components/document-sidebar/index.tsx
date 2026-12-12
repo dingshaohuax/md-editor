@@ -1,7 +1,7 @@
 import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
 import { DragDropProvider, DragOverlay, useDraggable, useDroppable, type DragEndEvent, type DragMoveEvent } from '@dnd-kit/react'
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { LuEllipsisVertical, LuFilePlus, LuLink2, LuTrash2, LuUpload } from 'react-icons/lu'
+import { LuCloudOff, LuEllipsisVertical, LuFilePlus, LuLink2, LuTrash2, LuUpload } from 'react-icons/lu'
 import Skeleton from 'react-loading-skeleton'
 import type { DocumentPlacement, PlaygroundDocumentNode } from '../../api'
 import './style.css'
@@ -12,6 +12,7 @@ interface DocumentSidebarProps {
   loading: boolean
   fallback?: ReactNode
   selectedId: number | null
+  saveStatuses: ReadonlyMap<number, { state: string }>
   editable: boolean
   treeActionsDisabled: boolean
   importDisabled: boolean
@@ -91,6 +92,9 @@ function DocumentBranch({ node, ancestors, ...navigation }: DocumentBranchProps)
             onKeyDown={disabled ? undefined : (event) => onMoveKey(event, node.id)}
             onClick={() => onSelect(node.id)}
           >
+            {navigation.saveStatuses.get(node.id)?.state === 'error' && (
+              <LuCloudOff size={14} className="playground-sidebar-save-error" role="img" aria-label="保存失败" />
+            )}
             {node.title}
           </button>
           {editable && (
