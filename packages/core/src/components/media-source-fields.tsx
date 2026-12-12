@@ -9,23 +9,21 @@ type Props = {
     linkError: string | null
     onLinkChange: () => void
     accept: string
-    onFileSelect?: (file: File, baseUrl: string) => void | Promise<void>
+    onFileSelect?: (file: File) => void
     uploadError: string | null
-    uploadingLabel?: string
 }
 
 export default function MediaSourceFields({
-    urlRef, label, initialUrl, placeholder, linkError, onLinkChange, accept, onFileSelect, uploadError, uploadingLabel,
+    urlRef, label, initialUrl, placeholder, linkError, onLinkChange, accept, onFileSelect, uploadError,
 }: Props) {
     const fileRef = useRef<HTMLInputElement>(null)
     const linkErrorId = useId()
-    const uploading = Boolean(uploadingLabel)
 
     function selectFile(event: ChangeEvent<HTMLInputElement>) {
         const input = event.currentTarget
         const file = input.files?.[0]
         input.value = ''
-        if (file) void onFileSelect?.(file, input.ownerDocument.baseURI)
+        if (file) onFileSelect?.(file)
     }
 
     return (
@@ -41,7 +39,6 @@ export default function MediaSourceFields({
                 defaultValue={initialUrl}
                 placeholder={placeholder}
                 required
-                readOnly={uploading}
                 aria-label={label}
                 aria-invalid={linkError ? true : undefined}
                 aria-describedby={linkError ? linkErrorId : undefined}
@@ -59,7 +56,6 @@ export default function MediaSourceFields({
                     <button
                         type="button"
                         className="md-editor-dialog-button md-editor-image-dialog-choose"
-                        disabled={uploading}
                         onClick={() => fileRef.current?.click()}
                     >
                         <LuUpload aria-hidden="true" />
@@ -67,7 +63,6 @@ export default function MediaSourceFields({
                     </button>
                 </>
             )}
-            {uploadingLabel && <span className="md-editor-dialog-status" role="status">{uploadingLabel}</span>}
             {uploadError && <p className="md-editor-image-dialog-error" role="alert">{uploadError}</p>}
         </div>
     )

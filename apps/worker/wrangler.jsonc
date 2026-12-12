@@ -5,6 +5,9 @@
   "compatibility_date": "2026-11-23",
   "workers_dev": true,
   "preview_urls": true,
+  "vars": {
+    "ASSET_BASE_URL": "https://file-hub.dingshaohua.com"
+  },
   "d1_databases": [
     {
       "binding": "DB",

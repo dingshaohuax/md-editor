@@ -170,3 +170,13 @@ test('a replacement target follows text edits and expires even after a same-size
     editor.view.dispatch(editor.state.tr.replaceWith(target.location.position, target.location.position + current.nodeSize, current.type.create(current.attrs)))
     assert.equal(target.location.deleted, true)
 })
+
+test('completing an asynchronous media upload preserves a cursor moved to another block', (t) => {
+    const editor = createEditor(t, paragraph('before'), paragraph('other'))
+    editor.commands.setTextSelection(12)
+    const transaction = editor.state.tr
+    assert.equal(applyMediaInsertion(transaction, 4, 'audio', '/track.mp3', false), true)
+    editor.view.dispatch(transaction)
+    assert.equal(editor.state.selection.from, 13)
+    assert.equal(editor.state.selection.$from.parent.textContent, 'other')
+})

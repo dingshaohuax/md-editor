@@ -46,6 +46,8 @@ Worker 使用保存时生成的 HTML 展示正文。如果演示入口的模板�
 
 附件上传后，R2 对象键为 `md-editor/<folder>/<文件UUID><扩展名>`，响应返回可访问的 URL。编辑时上传的媒体使用 `documents/<文档ID>`。Playground 导入 ZIP 时，先把引用的包内资源上传到 `imports/<批次UUIDv4>`，再用改写了资源链接的正文提交文档树。
 
+要更换媒体和 ZIP 导入资源的公共地址，在 `apps/worker/wrangler.jsonc` 中更新 `vars.ASSET_BASE_URL` 并重新部署。新上传的资源会使用这个地址。
+
 ## 写入授权
 
 读取接口可直接调用。写入接口要求 `Authorization` 请求头。Playground 保存标题和正文、插入子文档、设置别名、移动和删除文档、批量导入及上传附件时会自动发送演示令牌。通过 `POST /api/documents` 通用新建文档，或通过 `PATCH /api/documents/:id` 直接更新上级或排序时，必须使用 `Authorization: Bearer <WRITE_TOKEN>`。

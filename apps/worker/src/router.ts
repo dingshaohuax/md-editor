@@ -20,6 +20,7 @@ export type WorkerEnvironment = {
   Bindings: {
     DB: D1Database
     FILES: R2Bucket
+    ASSET_BASE_URL: string
     WRITE_TOKEN?: string
   }
   Variables: {
@@ -74,7 +75,6 @@ function authorizeWrite(allowPlayground: boolean) {
 const requireWriteToken = authorizeWrite(false)
 const requirePlaygroundOrWriteToken = authorizeWrite(true)
 const maxAssetBytes = 50 * 1024 * 1024
-const assetBaseUrl = 'https://file-hub.dingshaohua.com'
 const documentAssetFolder = /^documents\/([1-9]\d*)$/
 const importAssetFolder = /^imports\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const assetExtension = /^\.[a-z0-9]{1,10}$/
@@ -131,6 +131,8 @@ router.post('/assets', requirePlaygroundOrWriteToken, bodyLimit({
   }
 
   const key = `md-editor/${folder}/${crypto.randomUUID()}${extension}`
+  const baseUrl = c.env.ASSET_BASE_URL?.trim().replace(/\/+$/, '')
+  if (!baseUrl) return c.json({ error: '未配置资源公共地址。' }, 503)
   try {
     const object = await c.env.FILES.put(key, c.req.raw.body, {
       httpMetadata: { contentType: c.req.header('Content-Type') || 'application/octet-stream' },
@@ -142,7 +144,7 @@ router.post('/assets', requirePlaygroundOrWriteToken, bodyLimit({
     return c.json({ error: '无法保存文件，请重试。' }, 500)
   }
 
-  return c.json({ url: `${assetBaseUrl}/${key}` }, 201)
+  return c.json({ url: `${baseUrl}/${key}` }, 201)
 })
 
 router.use('/import', allowMethods(['POST', 'OPTIONS']))

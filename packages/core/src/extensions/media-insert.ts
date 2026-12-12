@@ -52,11 +52,11 @@ export function findMediaInsertionPosition(doc: Node, node: Node, position: numb
     return blockEnd !== end && mediaInsertionContent(doc, end, kind) ? end : null
 }
 
-export function applyMediaInsertion(transaction: Transaction, position: number, kind: MediaKind, src: string): boolean {
+export function applyMediaInsertion(transaction: Transaction, position: number, kind: MediaKind, src: string, moveSelection = true): boolean {
     const replacement = mediaInsertionContent(transaction.doc, position, kind, src)
     if (!replacement) return false
 
     closeHistory(transaction).insert(position, replacement.content)
-    transaction.setSelection(TextSelection.create(transaction.doc, replacement.caret))
+    if (moveSelection) transaction.setSelection(TextSelection.create(transaction.doc, replacement.caret))
     return true
 }

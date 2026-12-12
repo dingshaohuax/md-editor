@@ -1,4 +1,5 @@
 import { Extension, fromString, mergeAttributes, type Attributes, type Editor, type JSONContent } from '@tiptap/react'
+import type { ResolvedPos } from '@tiptap/pm/model'
 import { VizelImage } from '@vizel/core'
 import { tokenizeSizedImage } from './image-markdown.ts'
 import { readMediaWidth, type RelativeWidth } from './media-width.ts'
@@ -17,6 +18,15 @@ export function readImageUrl(value: unknown, baseUrl: string): string | null {
     }
 }
 
+export function imageInsertionRange($position: ResolvedPos, fromBlockMenu = false, originalRemoved = false): { from: number; to: number } {
+    if (!$position.parent.type.spec.code) return { from: $position.pos, to: $position.pos }
+
+    // A blank code block can become an image paragraph. Other code blocks keep their text.
+    const after = $position.after()
+    const replaceBlock = fromBlockMenu && !originalRemoved && $position.parent.childCount === 0
+    return { from: replaceBlock ? $position.before() : after, to: after }
+}
+
 export function insertImages(
     editor: Editor,
     position: number,
@@ -27,14 +37,10 @@ export function insertImages(
     const { parent } = $position
     const imageNodes: JSONContent[] = images.map((attrs) => ({ type: 'image', attrs }))
     const paragraph: JSONContent = { type: 'paragraph', content: imageNodes }
-    let insertAt: Parameters<Editor['commands']['insertContentAt']>[0] = position
+    const insertAt = imageInsertionRange($position, fromBlockMenu, originalRemoved)
     let content: JSONContent | JSONContent[] = imageNodes
 
     if (parent.type.spec.code) {
-        // Code blocks accept only text. A blank one can become an image paragraph in place.
-        insertAt = fromBlockMenu && !originalRemoved && parent.childCount === 0
-            ? { from: $position.before(), to: $position.after() }
-            : $position.after()
         content = paragraph
     } else if (!parent.inlineContent) {
         // At a list boundary, wrap the paragraph in a sibling list item.

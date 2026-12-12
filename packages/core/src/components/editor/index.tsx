@@ -15,15 +15,16 @@ import MarkdownInlineMath from '../../extensions/inline-math'
 import MarkdownLink from '../../extensions/link'
 import MarkdownMathBlock from '../../extensions/math-block'
 import { applyMathEdit, canPlaceMath, isMathSelection, type MathKind, type MathRanges } from '../../extensions/math-edit'
-import { mediaExtensions, readMediaUrl, type MediaKind } from '../../extensions/media'
+import { mediaExtensions, readMediaUrl } from '../../extensions/media'
 import { applyMediaInsertion } from '../../extensions/media-insert'
 import MarkdownParagraph from '../../extensions/paragraph'
 import { taskListExtensions } from '../../extensions/task-list'
 import { textColorExtensions } from '../../extensions/text-colors'
 import { trackEditorPosition } from '../../extensions/track-editor-position'
+import UploadPlaceholder, { type UploadKind } from '../../extensions/upload-placeholder'
 import { useActiveAnchor } from '../../hooks/use-active-anchor'
 import { useEditorOutline, type EditorOutlineItem } from '../../hooks/use-editor-outline'
-import { getImageFileError, useImageUpload, type FileUploadHandler } from '../../hooks/use-image-upload'
+import { getImageFileError, useFileUpload, type FileUploadHandler } from '../../hooks/use-file-upload'
 import { installKeyboardScrollRestore, resolveEditorScrollTarget, type EditorScrollMode } from '../../scroll-target'
 import BlockMenu, { createBlockMenuDragHandle, createTableBlockMenuHandle } from '../block-menu'
 import BubbleMenu from '../bubble-menu'
@@ -88,11 +89,9 @@ const staleSourceDraftMessage = '文档内容已变化，请关闭弹窗后重�
 
 export type EditorTheme = 'light' | 'dark'
 
-type SourceKind = 'image' | MediaKind
-
 type SourceDraft = {
     editor: TiptapEditor
-    kind: SourceKind
+    kind: UploadKind
     target: ReturnType<typeof trackEditorPosition>
     insideText: boolean
     replace?: ProseMirrorNode
@@ -190,12 +189,12 @@ function Editor({
             files.push(file)
             position = pos
         })
-        if (handled) (onImageFiles ?? imageUpload.onImageFiles)(files, position)
+        if (handled) (onImageFiles ?? uploads.onImageFiles)(files, position)
         return handled
     }
 
     const editor = useEditor({
-        extensions: [starterKit, ...textColorExtensions, MarkdownParagraph, MarkdownCodeBlock, MarkdownLink, EditableDiagram, ...mathExtensions, MarkdownImage, ...mediaExtensions, EditableCallout, ...markdownTables, ...taskListExtensions, EditorMarkdown, dragHandle, tableOfContents],
+        extensions: [starterKit, ...textColorExtensions, MarkdownParagraph, MarkdownCodeBlock, MarkdownLink, EditableDiagram, ...mathExtensions, MarkdownImage, UploadPlaceholder, ...mediaExtensions, EditableCallout, ...markdownTables, ...taskListExtensions, EditorMarkdown, dragHandle, tableOfContents],
         content: initialMarkdown,
         contentType: 'markdown',
         editable,
@@ -235,7 +234,7 @@ function Editor({
         },
     })
 
-    const imageUpload = useImageUpload(editor, editable, onUpload)
+    const uploads = useFileUpload(editor, editable, onUpload)
     const sourceDraft = sourceDialog?.editor === editor ? sourceDialog : null
 
     function stopSourceTracking() {
@@ -257,7 +256,7 @@ function Editor({
         }
     }
 
-    function openSourceDialog(instance: TiptapEditor, kind: SourceKind, position: number, replace?: ProseMirrorNode) {
+    function openSourceDialog(instance: TiptapEditor, kind: UploadKind, position: number, replace?: ProseMirrorNode) {
         stopSourceTracking()
         const draft: SourceDraft = {
             editor: instance,
@@ -270,11 +269,11 @@ function Editor({
         setSourceDialog(draft)
     }
 
-    function openInsertSourceDialog(kind: SourceKind, position: number) {
+    function openInsertSourceDialog(kind: UploadKind, position: number) {
         if (editor?.isEditable && !editor.isDestroyed) openSourceDialog(editor, kind, position)
     }
 
-    function openReplaceSourceDialog(kind: SourceKind, position: number) {
+    function openReplaceSourceDialog(kind: UploadKind, position: number) {
         if (!editor?.isEditable || editor.isDestroyed) return
         const replace = editor.state.doc.nodeAt(position)
         if (replace?.type.name === kind) openSourceDialog(editor, kind, position, replace)
@@ -318,14 +317,16 @@ function Editor({
         return null
     }
 
-    function uploadLocalImage(file: File): string | null {
+    function uploadLocalMedia(file: File): string | null {
         const target = getSourceTarget()
-        if (target?.kind !== 'image') return staleSourceDraftMessage
-        const error = getImageFileError(file)
+        if (!target) return staleSourceDraftMessage
+        const { kind, position, replace } = target
+        if (kind === 'image') {
+            const error = getImageFileError(file)
+            if (error) return error
+        }
+        const error = uploads.uploadFiles([file], { kind, position, replace, fromBlockMenu: !replace })
         if (error) return error
-
-        const { position, replace } = target
-        if (!imageUpload.uploadImages([file], { position, replace, fromBlockMenu: !replace })) return '暂时无法上传图片，请稍后重试。'
 
         closeSourceDialog()
         return null
@@ -409,7 +410,7 @@ function Editor({
                         {sourceDraft && (sourceDraft.kind === 'image' ? (
                             <ImageDialog
                                 initialUrl={sourceDraft.replace ? sourceDraft.replace.attrs.src ?? '' : undefined}
-                                onUpload={onUpload ? uploadLocalImage : undefined}
+                                onUpload={onUpload ? uploadLocalMedia : undefined}
                                 onSubmit={saveImageLink}
                                 onClose={closeSourceDialog}
                             />
@@ -417,13 +418,13 @@ function Editor({
                             <MediaDialog
                                 kind={sourceDraft.kind}
                                 initialUrl={sourceDraft.replace ? sourceDraft.replace.attrs.src ?? '' : undefined}
-                                onUpload={onUpload}
+                                onUpload={onUpload ? uploadLocalMedia : undefined}
                                 onSubmit={saveMediaLink}
                                 onClose={closeSourceDialog}
                             />
                         ))}
                         {mathDraft && <MathBlockDialog draft={mathDraft} onClose={() => setMathDraft(null)} />}
-                        {imageUpload.status && <p className="md-editor-image-upload-status" role="status">{imageUpload.status}</p>}
+                        {uploads.error && <p className="md-editor-upload-status" role="alert">{uploads.error}</p>}
                     </>
                 )}
             </div>
