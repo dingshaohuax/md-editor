@@ -6,17 +6,18 @@ import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { createVizelTableExtensions, vizelDefaultNodeTypes } from '@vizel/core'
 import { createBlockMenuPlugin, setBlockMenuHighlight } from '../src/components/block-menu/plugin.ts'
-import { turnIntoBlock } from '../src/components/block-menu/target.ts'
+import { insertBlock, insertTabs, turnIntoBlock } from '../src/components/block-menu/target.ts'
 import { Attachment } from '../src/extensions/attachment.ts'
 import { insertUploadedBatch } from '../src/extensions/file-insert.ts'
+import { Tab, Tabs } from '../src/extensions/tabs.ts'
 
 const heading = vizelDefaultNodeTypes.find(type => type.name === 'heading1')
-const paragraph = text => ({ type: 'paragraph', content: [{ type: 'text', text }] })
+const paragraph = text => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] })
 
 function openSecondBlock(t, ...texts) {
     const editor = new Editor({
         element: null,
-        extensions: [StarterKit, Attachment],
+        extensions: [StarterKit, Attachment, Tabs, Tab],
         content: { type: 'doc', content: texts.map(paragraph) },
     })
     // Tiptap reports an unmounted editor as destroyed even while it accepts transactions.
@@ -33,6 +34,56 @@ function assertSkipped(target) {
     assert.ok(editor.state.doc === doc)
     assert.ok(editor.state.selection === selection)
 }
+
+test('inserting tabs preserves surrounding text and places the caret in the first panel', t => {
+    const target = openSecondBlock(t, 'before', 'target', 'after')
+    const { editor } = target
+    editor.registerPlugin(history())
+    const original = editor.state.doc
+    insertTabs(target)
+
+    const { doc, selection } = editor.state
+    assert.equal(doc.toString(), 'doc(paragraph("before"), paragraph("target"), tabs(tab(paragraph), tab(paragraph)), paragraph("after"))')
+    const tabs = doc.child(2)
+    assert.deepEqual(tabs.children.map(tab => tab.attrs.title), ['选项卡 1', '选项卡 2'])
+    assert.ok(selection.empty)
+    assert.equal(selection.$from.parent, tabs.firstChild.firstChild)
+    assert.ok(editor.commands.undo())
+    assert.ok(editor.state.doc.eq(original))
+})
+
+test('tabs replace a blank paragraph and a stale menu cannot insert a second group', t => {
+    const target = openSecondBlock(t, 'before', '', 'after')
+    const { editor } = target
+    insertTabs(target)
+    const { doc, selection } = editor.state
+    assert.equal(doc.toString(), 'doc(paragraph("before"), tabs(tab(paragraph), tab(paragraph)), paragraph("after"))')
+    assert.equal(selection.$from.parent, doc.child(1).firstChild.firstChild)
+
+    insertTabs(target)
+    assert.equal(editor.state.doc, doc)
+    assert.equal(editor.state.selection, selection)
+})
+
+test('the panel menu inserts a code block in place and a new tabs group after the existing one', t => {
+    const target = openSecondBlock(t, 'before', '', 'after')
+    const { editor } = target
+    insertTabs(target)
+    const selectedBlock = () => {
+        const { $from } = editor.state.selection
+        return { editor, pos: $from.before(), node: $from.parent }
+    }
+
+    insertBlock(selectedBlock(), { type: 'codeBlock' }, 1)
+    const group = editor.state.doc.child(1)
+    assert.equal(group.toString(), 'tabs(tab(codeBlock), tab(paragraph))')
+    assert.equal(editor.state.selection.$from.parent, group.firstChild.firstChild)
+
+    insertTabs(selectedBlock())
+    assert.equal(editor.state.doc.child(1), group)
+    assert.equal(editor.state.doc.child(2).type.name, 'tabs')
+    assert.equal(editor.state.doc.child(3).textContent, 'after')
+})
 
 test('an attachment upload shifts the menu target and undo restores it', t => {
     const target = openSecondBlock(t, 'a', 'b')

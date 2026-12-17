@@ -10,6 +10,7 @@ import { EditableAttachment } from '../../extensions/attachment-view'
 import MarkdownCodeBlock from '../../extensions/code-block'
 import EditableCallout from '../../extensions/editable-callout'
 import EditableDiagram from '../../extensions/editable-diagram'
+import { EditableTab, EditableTabs } from '../../extensions/editable-tabs'
 import EditorMarkdown from '../../extensions/editor-markdown'
 import MarkdownHeading, { type EditorOutlineItem } from '../../extensions/editor-outline'
 import MarkdownImage, { insertImages, readImageUrl } from '../../extensions/image'
@@ -198,7 +199,7 @@ function Editor({
     }
 
     const editor = useEditor({
-        extensions: [starterKit, ...textColorExtensions, MarkdownParagraph, MarkdownHeading, MarkdownCodeBlock, MarkdownLink, EditableAttachment, EditableDiagram, ...mathExtensions, MarkdownImage, UploadPlaceholder, ...mediaExtensions, EditableCallout, ...markdownTables, ...taskListExtensions, EditorMarkdown, dragHandle],
+        extensions: [starterKit, ...textColorExtensions, MarkdownParagraph, MarkdownHeading, MarkdownCodeBlock, MarkdownLink, EditableAttachment, EditableDiagram, ...mathExtensions, MarkdownImage, UploadPlaceholder, ...mediaExtensions, EditableCallout, EditableTabs, EditableTab, ...markdownTables, ...taskListExtensions, EditorMarkdown, dragHandle],
         content: defaultValue,
         contentType: 'markdown',
         editable,

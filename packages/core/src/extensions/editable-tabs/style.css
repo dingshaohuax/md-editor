@@ -1,0 +1,139 @@
+.md-editor-content .md-editor-tabs {
+  margin-block: 1rem;
+  border: 1px solid var(--vizel-border);
+  border-radius: var(--vizel-radius-lg);
+  min-inline-size: 0;
+}
+
+.md-editor-tab-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-inline: 0.5rem;
+  border-block-end: 1px solid var(--vizel-border);
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+  background: color-mix(in srgb, var(--vizel-foreground) 3%, transparent);
+  color: var(--vizel-foreground-secondary);
+  font: 0.875rem/1.5 var(--vizel-font-sans, system-ui, sans-serif);
+  white-space: normal;
+
+  & :is([role='tab'], .md-editor-tab-actions > button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    gap: 0.375rem;
+    padding: 0 0.75rem;
+    min-block-size: 2.625rem;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover:enabled {
+      color: var(--vizel-foreground);
+      background: var(--vizel-hover-bg);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--vizel-primary);
+      outline-offset: -2px;
+    }
+  }
+}
+
+.md-editor-tab-list {
+  display: flex;
+  flex: 1;
+  min-inline-size: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+
+  & [role='tab'] {
+    max-inline-size: min(16rem, 100%);
+    font-weight: 500;
+
+    & span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    &[aria-selected='true'] {
+      color: var(--vizel-primary);
+      box-shadow: inset 0 -2px currentColor;
+    }
+
+    & svg {
+      flex: none;
+      inline-size: 0.8125rem;
+      block-size: 0.8125rem;
+    }
+  }
+}
+
+.md-editor-tab-bar .md-editor-tab-actions {
+  display: flex;
+
+  & > button {
+    min-inline-size: 2rem;
+    min-block-size: 2rem;
+    padding: 0;
+    border-radius: var(--vizel-radius-sm);
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+
+    & svg {
+      inline-size: 1rem;
+      block-size: 1rem;
+    }
+  }
+
+  @media (any-pointer: coarse) {
+    & > button {
+      min-inline-size: 2.5rem;
+      min-block-size: 2.5rem;
+    }
+  }
+}
+
+.md-editor-tab {
+  padding: 0.875rem 1rem;
+  overflow-wrap: anywhere;
+
+  & > :first-child {
+    margin-block-start: 0;
+  }
+
+  & > :last-child {
+    margin-block-end: 0;
+  }
+}
+
+.md-editor-tab-dialog {
+  & input[type='text'] {
+    box-sizing: border-box;
+    min-inline-size: 0;
+    margin-block: 0.5rem 0.75rem;
+    padding: 0.5rem;
+    border: 1px solid var(--vizel-border);
+    border-radius: var(--vizel-radius-sm);
+    background: var(--vizel-background);
+    color: inherit;
+    font-size: 1rem;
+  }
+
+  & label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    cursor: pointer;
+    accent-color: var(--vizel-primary);
+  }
+}

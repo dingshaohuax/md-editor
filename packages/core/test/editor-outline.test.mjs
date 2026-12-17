@@ -7,7 +7,7 @@ import StarterKit from '@tiptap/starter-kit'
 import EditorMarkdown from '../src/extensions/editor-markdown.ts'
 import MarkdownHeading, { getOutline } from '../src/extensions/editor-outline.ts'
 import { scrollToAnchor } from '../src/hooks/use-active-anchor.ts'
-import { anchorNavigationEvent } from '../src/scroll-target.ts'
+import { anchorNavigationEvent, revealTabEvent } from '../src/scroll-target.ts'
 
 function createEditor(t, content, editable = true) {
     const events = []
@@ -84,13 +84,21 @@ test('navigation uses current heading bounds after body edits, without an outlin
     const [{ id }] = outline()
     editor.view.dispatch(editor.state.tr.insertText('more text', 1))
     const navigation = []
+    let hidden = false
+    const heading = Object.assign(new EventTarget(), {
+        dataset: { tocId: id },
+        closest: selector => hidden && selector === '.md-editor-tab[hidden]' ? {} : null,
+        getBoundingClientRect: () => ({ top: hidden ? 0 : 500 }),
+    })
+    heading.addEventListener(revealTabEvent, event => {
+        assert.ok(event.bubbles)
+        hidden = false
+    })
     const dom = Object.assign(new EventTarget(), {
         ownerDocument: { defaultView: { CustomEvent } },
         dataset: {}, scrollTop: 100, clientTop: 2, clientHeight: 400, scrollHeight: 1200,
         getBoundingClientRect: () => ({ top: 20 }),
-        querySelector: selector => selector === '#' + id
-            ? { dataset: { tocId: id }, getBoundingClientRect: () => ({ top: 500 }) }
-            : null,
+        querySelector: selector => selector === '#' + id ? heading : null,
         scrollTo({ top }) { this.scrollTop = top },
     })
     dom.addEventListener(anchorNavigationEvent, event => navigation.push(event.detail))
@@ -103,6 +111,11 @@ test('navigation uses current heading bounds after body edits, without an outlin
     assert.ok(scrollToAnchor(mounted, null))
     assert.equal(dom.scrollTop, 0)
     assert.deepEqual(navigation, [id, null])
+
+    hidden = true
+    assert.ok(scrollToAnchor(mounted, id))
+    assert.equal(hidden, false)
+    assert.equal(dom.scrollTop, 500 - 20 - 2 - 16)
 })
 
 test('undoing a copy before its original restores the original anchor', t => {

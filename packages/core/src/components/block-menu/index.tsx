@@ -3,7 +3,7 @@ import { Menu } from '@base-ui/react/menu'
 import { defaultComputePositionConfig, defaultRules, DragHandlePlugin, normalizeNestedOptions, type DragHandleOptions, type DragHandlePluginProps } from '@tiptap/extension-drag-handle'
 import { NodeSelection, Selection } from '@tiptap/pm/state'
 import { TableMap, cellAround, rowIsHeader, type TableRect } from '@tiptap/pm/tables'
-import type { Editor, JSONContent, Range } from '@tiptap/react'
+import type { Editor, JSONContent } from '@tiptap/react'
 import {
     buildVizelBlockMenuSpec,
     createVizelBlockMenuActions,
@@ -22,13 +22,13 @@ import type { IconType } from 'react-icons'
 import {
     LuArrowDown, LuArrowLeft, LuArrowRight, LuArrowRightLeft, LuArrowUp, LuAudioLines, LuClipboard, LuCode, LuGitGraph,
     LuHeading1, LuHeading2, LuHeading3, LuHeading4, LuHeading5, LuHeading6, LuImage, LuList, LuListOrdered, LuListTodo,
-    LuMessageSquareWarning, LuPaperclip, LuPilcrow, LuPlus, LuQuote, LuScissors, LuSettings, LuSigma, LuTable, LuTrash2, LuVideo, LuX,
+    LuMessageSquareWarning, LuNotebookTabs, LuPaperclip, LuPilcrow, LuPlus, LuQuote, LuScissors, LuSettings, LuSigma, LuTable, LuTrash2, LuVideo, LuX,
 } from 'react-icons/lu'
 import { defaultDiagramCode } from '../../extensions/diagram'
 import { canPlaceMath, inlineInsertionRange, type MathRanges } from '../../extensions/math-edit'
 import { findMediaInsertionPosition, type MediaInsertionKind } from '../../extensions/media-insert'
 import { createBlockMenuPlugin, setBlockMenuHighlight } from './plugin'
-import { getBlockMenuNode, turnIntoBlock } from './target'
+import { blockInsertionRange, getBlockMenuNode, insertBlock, insertTabs, turnIntoBlock } from './target'
 
 interface Props {
     editor: Editor
@@ -113,7 +113,7 @@ export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHa
     let targetsCell = false
     let targetBlock: Element | null = null
     let currentTarget: Parameters<NonNullable<DragHandlePluginProps['onNodeChange']>>[0] | null = null
-    let calloutCard: Element | null = null
+    let containerBlock: Element | null = null
 
     return dragHandle.extend({
         addProseMirrorPlugins() {
@@ -173,17 +173,17 @@ export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHa
 
             const target = change.node ? change.editor.view.nodeDOM(change.pos) : null
             targetBlock = target?.nodeType === 1 ? target as Element : null
-            calloutCard = !role ? targetBlock?.parentElement?.closest('.md-editor-callout') ?? null : null
+            containerBlock = !role ? targetBlock?.parentElement?.closest('.md-editor-callout, .md-editor-tabs') ?? null : null
             const listItem = name === 'listItem' || name === 'taskItem'
             handle?.classList.toggle('is-visible', !!change.node)
             handle?.classList.toggle('is-list-target', listItem || name === 'bulletList' || name === 'orderedList' || name === 'taskList')
-            handle?.classList.toggle('is-marker-list-target', listItem && !calloutCard)
+            handle?.classList.toggle('is-marker-list-target', listItem && !containerBlock)
         },
         getReferencedVirtualElement() {
             const touch = handle?.hasAttribute('data-md-editor-touch')
-            if (!targetBlock || (!calloutCard && !touch)) return null
+            if (!targetBlock || (!containerBlock && !touch)) return null
             const block = targetBlock
-            const card = calloutCard
+            const card = containerBlock
             const editorDom = currentTarget?.editor.view.dom
             const button = handle
             const centerOnCell = targetsCell
@@ -211,6 +211,11 @@ export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHa
             defaultRules: false,
             rules: [
                 ...defaultRules.filter(({ id }) => id !== 'tableStructure'),
+                {
+                    id: 'tabPanel',
+                    // A panel belongs to its tabs block. Its content can still be moved independently.
+                    evaluate: ({ node }) => node.type.name === 'tab' ? 1000 : 0,
+                },
                 {
                     id: 'blockGap',
                     evaluate: ({ $pos }) => {
@@ -294,6 +299,7 @@ const blockMenuIcons: Partial<Record<VizelIconProps['name'], IconType>> = {
     scissors: LuScissors,
     settings: LuSettings,
     table: LuTable,
+    tabs: LuNotebookTabs,
     taskList: LuListTodo,
     trash: LuTrash2,
     video: LuVideo,
@@ -473,7 +479,7 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
     const { doc } = editor.state
     const parent = pos < doc.content.size ? doc.resolve(pos).parent : null
     const tableRole = parent?.type.spec.tableRole
-    const currentParagraph = node.type.name === 'paragraph' && (parent === doc || tableRole === 'cell' || tableRole === 'header_cell')
+    const currentParagraph = node.type.name === 'paragraph' && (parent === doc || parent?.type.name === 'tab' || tableRole === 'cell' || tableRole === 'header_cell')
     const canDeleteRow = tableTarget && tableTarget.bottom - tableTarget.top < tableTarget.map.height
     const canDeleteColumn = tableTarget && tableTarget.right - tableTarget.left < tableTarget.map.width
 
@@ -525,30 +531,9 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
         closeMenu()
     }
 
-    function blockInsertionRange(): Range | null {
-        if (getBlockMenuNode(editor, pos) !== node) return null
-
-        const block = editor.state.doc.resolve(pos)
-        const end = block.depth === 0 ? pos + node.nodeSize : block.after(1)
-        const replaceEmptyParagraph = block.depth === 0 && node.type.name === 'paragraph' && node.childCount === 0
-        return { from: replaceEmptyParagraph ? pos : end, to: end }
-    }
-
-    function insertBlock(content: JSONContent, cursorOffset?: number): boolean {
-        const range = blockInsertionRange()
-        if (!range) return false
-        const { from } = range
-
-        const chain = editor.chain()
-            .focus()
-            .insertContentAt(range, content, { updateSelection: false })
-        const selection = cursorOffset === undefined ? chain.setNodeSelection(from) : chain.setTextSelection(from + cursorOffset)
-        return selection.scrollIntoView().run()
-    }
-
-    function insertAndClose(content: JSONContent, cursorOffset?: number) {
+    const insertAndClose = (content: JSONContent, cursorOffset?: number) => {
         closeMenu()
-        insertBlock(content, cursorOffset)
+        insertBlock(opened, content, cursorOffset)
     }
 
     function startMediaInsertion(kind: MediaInsertionKind) {
@@ -558,9 +543,9 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
         if (position !== null) onInsertMedia(kind, position)
     }
 
-    function startMathInsertion() {
+    const startMathInsertion = () => {
         closeMenu()
-        const block = blockInsertionRange()
+        const block = blockInsertionRange(opened)
         if (!block) return
 
         const { doc, selection } = editor.state
@@ -718,6 +703,10 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
                 attrs: { kind: 'tip', syntax: 'github' },
                 content: [{ type: 'paragraph' }],
             }, 2)} />
+            <MenuItem icon="tabs" label="选项卡" onClick={() => {
+                closeMenu()
+                insertTabs(opened)
+            }} />
             <MenuItem icon="table" label="表格" onClick={insertTable} />
             <MenuItem icon="image" label="图片" onClick={() => {
                 closeMenu()

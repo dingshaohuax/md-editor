@@ -1,7 +1,7 @@
 import type { Editor } from '@tiptap/react'
 import { useEffect, useRef } from 'react'
 import { getOutline, type EditorOutlineItem } from '../extensions/editor-outline.ts'
-import { anchorNavigationEvent, getEditorScrollTarget, getScrollTop, getScrollViewport, resolveEditorScrollTarget, type EditorScrollMode } from '../scroll-target.ts'
+import { anchorNavigationEvent, getEditorScrollTarget, getScrollTop, getScrollViewport, resolveEditorScrollTarget, revealTabEvent, tabChangeEvent, type EditorScrollMode } from '../scroll-target.ts'
 
 const anchorOffset = 16
 
@@ -24,6 +24,9 @@ export function scrollToAnchor(editor: Editor, id: string | null): boolean {
         const anchor = getOutline(editor.state).find((item) => item.id === id)
         const heading = anchor && getHeading(editor, anchor)
         if (!heading) return false
+        if (heading.closest('.md-editor-tab[hidden]')) {
+            heading.dispatchEvent(new browser.CustomEvent(revealTabEvent, { bubbles: true }))
+        }
 
         const viewport = getScrollViewport(target)
         top = getScrollTop(target) + heading.getBoundingClientRect().top - viewport.top - viewport.paddingTop - anchorOffset
@@ -34,8 +37,13 @@ export function scrollToAnchor(editor: Editor, id: string | null): boolean {
     return true
 }
 
-function getActiveAnchor(editor: Editor, target: HTMLElement | Window, selectedId?: string): string | null {
-    const anchors = getOutline(editor.state)
+function visibleAnchors(container: HTMLElement, anchors: EditorOutlineItem[]) {
+    if (!anchors.length || !container.querySelector('.md-editor-tab[hidden]')) return anchors
+    const hidden = new Set(Array.from(container.querySelectorAll('.md-editor-tab[hidden] [data-toc-id]'), heading => heading.id))
+    return hidden.size ? anchors.filter(anchor => !hidden.has(anchor.id)) : anchors
+}
+
+function getActiveAnchor(editor: Editor, target: HTMLElement | Window, anchors: EditorOutlineItem[], selectedId?: string): string | null {
     if (!anchors.length) return null
 
     const viewport = getScrollViewport(target)
@@ -88,6 +96,8 @@ export function useActiveAnchor(
 
         let frame: number | undefined
         let activeId: string | null | undefined
+        let outline: EditorOutlineItem[] | undefined
+        let anchors: EditorOutlineItem[] = []
         let selected: { id: string; scrollTop: number } | undefined
 
         const schedule = () => {
@@ -97,7 +107,12 @@ export function useActiveAnchor(
                 frame = undefined
                 if (editor.isDestroyed || !editor.isInitialized) return
 
-                const id = getActiveAnchor(editor, target, selected?.id)
+                const next = getOutline(editor.state)
+                if (outline !== next) {
+                    outline = next
+                    anchors = visibleAnchors(container, next)
+                }
+                const id = getActiveAnchor(editor, target, anchors, selected?.id)
                 if (id === activeId) return
                 activeId = id
                 callback.current?.(id)
@@ -116,6 +131,11 @@ export function useActiveAnchor(
             schedule()
         }
 
+        const handleTabChange = () => {
+            outline = undefined
+            schedule()
+        }
+
         const handleTransaction: Editor['options']['onTransaction'] = ({ transaction, appendedTransactions }) => {
             if (transaction.docChanged || appendedTransactions.some(tr => tr.docChanged)) schedule()
         }
@@ -123,6 +143,7 @@ export function useActiveAnchor(
         target.addEventListener('scroll', handleScroll, { passive: true })
         if (target === browser) browser.addEventListener('resize', schedule)
         container.addEventListener(anchorNavigationEvent, handleNavigation)
+        container.addEventListener(tabChangeEvent, handleTabChange)
         editor.on('create', schedule)
         editor.on('transaction', handleTransaction)
         const resizeObserver = browser.ResizeObserver ? new browser.ResizeObserver(schedule) : undefined
@@ -135,6 +156,7 @@ export function useActiveAnchor(
             editor.off('create', schedule)
             editor.off('transaction', handleTransaction)
             container.removeEventListener(anchorNavigationEvent, handleNavigation)
+            container.removeEventListener(tabChangeEvent, handleTabChange)
             target.removeEventListener('scroll', handleScroll)
             if (target === browser) browser.removeEventListener('resize', schedule)
         }

@@ -2,6 +2,8 @@ import type { Editor } from '@tiptap/react'
 
 export type EditorScrollMode = 'editor' | 'page'
 export const anchorNavigationEvent = 'md-editor:anchor-navigation'
+export const revealTabEvent = 'md-editor:reveal-tab'
+export const tabChangeEvent = 'md-editor:tab-change'
 
 export function resolveEditorScrollTarget(element: HTMLElement, mode: EditorScrollMode): HTMLElement | Window | null {
     return mode === 'page' ? element.ownerDocument.defaultView : element
