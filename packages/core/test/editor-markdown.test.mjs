@@ -36,6 +36,31 @@ function editAndReopenBlock(t, source) {
   return block
 }
 
+test('inline code can be applied and removed between Chinese characters without spaces', (t) => {
+  const editor = createEditor(t, '关键词var是重要的知识')
+  const selection = { from: 4, to: 7 }
+  editor.chain().setTextSelection(selection).toggleCode().run()
+  assert.equal(editor.getMarkdown(), '关键词`var`是重要的知识')
+
+  const reopened = createEditor(t, editor.getMarkdown())
+  assert.deepEqual(reopened.getJSON(), editor.getJSON())
+  reopened.commands.setTextSelection(selection)
+  assert.ok(reopened.isActive('code'))
+  assert.ok(reopened.can().toggleCode())
+  reopened.commands.toggleCode()
+  assert.equal(reopened.getMarkdown(), '关键词var是重要的知识')
+})
+
+test('typing a closing backtick leaves subsequent Chinese text outside inline code', (t) => {
+  const editor = createEditor(t, '关键词`var')
+  editor.view.updateState(editor.state.reconfigure({ plugins: editor.extensionManager.plugins }))
+  editor.commands.selectTextblockEnd()
+  const { from, to } = editor.state.selection
+  assert.ok(editor.state.plugins.some(plugin => plugin.props.handleTextInput?.(editor.view, from, to, '`')))
+  editor.view.dispatch(editor.state.tr.insertText('是重要的知识'))
+  assert.equal(editor.getMarkdown(), '关键词`var`是重要的知识')
+})
+
 test('fenced code survives an unrelated edit with zero to three spaces before either fence', (t) => {
   for (const fence of ['```', '~~~']) {
     for (const indent of ['', ' ', '  ', '   ']) {

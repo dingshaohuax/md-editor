@@ -37,14 +37,16 @@
   }
 }
 
-.md-editor-theme[data-vizel-theme='dark'] .md-editor-content {
-  & hr {
-    border-color: var(--vizel-border);
-  }
+.md-editor-theme[data-vizel-theme='dark'] .md-editor-content hr {
+  border-color: var(--vizel-border);
+}
 
-  & :where(:not(pre) > code) {
-    background-color: var(--vizel-background-secondary);
-  }
+.md-editor-content :not(pre) > code {
+  padding: 0.125em 0.375em;
+  border-radius: var(--vizel-radius-sm);
+  background-color: color-mix(in srgb, currentColor 10%, transparent);
+  font-family: var(--vizel-font-mono);
+  font-size: 0.9em;
 }
 
 /* 外部标题、导航等可通过 data-md-editor-layout 复用正文边距。 */

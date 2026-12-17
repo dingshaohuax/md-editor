@@ -4,7 +4,7 @@ import { getMarkRange, useEditorState, type Editor } from '@tiptap/react'
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus'
 import type {} from '@tiptap/starter-kit' // Load the extension command declarations.
 import { useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react'
-import { LuArrowRightLeft, LuBold, LuItalic, LuLink, LuPencil, LuStrikethrough, LuTrash2, LuUnderline } from 'react-icons/lu'
+import { LuArrowRightLeft, LuBold, LuCodeXml, LuItalic, LuLink, LuPencil, LuStrikethrough, LuTrash2, LuUnderline } from 'react-icons/lu'
 import { canUseInlineMath } from '../../extensions/inline-math'
 import LinkDialog, { type LinkDraft } from '../link-dialog'
 import { applyMathEdit, canPlaceMath, isMathSelection, type MathKind } from '../../extensions/math-edit'
@@ -69,7 +69,7 @@ function getMathConversion(doc: ProseMirrorNode, selection: NodeSelection) {
 }
 
 export default function MyBubbleMenu({ editor, scrollTarget, portalContainer, dialogOpen, onReplaceImage, onReplaceMedia, onEditMath }: Props): ReactElement {
-    const { bold, italic, strike, underline, canToggleMarks, canClearFormatting, linkActive, canSetLink, canSetTextColor, canSetHighlight, textColor, highlight, mathConversion } = useEditorState({
+    const { bold, italic, strike, underline, code, canToggleMarks, canToggleCode, canClearFormatting, linkActive, canSetLink, canSetTextColor, canSetHighlight, textColor, highlight, mathConversion } = useEditorState({
         editor,
         selector: ({ editor }) => {
             const { selection } = editor.state
@@ -85,7 +85,9 @@ export default function MyBubbleMenu({ editor, scrollTarget, portalContainer, di
                 italic: editor.isActive('italic'),
                 strike: editor.isActive('strike'),
                 underline: editor.isActive('underline'),
+                code: editor.isActive('code'),
                 canToggleMarks: canToggleTextMarks(editor),
+                canToggleCode: editor.can().toggleCode(),
                 canClearFormatting: hasMarks || headings.length > 0,
                 linkActive: !!getSelectedLink(editor),
                 canSetLink: hasTextSelection && editor.can().setLink({ href: '#' }),
@@ -182,7 +184,7 @@ export default function MyBubbleMenu({ editor, scrollTarget, portalContainer, di
                     if (!hasMenuFocus(context) || state.selection instanceof NodeSelection || state.selection.empty) return false
                     if (!state.doc.textBetween(from, to)) return false
 
-                    if (canToggleTextMarks(editor)) return true
+                    if (canToggleTextMarks(editor) || editor.can().toggleCode()) return true
                     const { hasMarks, headings } = getSelectedFormatting(state)
                     return hasMarks || headings.length > 0
                 }}
@@ -224,6 +226,17 @@ export default function MyBubbleMenu({ editor, scrollTarget, portalContainer, di
                             <LuUnderline aria-hidden="true" />
                         </button>
                     </>
+                )}
+                {canToggleCode && (
+                    <button
+                        type="button"
+                        aria-label="行内代码"
+                        aria-pressed={code}
+                        title="行内代码"
+                        onClick={() => editor.chain().focus().toggleCode().run()}
+                    >
+                        <LuCodeXml aria-hidden="true" />
+                    </button>
                 )}
                 {canSetLink && (
                     <button
