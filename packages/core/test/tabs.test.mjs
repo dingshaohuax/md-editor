@@ -45,7 +45,25 @@ test('tabs support formatted panels, a default tab and editing surrounding block
   assert.deepEqual(tabs.content[0].content.map(({ type }) => type), ['paragraph', 'bulletList'])
   assert.equal(tabs.content[0].content[0].content[0].marks[0].type, 'bold')
   editor.view.dispatch(editor.state.tr.insertText('Updated', 1, 7))
-  assert.equal(editor.getMarkdown(), source.replace('Before', 'Updated'))
+  assert.equal(editor.getMarkdown(), [
+    'Updated\n', '::: tabs', '@tab npm', '**Install** using npm\n', '- Run `npm install`',
+    '@tab:active pnpm', 'pnpm install react', ':::', '\nAfter',
+  ].join('\n'))
+  assertRoundTrip(editor)
+})
+
+test('tabs use compact markers while keeping intentional blank paragraphs and code spacing', t => {
+  const compact = '::: tabs\n@tab 选项卡 1\n你好\n@tab 选项卡 2\n哈哈\n:::'
+  const editor = createEditor(t, compact)
+  assert.equal(editor.getMarkdown(), compact)
+  assertRoundTrip(editor)
+
+  const spaced = '::: tabs\n@tab A\n\n\nFirst\n\nSecond\n\n\n@tab B\n```js\none\n\ntwo\n```\n:::'
+  editor.commands.setContent(spaced, { contentType: 'markdown' })
+  const tabs = editor.state.doc.firstChild
+  assert.deepEqual(tabs.firstChild.children.map(child => child.textContent), ['', 'First', 'Second', ''])
+  assert.equal(tabs.lastChild.firstChild.textContent, 'one\n\ntwo')
+  assert.equal(editor.getMarkdown(), spaced)
   assertRoundTrip(editor)
 })
 
@@ -74,9 +92,10 @@ test('empty tabs always have an editable paragraph and survive renaming and text
   const editor = createEditor(t, ':::tabs\n@tab A\n@tab B\n:::')
   const tabs = editor.state.doc.firstChild
   assert.equal(tabs.toString(), 'tabs(tab(paragraph), tab(paragraph))')
+  assert.equal(editor.getMarkdown(), '::: tabs\n@tab A\n@tab B\n:::')
   const tr = editor.state.tr.setNodeMarkup(1, undefined, { title: 'C# 示例', active: true })
   editor.view.dispatch(tr.insertText('@tab:active literal', 3))
-  assert.equal(editor.getMarkdown(), '::: tabs\n\n@tab:active C\\# 示例\n\n\\@tab:active literal\n\n@tab B\n\n:::')
+  assert.equal(editor.getMarkdown(), '::: tabs\n@tab:active C\\# 示例\n\\@tab:active literal\n@tab B\n:::')
   assertRoundTrip(editor)
 })
 
@@ -149,7 +168,7 @@ test('switching panels only moves the caret, editing a label and default is a si
   editor.view.dispatch(rename)
   assert.equal(editor.state.selection.$head.parent.textContent, 'First')
   assert.equal(defaultTab(editor.state.doc.firstChild), 0)
-  assert.equal(editor.getMarkdown(), '::: tabs\n\n@tab:active 新标题\n\nFirst\n\n@tab B\n\nSecond\n\n:::')
+  assert.equal(editor.getMarkdown(), '::: tabs\n@tab:active 新标题\nFirst\n@tab B\nSecond\n:::')
   assert.ok(editor.commands.undo())
   assert.ok(editor.state.doc.eq(doc))
   assert.ok(editor.commands.redo())

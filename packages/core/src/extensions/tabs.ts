@@ -72,7 +72,7 @@ export const Tab = Node.create({
         const title = tabTitle(node.attrs?.title)
         const header = `@tab${node.attrs?.active ? ':active' : ''} ${title.replace(/([\\#])/g, '\\$1')}`
         const body = helpers.renderChildren(node.content ?? [], '\n\n')
-        return body ? `${header}\n\n${escapeTabMarkers(body)}` : header
+        return body ? `${header}\n${escapeTabMarkers(body)}` : header
     },
 })
 
@@ -118,9 +118,9 @@ export const Tabs = Node.create({
                     type: 'tabs',
                     raw: source.slice(0, container[0].length + line.end),
                     tokens: headers.map(({ end, title, marker, indent }, index) => {
-                        // Remove just the separator blanks so extra empty paragraphs survive edits.
+                        // Only the newline before the next marker belongs to the container.
                         const raw = body.slice(end + 1, headers[index + 1]?.index ?? line.index)
-                            .replace(/^\n/, '').replace(/\n\n$/, '')
+                            .replace(/\n$/, '')
                         const content = indent ? raw.replace(new RegExp(`^${indent}`, 'gm'), '') : raw
                         return {
                             type: 'tab',
@@ -138,13 +138,13 @@ export const Tabs = Node.create({
     },
 
     renderMarkdown(node, helpers, context) {
-        const body = helpers.renderChildren(node.content ?? [], '\n\n')
+        const body = helpers.renderChildren(node.content ?? [], '\n')
         let width = 3
         for (const line of boundaries(body)) {
             if (!line.title) width = Math.max(width, line.marker.length + 1)
         }
         const fence = ':'.repeat(width)
-        const markdown = `${fence} tabs\n\n${body}\n\n${fence}`
+        const markdown = `${fence} tabs\n${body}\n${fence}`
         return context.parentType === 'tab' ? markdown.replace(/^(?=.)/gm, '  ') : markdown
     },
 })
