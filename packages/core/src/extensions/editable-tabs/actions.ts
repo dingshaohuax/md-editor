@@ -1,11 +1,36 @@
 import { closeHistory } from '@tiptap/pm/history'
 import type { Node } from '@tiptap/pm/model'
-import { Selection, type Transaction } from '@tiptap/pm/state'
+import { Plugin, Selection, TextSelection, type Transaction } from '@tiptap/pm/state'
 
 export type TabAction =
     | { type: 'add' }
     | { type: 'remove' }
     | { type: 'edit'; title: string; active: boolean }
+
+// The browser skips hidden panels, but the document range would still copy or delete them.
+function tabBoundary({ $anchor, $head }: TextSelection) {
+    const shared = $anchor.sharedDepth($head.pos)
+    const forward = $anchor.pos < $head.pos
+    for (let d = $anchor.depth; d > shared; d--) {
+        if ($anchor.node(d).type.name === 'tab') return forward ? $anchor.end(d) : $anchor.start(d)
+    }
+    for (let d = shared + 1; d <= $head.depth; d++) {
+        if ($head.node(d).type.name === 'tabs') return forward ? $head.before(d) : $head.after(d)
+    }
+}
+
+export const tabSelection = new Plugin({
+    appendTransaction(_transactions, _oldState, state) {
+        let range = state.selection
+        while (range instanceof TextSelection && !range.empty) {
+            const edge = tabBoundary(range)
+            if (edge === undefined) break
+            // The nearest text at this edge can itself be inside an adjacent tab group.
+            range = TextSelection.between(range.$anchor, state.doc.resolve(edge))
+        }
+        return range === state.selection ? null : state.tr.setSelection(range)
+    },
+})
 
 export function defaultTab(tabs: Node): number {
     const index = tabs.children.findIndex(tab => tab.attrs.active)

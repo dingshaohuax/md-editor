@@ -1,18 +1,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { history, undoDepth } from '@tiptap/pm/history'
+import { TextSelection } from '@tiptap/pm/state'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Callout from '../src/extensions/callout.ts'
 import MarkdownCodeBlock from '../src/extensions/code-block/markdown.ts'
 import EditorMarkdown from '../src/extensions/editor-markdown.ts'
-import { changeTab, defaultTab, selectPanel } from '../src/extensions/editable-tabs/actions.ts'
+import MarkdownParagraph from '../src/extensions/paragraph.ts'
+import { changeTab, defaultTab, selectPanel, tabSelection } from '../src/extensions/editable-tabs/actions.ts'
 import { Tab, Tabs } from '../src/extensions/tabs.ts'
 
 function createEditor(t, content) {
   const editor = new Editor({
     element: null,
-    extensions: [StarterKit.configure({ codeBlock: false }), MarkdownCodeBlock, Callout, Tabs, Tab, EditorMarkdown],
+    extensions: [StarterKit.configure({ codeBlock: false, paragraph: false }), MarkdownParagraph, MarkdownCodeBlock, Callout, Tabs, Tab, EditorMarkdown],
     contentType: 'markdown',
     content,
   })
@@ -80,12 +82,30 @@ test('HTML clipboard metadata keeps titles and default state on individual panel
   })
 })
 
-test('tabs in a list keep formatted paragraphs as valid block children', t => {
-  const editor = createEditor(t, '- Install\n\n  ::: tabs\n  @tab A\n  **Bold** text\n  @tab B\n  Body\n  :::')
-  const tabs = editor.state.doc.firstChild.firstChild.lastChild
-  assert.equal(tabs.firstChild.firstChild.type.name, 'paragraph')
-  assert.equal(tabs.firstChild.firstChild.firstChild.marks[0].type.name, 'bold')
-  assertRoundTrip(editor)
+test('tabs in bullet and numbered lists keep formatted paragraphs on save', t => {
+  for (const prefix of ['- ', '1. ', '9. ', '10. ']) {
+    const body = '::: tabs\n@tab A\n**Bold** text\n@tab B\nBody\n:::'.replace(/^/gm, ' '.repeat(prefix.length))
+    const editor = createEditor(t, prefix + 'Install\n\n' + body)
+    const tabs = editor.state.doc.firstChild.firstChild.lastChild
+    assert.equal(tabs.firstChild.firstChild.type.name, 'paragraph')
+    assert.equal(tabs.firstChild.firstChild.firstChild.marks[0].type.name, 'bold')
+    assertRoundTrip(editor)
+  }
+})
+
+test('a list starting with fenced code keeps literal markers and the following tab', t => {
+  for (const [prefix, fence] of [['- ', '```'], ['1. ', '~~~'], ['10. ', '```']]) {
+    const indent = ' '.repeat(prefix.length)
+    const code = [prefix + fence + 'md', indent + '@tab C', indent + ':::', indent + fence]
+    const editor = createEditor(t, ['::: tabs', '@tab A', ...code, '@tab B', 'Body', ':::'].join('\n'))
+    const tabs = editor.state.doc.firstChild
+    assert.deepEqual(tabs.children.map(child => child.attrs.title), ['A', 'B'])
+    const block = tabs.firstChild.firstChild.firstChild.lastChild
+    assert.equal(block.type.name, 'codeBlock')
+    assert.equal(block.textContent, '@tab C\n:::')
+    assert.ok(editor.getMarkdown().includes(prefix + '```md'))
+    assertRoundTrip(editor)
+  }
 })
 
 test('empty tabs always have an editable paragraph and survive renaming and text entry', t => {
@@ -131,10 +151,20 @@ test('nested containers, extra empty paragraphs and literal closing lines surviv
   assertRoundTrip(editor)
 })
 
+test('literal tabs openers in a panel do not split the outer group', t => {
+  const editor = createEditor(t, '::: tabs\n@tab A\n\\::: tabs\n@tab B\nHi\n:::')
+  assert.equal(editor.state.doc.firstChild.firstChild.textContent, '::: tabs')
+  assertRoundTrip(editor)
+})
+
 test('incomplete syntax, unknown options and ordinary mentions stay outside tabs', t => {
   const editor = createEditor(t, 'Draft')
   for (const source of [
     '@tab npm',
+    'x::: tabs\n@tab A\nHi\n:::',
+    '\\::: tabs\n@tab A\nHi\n:::',
+    '\\::: tabs\n@tab A\nHi\n\n:::',
+    ':::: tabs\n@tab A\nHi\n:::',
     '::: tabs\n@tab A\nunfinished',
     '::: tabs\nno panel\n:::',
     '::: tabs\ntext before a panel\n@tab A\n:::',
@@ -148,6 +178,14 @@ test('incomplete syntax, unknown options and ordinary mentions stay outside tabs
     assert.equal(editor.state.doc.firstChild.type.name, 'paragraph', source)
     assert.equal(editor.getMarkdown(), source)
   }
+})
+
+test('the next group starts on its own line even after incomplete groups', t => {
+  const text = '::: tabs\n@tab A\nunfinished\n'.repeat(100)
+  const editor = createEditor(t, text + '::: tabs\n@tab B\nBody\n:::')
+  assert.equal(editor.state.doc.firstChild.textContent, text.trimEnd())
+  assert.equal(editor.state.doc.lastChild.firstChild.attrs.title, 'B')
+  assertRoundTrip(editor)
 })
 
 test('switching panels only moves the caret, editing a label and default is a single undo step', t => {
@@ -198,4 +236,30 @@ test('adding and deleting panels retains their siblings, lands in the visible pa
   assert.equal(editor.state.selection.$head.parent.textContent, '')
   assert.equal(editor.state.doc.lastChild.textContent, 'After')
   assertRoundTrip(editor)
+})
+
+test('partial text selections cannot copy or delete hidden siblings in either direction', t => {
+  const group = '::: tabs\n@tab A\nAlpha\n@tab B\nBeta\n:::'
+  const editor = createEditor(t, ['Before', group, group.replace('Alpha', 'Next'), 'After'].join('\n\n'))
+  editor.registerPlugin(tabSelection)
+  const { doc } = editor.state
+  const start = {}
+  doc.descendants((node, pos) => {
+    if (node.isText) start[node.text] ??= pos
+  })
+  const select = (anchor, head) => {
+    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(doc, anchor, head)))
+    const { from, to } = editor.state.selection
+    return doc.textBetween(from, to)
+  }
+
+  assert.equal(select(start.Alpha + 5, start.After), '')
+  assert.equal(select(start.Beta + 3, start.Before), 'Bet')
+  assert.equal(select(start.Before + 2, start.Next + 1), 'fore')
+  assert.equal(select(start.After + 2, start.Beta), 'Af')
+  assert.equal(select(start.Before, start.After), 'BeforeAlphaBetaNextBeta')
+  assert.equal(select(start.Alpha + 1, start.After), 'lpha')
+  editor.commands.deleteSelection()
+  assert.equal(editor.state.doc.child(1).textContent, 'ABeta')
+  assert.equal(editor.state.doc.lastChild.textContent, 'After')
 })

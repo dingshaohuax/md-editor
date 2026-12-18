@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- pnpm build && pnpm -F doc exec vite --open /test/tabs.browser.html -->
+<meta charset="utf-8">
+<title>Tabs regression test</title>
+<output>Running…</output>
+<div id="root"></div>
+<script type="module">
+  import { createElement } from 'react'
+  import { createRoot } from 'react-dom/client'
+  import Editor from '@dingshaohuax/md-editor'
+
+  const frame = () => new Promise(requestAnimationFrame)
+  const result = document.querySelector('output')
+  const source = '::: tabs\n@tab A\nAlpha\n@tab B\nBeta\n:::\n\nAfter'
+  const editor = await new Promise(resolve => {
+    createRoot(document.querySelector('#root')).render(createElement(Editor, {
+      defaultValue: source, onCreate: ({ editor }) => resolve(editor),
+    }))
+  })
+  try {
+    const [alpha, , after] = editor.view.dom.querySelectorAll('p')
+    editor.view.focus()
+    const selectionChanged = new Promise(resolve => editor.once('selectionUpdate', resolve))
+    getSelection().setBaseAndExtent(alpha.firstChild, 1, after.firstChild, 2)
+    await selectionChanged
+    editor.commands.deleteSelection()
+    if (editor.getMarkdown() !== source.replace('Alpha', 'A')) throw Error('Deleted outside tab A')
+    editor.commands.undo()
+
+    document.querySelector('[role=tab][title=B]').click()
+    await frame()
+    editor.view.focus()
+    document.querySelector('[aria-label="编辑选项卡"]').click()
+    await frame()
+    document.querySelector('dialog input[type=checkbox]').click()
+    document.querySelector('[aria-label="保存选项卡"]').click()
+    await frame()
+    if (!editor.getMarkdown().includes('@tab:active B')) throw Error('Default tab did not change')
+    editor.commands.undo()
+    await frame()
+    const panel = document.querySelector('[role=tabpanel]:not([hidden])')
+    if (editor.getMarkdown() !== source || panel.textContent !== 'Beta' || !panel.contains(getSelection().focusNode)) {
+      throw Error('Undo left the caret outside tab B')
+    }
+    result.value = 'Passed'
+  } catch (error) {
+    result.value = error.message
+    throw error
+  }
+</script>

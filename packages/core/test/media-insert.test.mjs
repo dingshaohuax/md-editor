@@ -3,8 +3,10 @@ import { test } from 'node:test'
 import { Plugin, TextSelection } from '@tiptap/pm/state'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
+import { Attachment } from '../src/extensions/attachment.ts'
 import { applyMediaInsertion, findMediaInsertionPosition } from '../src/extensions/media-insert.ts'
 import { mediaExtensions } from '../src/extensions/media.ts'
+import { Tab, Tabs } from '../src/extensions/tabs.ts'
 import { trackEditorPosition } from '../src/extensions/track-editor-position.ts'
 
 const paragraph = (text) => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] })
@@ -12,7 +14,7 @@ const paragraph = (text) => ({ type: 'paragraph', content: text ? [{ type: 'text
 function createEditor(t, ...content) {
     const editor = new Editor({
         element: null,
-        extensions: [StarterKit, ...mediaExtensions],
+        extensions: [StarterKit, ...mediaExtensions, Attachment, Tab, Tabs],
         content: { type: 'doc', content },
     })
     t.after(() => editor.destroy())
@@ -59,6 +61,23 @@ test('a selection in the clicked list item inserts at its end without replacing 
     assert.deepEqual(updated.firstChild.content.content.map(node => node.text ?? node.type.name), ['left selected', 'video', ' right'])
     assert.equal(updated.lastChild.textContent, 'next paragraph')
     assert.equal(editor.state.selection.from, text.to + 1)
+})
+
+test('the tabs menu uses the panel caret or inserts after the group without entering a hidden tab', (t) => {
+    const editor = createEditor(t, paragraph('Before'), {
+        type: 'tabs', content: [
+            { type: 'tab', content: [paragraph('Hidden')] },
+            { type: 'tab', attrs: { active: true }, content: [paragraph('Visible')] },
+        ],
+    })
+    const { doc } = editor.state
+    const position = selection => findMediaInsertionPosition(doc, doc.lastChild, doc.firstChild.nodeSize, 'attachment', selection)
+    const caret = TextSelection.atEnd(doc)
+    assert.equal(position(caret), caret.to)
+    assert.equal(position(null), doc.content.size)
+    insert(editor, position(TextSelection.atStart(doc)), 'attachment')
+    assert.equal(editor.state.doc.child(1), doc.lastChild)
+    assert.equal(editor.state.doc.lastChild.firstChild.type.name, 'attachment')
 })
 
 test('a selection spanning two paragraphs does not remove text or merge blocks', (t) => {

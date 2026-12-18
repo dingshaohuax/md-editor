@@ -2,7 +2,7 @@ import { DOMSerializer } from '@tiptap/pm/model'
 import { ReactRenderer } from '@tiptap/react'
 import { revealTabEvent, tabChangeEvent } from '../../scroll-target'
 import { Tab, Tabs } from '../tabs'
-import { changeTab, defaultTab, selectPanel, type TabAction } from './actions'
+import { changeTab, defaultTab, selectPanel, tabSelection, type TabAction } from './actions'
 import { TabHeader, type HeaderProps } from './header'
 
 // Panel visibility and ARIA links belong to this view, never the saved document.
@@ -22,6 +22,7 @@ export const EditableTab = Tab.extend({
 let nextId = 0
 
 export const EditableTabs = Tabs.extend({
+    addProseMirrorPlugins: () => [tabSelection],
     addNodeView() {
         return ({ editor, view, node, getPos }) => {
             const rendered = DOMSerializer.renderSpec(view.dom.ownerDocument, node.type.spec.toDOM!(node))
@@ -86,19 +87,28 @@ export const EditableTabs = Tabs.extend({
                 if (index !== -1 && index !== selected) select(index)
             }
 
-            function followSelection() {
+            function panelAtCaret(tabs: typeof node) {
                 if (!view.hasFocus()) return
                 const { $head } = view.state.selection
                 for (let depth = $head.depth; depth > 0; depth--) {
-                    if ($head.node(depth) === current && $head.before(depth) === getPos()) {
-                        show($head.index(depth))
-                        break
-                    }
+                    if ($head.node(depth) === tabs && $head.before(depth) === getPos()) return $head.index(depth)
                 }
+            }
+
+            function followSelection() {
+                const index = panelAtCaret(current)
+                if (index !== undefined) show(index)
+            }
+
+            // Focusing the start of a document can put the caret in its hidden first tab.
+            function alignCaret() {
+                const index = panelAtCaret(current)
+                if (index !== undefined && index !== selected && view.state.selection.empty) select(selected)
             }
 
             dom.addEventListener(revealTabEvent, reveal)
             editor.on('selectionUpdate', followSelection)
+            editor.on('focus', alignCaret)
             return {
                 dom,
                 contentDOM,
@@ -108,7 +118,8 @@ export const EditableTabs = Tabs.extend({
                         const initial = defaultTab(next)
                         const changedDefault = initial !== defaultTab(current) ||
                             next.child(initial).attrs.active !== current.child(initial).attrs.active
-                        selected = changedDefault ? initial : Math.min(selected, next.childCount - 1)
+                        // Undo can change the default without moving the caret or firing selectionUpdate.
+                        selected = panelAtCaret(next) ?? (changedDefault ? initial : Math.min(selected, next.childCount - 1))
                         header.updateProps({ tabs: next, selected })
                         queueMicrotask(syncPanels)
                     }
@@ -118,6 +129,7 @@ export const EditableTabs = Tabs.extend({
                 stopEvent: event => event.type !== 'mousemove' && header.element.contains(event.target as Node),
                 ignoreMutation: mutation => header.element.contains(mutation.target) || (mutation.type === 'attributes' && mutation.target === dom),
                 destroy() {
+                    editor.off('focus', alignCaret)
                     editor.off('selectionUpdate', followSelection)
                     dom.removeEventListener(revealTabEvent, reveal)
                     header.destroy()

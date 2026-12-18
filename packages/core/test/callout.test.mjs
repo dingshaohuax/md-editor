@@ -149,6 +149,15 @@ test('a fence inside a colon container may contain a literal closing marker', (t
   assert.equal(editor.getMarkdown(), source)
 })
 
+test('a callout can follow text and contain a closing marker inside list code', t => {
+  const editor = createEditor(t, 'x::: tip\n::: tip\n- ~~~md\n  :::\n  ~~~\n\nAfter.\n:::')
+  const [text, callout] = editor.state.doc.children
+  assert.equal(text.textContent, 'x::: tip')
+  assert.equal(callout.type.name, 'callout')
+  assert.equal(callout.firstChild.textContent, ':::')
+  assert.equal(callout.lastChild.textContent, 'After.')
+})
+
 test('a visually edited colon container expands its fence to preserve literal body text', (t) => {
   const editor = createEditor(t, ':::tip\n\nText\n\n:::')
   editor.view.dispatch(editor.state.tr.insertText(':::', 2, 6))

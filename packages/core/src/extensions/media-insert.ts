@@ -49,10 +49,10 @@ export function findMediaInsertionPosition(doc: Node, node: Node, position: numb
         return selection.to
     }
 
-    // The list handle can target the item instead of its first paragraph.
+    // Follow list handles to their first paragraph, but the first tab may be hidden.
     let block = node
     let start = position
-    while (!block.isTextblock && block.firstChild) {
+    while (!block.isTextblock && block.type.name !== 'tabs' && block.firstChild) {
         block = block.firstChild
         start += 1
     }

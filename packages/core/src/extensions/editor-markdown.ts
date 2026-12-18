@@ -3,8 +3,9 @@ import { Marked, Tokenizer } from 'marked'
 import { attachmentTitle } from './attachment-markdown.ts'
 import { tokenizeSizedImage } from './image-markdown.ts'
 import { serializeEditorInlineMarkdown } from './inline-math.ts'
-import { MediaListLexer, indentMediaListParagraph } from './media-list-markdown.ts'
+import { MediaListLexer, renderListItemMarkdown } from './media-list-markdown.ts'
 import { tokenizeMedia } from './media-markdown.ts'
+import { escapeLiteralTabs } from './tabs.ts'
 
 const EditorMarkdown = Markdown.extend({
     addOptions() {
@@ -48,17 +49,23 @@ const EditorMarkdown = Markdown.extend({
         }
     },
     onBeforeCreate(props) {
-        const hasMedia = Boolean(this.editor.schema.nodes.audio || this.editor.schema.nodes.video || this.editor.schema.nodes.attachment)
+        const { audio, video, attachment, codeBlock, tabs } = this.editor.schema.nodes
+        const normalizeLists = audio || video || attachment || codeBlock
         const { marked } = this.options
-        if ((hasMedia || this.editor.schema.nodes.codeBlock) && marked instanceof Marked) marked.Lexer = MediaListLexer
+        if (normalizeLists && marked instanceof Marked) marked.Lexer = MediaListLexer
 
         this.parent?.(props)
         const { manager } = this.storage
-        if (hasMedia) {
+        if (normalizeLists || tabs) {
             const render = manager.renderNodeToMarkdown.bind(manager)
-            manager.renderNodeToMarkdown = (node, parent, index, level, meta) => indentMediaListParagraph(
-                node, render(node, parent, index, level, meta), paragraph => render(paragraph, node, 0, level),
-            )
+            manager.renderNodeToMarkdown = (node, parent, index = 0, level, meta) => {
+                const markdown = render(node, parent, index, level, meta)
+                if (tabs && node.type === 'paragraph' && markdown.includes(':::')) {
+                    return escapeLiteralTabs(markdown, !!parent?.content?.[index + 1])
+                }
+                if (node.type !== 'listItem') return markdown
+                return renderListItemMarkdown(node, markdown, paragraph => render(paragraph, node, 0, level))
+            }
         }
         const hasInlineMath = !!this.editor.schema.nodes.inlineMath
         if (!hasInlineMath && !this.editor.schema.marks.textStyle && !this.editor.schema.marks.highlight) return

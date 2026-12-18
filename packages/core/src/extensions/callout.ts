@@ -3,6 +3,7 @@ import { closeHistory } from '@tiptap/pm/history'
 import type { Attrs, DOMOutputSpec } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
 import { Lexer, Tokenizer, getDefaults } from 'marked'
+import { containerLines, containerStart, containerWidth } from './markdown-container.ts'
 
 const labels = {
     note: 'Note',
@@ -22,7 +23,6 @@ const githubKindAliases: Partial<Record<CalloutKind, CalloutKind>> = { info: 'no
 
 const githubOpening = /^ {0,3}> ?\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\n|$)/
 const containerOpening = /^ {0,3}(:{3,})[ \t]*(note|tip|important|warning|caution|info|danger)(?=[ \t\[{\\\n])([^\n]*)\n/
-const containerStart = new RegExp(containerOpening.source, 'm')
 
 export function getKindOptions({ kind, syntax, opening }: Attrs): CalloutKind[] {
     if (syntax === 'github') return githubKinds
@@ -92,24 +92,6 @@ export function renderCallout(attrs: Attrs): DOMOutputSpec {
         ['div', { class: 'md-editor-callout-body' }, 0]]
 }
 
-function* containerClosingLines(source: string) {
-    let codeFence: string | undefined
-
-    for (const line of source.matchAll(/^ {0,3}(`{3,}|~{3,}|:{3,})([^\n]*)/gm)) {
-        const [, fence, rest] = line
-
-        if (codeFence) {
-            if (fence[0] === codeFence[0] && fence.length >= codeFence.length && !rest.trim()) {
-                codeFence = undefined
-            }
-        } else if (fence[0] !== ':') {
-            if (fence[0] !== '`' || !rest.includes('`')) codeFence = fence
-        } else if (!rest.trim()) {
-            yield line
-        }
-    }
-}
-
 function getContainerTitle(suffix: string): string | null {
     const value = suffix.trim()
     const bracketTitle = value.match(/^\[(.*)\](?:[ \t]*\{.*\})?$/)?.[1]
@@ -174,7 +156,7 @@ const Callout = Node.create({
     markdownTokenizer: {
         name: 'callout',
         level: 'block',
-        start: (source) => source.search(containerStart),
+        start: containerStart(containerOpening),
         tokenize(source, _tokens, lexer) {
             const alert = source.match(githubOpening)
             if (alert) {
@@ -198,20 +180,20 @@ const Callout = Node.create({
 
             const [openingLine, fence, kind, suffix] = container
             const remainder = source.slice(openingLine.length)
-            for (const end of containerClosingLines(remainder)) {
-                if (end[1].length < fence.length) continue
+            for (const line of containerLines(remainder)) {
+                if (line.title || line.marker.length < fence.length) continue
 
                 return {
                     type: 'callout',
-                    raw: source.slice(0, openingLine.length + end.index + end[0].length),
+                    raw: source.slice(0, openingLine.length + line.end),
                     attrs: {
                         kind,
                         syntax: 'container',
                         title: getContainerTitle(suffix),
                         opening: openingLine.trimEnd(),
-                        closing: end[0].trimEnd(),
+                        closing: line.indent + line.marker,
                     },
-                    tokens: lexer.blockTokens(remainder.slice(0, end.index)),
+                    tokens: lexer.blockTokens(remainder.slice(0, line.index)),
                 }
             }
         },
@@ -231,10 +213,7 @@ const Callout = Node.create({
         if (syntax === 'container') {
             let header = opening ?? `:::${kind ?? 'tip'}`
             const width = header.match(/:{3,}/)?.[0].length ?? 3
-            let minimumWidth = width
-            for (const line of containerClosingLines(body)) {
-                minimumWidth = Math.max(minimumWidth, line[1].length + 1)
-            }
+            const minimumWidth = containerWidth(body, width)
 
             let footer = closing ?? ':'.repeat(width)
             if (minimumWidth > width) {

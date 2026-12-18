@@ -87,7 +87,7 @@ export class MediaListLexer<ParserOutput = string, RendererOutput = string> exte
 
         // Tiptap reads the opening lines as inline content, including literal heading markers.
         const original = item.tokens[0]
-        if (original?.type === 'paragraph') {
+        if (original?.type === 'paragraph' && first?.type !== 'code') {
             const lines = body.split('\n')
             const text = lines.splice(0, original.raw.split('\n').length).join('\n').trim()
             const rest = this.lexItemBlocks(lines.join('\n'))
@@ -101,9 +101,13 @@ export class MediaListLexer<ParserOutput = string, RendererOutput = string> exte
     }
 }
 
-export function indentMediaListParagraph(node: JSONContent, markdown: string, render: (paragraph: JSONContent) => string): string {
+export function renderListItemMarkdown(node: JSONContent, markdown: string, render: (paragraph: JSONContent) => string): string {
     const first = node.content?.[0]
-    if (node.type !== 'listItem' || !first?.content?.some(child => isMedia(child.type) || child.type === 'attachment')) return markdown
+    // Keep the opening fence on the marker line so the list item isn't parsed as empty.
+    if (!first?.content?.length && node.content?.[1]?.type === 'codeBlock') {
+        return markdown.replace(/^(-|\d+\.) \n +(?=`{3,}|~{3,})/, '$1 ')
+    }
+    if (!first?.content?.some(child => isMedia(child.type) || child.type === 'attachment')) return markdown
 
     const paragraph = render(first)
     if (!paragraph.includes('\n')) return markdown
