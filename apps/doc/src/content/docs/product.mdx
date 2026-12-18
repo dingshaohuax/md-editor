@@ -36,14 +36,16 @@ import '../../styles/product-overview.css';
 
 ## 代码高亮
 
-```ts title="用 TypeScript 计算同一组数的平均值"
+```ts title="用 TypeScript 计算同一组数的平均值" {4}
 const values = [6, 8, 10]
 let sum = 0
 for (const value of values) sum += value
 const mean = sum / values.length // 8
 ```
 
-未标注语言的代码块默认显示为纯文本。指定 TypeScript、Python、SQL 等支持的语言后，关键字、数字和注释会用不同颜色显示。整段代码可直接复制。
+选好 TypeScript、Python、SQL 等语言后，编辑器会自动给关键字、数字和注释着色。未指定语言时，代码按纯文本显示。
+
+上例**高亮了计算平均值的最后一行**。在行首菜单里选「聚焦」，还能淡化其余行。展示改动时，用「新增」和「删除」对比前后差异，用「警告」和「错误」标出需要检查的行。[查看如何标记代码行](../playground-guide/#标记代码行)
 
 </section>
 </div>
