@@ -4,7 +4,10 @@ import { useContext } from 'react'
 import { LuCheck, LuChevronDown } from 'react-icons/lu'
 import CodeCopyButton from '../../components/code-copy-button'
 import { EditorControlsContext } from '../../components/editor-controls'
+import { codeForCopy } from './diff'
+import { diffTracking } from './diff-commands'
 import { codeLanguages, grammarAliases } from './grammars'
+import { CodeGutter, type CodeGutterProps } from './gutter'
 import { codeHighlighting } from './highlighting'
 import MarkdownCodeBlock from './markdown'
 
@@ -103,7 +106,7 @@ function CodeBlockToolbar({ readCode, ...languagePickerProps }: CodeBlockToolbar
 
 const EditableCodeBlock = MarkdownCodeBlock.extend({
     addProseMirrorPlugins() {
-        return [...(this.parent?.() ?? []), codeHighlighting(this.name)]
+        return [...(this.parent?.() ?? []), diffTracking(this.name), codeHighlighting(this.name)]
     },
 
     addNodeView() {
@@ -118,7 +121,7 @@ const EditableCodeBlock = MarkdownCodeBlock.extend({
                 className: 'md-editor-code-toolbar',
                 props: {
                     language: node.attrs.language,
-                    readCode: () => currentNode.textContent,
+                    readCode: () => codeForCopy(currentNode.textContent, currentNode.attrs.diffs),
                     onLanguageChange(language: string | null) {
                         const position = getPos()
                         if (!editor.isEditable || position === undefined || view.state.doc.nodeAt(position) !== currentNode) return
@@ -130,10 +133,19 @@ const EditableCodeBlock = MarkdownCodeBlock.extend({
             const toolbar = toolbarRenderer.element
             toolbar.contentEditable = 'false'
 
+            const body = ownerDocument.createElement('div')
+            body.className = 'md-editor-code-body'
             const pre = ownerDocument.createElement('pre')
             const code = ownerDocument.createElement('code')
+            const gutter = new ReactRenderer<unknown, CodeGutterProps>(CodeGutter, {
+                editor,
+                className: 'md-editor-code-gutter',
+                props: { editor, getPos, body, code, language: node.attrs.language, diffs: node.attrs.diffs },
+            })
+            gutter.element.contentEditable = 'false'
             pre.append(code)
-            dom.append(toolbar, pre)
+            body.append(gutter.element, pre)
+            dom.append(toolbar, body)
 
             function showLanguage(language: string | null) {
                 toolbarRenderer.updateProps({ language })
@@ -148,12 +160,19 @@ const EditableCodeBlock = MarkdownCodeBlock.extend({
                 update(nextNode) {
                     if (nextNode.type !== node.type) return false
                     if (nextNode.attrs.language !== currentNode.attrs.language) showLanguage(nextNode.attrs.language)
+                    if (nextNode.attrs.diffs !== currentNode.attrs.diffs || nextNode.attrs.language !== currentNode.attrs.language) {
+                        gutter.updateProps({ language: nextNode.attrs.language, diffs: nextNode.attrs.diffs })
+                    }
                     currentNode = nextNode
                     return true
                 },
-                stopEvent: ({ target }) => target instanceof Node && toolbar.contains(target),
-                ignoreMutation: ({ target, type }) => toolbar.contains(target) || (target === code && type === 'attributes'),
-                destroy: () => toolbarRenderer.destroy(),
+                stopEvent: ({ target }) => target instanceof Node && (toolbar.contains(target) || gutter.element.contains(target)),
+                ignoreMutation: ({ target, type }) => toolbar.contains(target) || gutter.element.contains(target)
+                    || (target === code && type === 'attributes'),
+                destroy() {
+                    gutter.destroy()
+                    toolbarRenderer.destroy()
+                },
             }
         }
     },

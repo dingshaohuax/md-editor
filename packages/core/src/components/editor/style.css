@@ -56,11 +56,6 @@
 
   @media (max-width: 62rem) {
     --md-editor-padding-inline: 0.875rem;
-
-    /* 编辑时只在左侧给六点手柄留空间。 */
-    &:is([contenteditable='true'], [data-md-editor-layout='editable']) {
-      --md-editor-padding-inline: 2rem 0.875rem;
-    }
   }
 }
 

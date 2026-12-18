@@ -38,7 +38,8 @@
   }
 }
 
-.md-editor-code-language-trigger > span {
+.md-editor-code-language-trigger > span,
+.md-editor-code-toolbar > span:not(.md-editor-code-copy-feedback) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -69,17 +70,185 @@
   color: var(--vizel-foreground-secondary);
 }
 
+.md-editor-code-body {
+  --code-gutter: 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  font: 0.875rem/1.6 var(--vizel-font-mono);
+}
+
 .md-editor-content .md-editor-code-block pre {
+  grid-area: 1 / 1;
   margin: 0;
-  padding: 0.75rem 1rem;
+  /* Use the original left inset for the controls, outside the horizontal scroller. */
+  margin-inline-start: var(--code-gutter);
+  padding-block: 0.75rem;
+  padding-inline: 0 1rem;
   overflow-x: auto;
   overflow-wrap: normal;
   white-space: pre;
-  font: 0.875rem/1.6 var(--vizel-font-mono);
+  font: inherit;
 
   & > code {
+    display: block;
     background: transparent;
     font: inherit;
+  }
+}
+
+.md-editor-code-gutter {
+  grid-area: 1 / 1;
+  /* Only the code determines the height, even when an edit removes the hovered row. */
+  contain: size;
+  overflow: clip;
+  pointer-events: none;
+  user-select: none;
+}
+
+.md-editor-code-rows {
+  display: grid;
+  grid-template-columns: 100%;
+  grid-auto-rows: 1lh;
+  align-content: start;
+  isolation: isolate;
+  padding-block: 0.75rem;
+
+  & > * {
+    grid-column: 1;
+  }
+}
+
+.md-editor-code-diff-add {
+  background: light-dark(#1a7f371c, #3fb95030);
+}
+
+.md-editor-code-diff-remove {
+  background: light-dark(#cf222e1c, #f8514930);
+}
+
+.md-editor-code-diff-highlight {
+  background: light-dark(#0969da1a, #58a6ff2b);
+}
+
+.md-editor-code-diff-focus {
+  background: light-dark(#8250df12, #bc8cff21);
+}
+
+.md-editor-code-diff-warning {
+  background: light-dark(#ffcc0040, #e3b34136);
+}
+
+.md-editor-code-diff-error {
+  background: light-dark(#ff323232, #ff55554d);
+}
+
+.md-editor-code-dimmed,
+.md-editor-code-rows:has(> .md-editor-code-diff-focus) > div:not(.md-editor-code-diff-focus, :hover, :focus-within, :has([aria-expanded='true'])) {
+  opacity: 0.45;
+}
+
+.md-editor-code-rows button, .md-editor-code-menu button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0.3rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.md-editor-code-rows svg, .md-editor-code-menu svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  stroke-width: 2.5;
+}
+
+.md-editor-code-diff-add, .md-editor-code-menu [data-action='add'] {
+  color: light-dark(#16723a, #7ee787);
+}
+
+.md-editor-code-diff-remove, .md-editor-code-menu [data-action='remove'] {
+  color: light-dark(#b42332, #ff948b);
+}
+
+.md-editor-code-diff-highlight, .md-editor-code-menu [data-action='highlight'] {
+  color: light-dark(#0961bf, #79c0ff);
+}
+
+.md-editor-code-diff-focus, .md-editor-code-menu [data-action='focus'] {
+  color: light-dark(#6e40c9, #d2a8ff);
+}
+
+.md-editor-code-diff-warning, .md-editor-code-menu [data-action='warning'] {
+  color: light-dark(#895700, #ffda72);
+}
+
+.md-editor-code-diff-error, .md-editor-code-menu [data-action='error'] {
+  color: light-dark(#b30c27, #ffafa6);
+}
+
+.md-editor-code-rows :is(.md-editor-code-sign, .md-editor-code-more) {
+  display: grid;
+  place-items: center;
+  inline-size: var(--code-gutter);
+  block-size: 1lh;
+}
+
+.md-editor-code-rows .md-editor-code-more {
+  color: var(--vizel-foreground-secondary);
+}
+
+/* Extend touch targets into unused space, behind the buttons of adjacent rows. */
+.md-editor-code-rows button:is(.md-editor-code-sign, .md-editor-code-more) {
+  position: relative;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -0.3rem 0;
+    z-index: -1;
+  }
+}
+
+.md-editor-code-rows button:is(:hover, [aria-pressed='true'], [aria-expanded='true']),
+.md-editor-code-menu button:is(:hover, [aria-pressed='true']) {
+  background: color-mix(in srgb, currentColor 15%, var(--vizel-background));
+}
+
+.md-editor-code-positioner {
+  z-index: var(--vizel-z-popover);
+}
+
+.md-editor-code-menu {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, auto);
+  grid-auto-flow: column;
+  gap: 0.125rem;
+  box-sizing: border-box;
+  inline-size: min(15rem, var(--available-width, calc(100vw - 1rem)));
+  padding: 0.25rem;
+  background: var(--vizel-background);
+  color: var(--vizel-foreground);
+  border: 1px solid var(--vizel-border);
+  border-radius: 0.625rem;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 16%);
+  font-size: 0.875rem;
+
+  & button {
+    gap: 0.25rem;
+    min-height: 2.5rem;
+    white-space: nowrap;
+  }
+
+  & [data-action='clear'] {
+    grid-area: 3 / 1 / 4 / -1;
+    color: var(--vizel-foreground-secondary);
   }
 }
 

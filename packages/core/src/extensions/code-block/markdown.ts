@@ -1,5 +1,6 @@
 import { CodeBlock } from '@tiptap/extension-code-block'
 import { Lexer } from 'marked'
+import { parseCodeDiffs, type CodeLineMark } from './diff.ts'
 
 export function renderFencedCode(code: string, language: string): string {
     // A backtick fence cannot have backticks in its info string.
@@ -14,19 +15,38 @@ export function renderFencedCode(code: string, language: string): string {
 }
 
 const MarkdownCodeBlock = CodeBlock.extend({
+    addAttributes() {
+        return {
+            ...this.parent?.(),
+            diffs: { default: null, rendered: false, parseHTML: () => null, keepOnSplit: false },
+        }
+    },
     parseMarkdown(token, helpers) {
         // Tiptap checks for the fence at offset zero, even when Marked accepted an indented opener.
         const raw = token.raw ?? ''
         const indent = /^ {1,3}(?=```|~~~)/.exec(raw)?.[0]
-        if (!indent) return this.parent!(token, helpers)
-
-        // Marked 17 only strips full indents on backtick fences. Start with its raw body for both kinds.
-        const body = Lexer.rules.block.gfm.fences.exec(raw)?.[3] ?? token.text ?? ''
-        const text = body.replace(new RegExp(`^ {1,${indent.length}}`, 'gm'), '')
-        return this.parent!({ ...token, raw: raw.slice(indent.length), text }, helpers)
+        if (indent) {
+            // Marked 17 only strips full indents on backtick fences. Start with its raw body for both kinds.
+            const body = Lexer.rules.block.gfm.fences.exec(raw)?.[3] ?? token.text ?? ''
+            const text = body.replace(new RegExp(`^ {1,${indent.length}}`, 'gm'), '')
+            token = { ...token, raw: raw.slice(indent.length), text }
+        }
+        const { code, diffs } = parseCodeDiffs(token.text ?? '', token.lang ?? null)
+        if (!diffs) return this.parent!(token, helpers)
+        const node = this.parent!({ ...token, text: code }, helpers)
+        return Array.isArray(node) ? node : { ...node, attrs: { ...node.attrs, diffs } }
     },
     renderMarkdown(node, helpers) {
-        return renderFencedCode(helpers.renderChildren(node.content ?? []), node.attrs?.language ?? '')
+        let code = helpers.renderChildren(node.content ?? [])
+        const diffs: CodeLineMark[] | null = node.attrs?.diffs
+        if (diffs?.length) {
+            const lines = code.split('\n')
+            for (const { line, suffix } of diffs) {
+                if (line >= 0 && line < lines.length) lines[line] = lines[line].replace(/(?=\r?$)/, () => suffix)
+            }
+            code = lines.join('\n')
+        }
+        return renderFencedCode(code, node.attrs?.language ?? '')
     },
 })
 

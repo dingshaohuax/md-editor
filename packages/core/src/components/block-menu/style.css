@@ -63,6 +63,15 @@
   transition-property: background-color, color;
 }
 
+/* Keep the grip in the reading margin without moving the document on edit. */
+@media (max-width: 62rem) {
+  .md-editor .vizel-drag-handle:not([data-md-editor-table-target='cell']) {
+    --md-editor-drag-handle-gap: 0px;
+    inline-size: var(--md-editor-padding-inline, 0.875rem);
+    padding-inline: 0;
+  }
+}
+
 /* Extend the corner's hover area into the top margin, above the first cell. */
 .md-editor-content[contenteditable='true'] .md-editor-table-menu-handle::after {
   position: absolute;

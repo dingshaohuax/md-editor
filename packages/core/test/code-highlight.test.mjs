@@ -7,8 +7,10 @@ import { EditorState } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
 import highlightJs from 'highlight.js/lib/core'
 import { common, createLowlight } from 'lowlight'
+import { setLineDiff } from '../src/extensions/code-block/diff-commands.ts'
 import { codeLanguages, loadHighlighter, resolveHighlightLanguage } from '../src/extensions/code-block/grammars.ts'
 import { codeHighlighting } from '../src/extensions/code-block/highlighting.ts'
+import MarkdownCodeBlock from '../src/extensions/code-block/markdown.ts'
 
 test('lazy highlighting retains the common languages and their fence aliases', () => {
   const commonLanguages = Object.keys(common).filter(id => id !== 'plaintext')
@@ -42,7 +44,7 @@ test('lazy highlighting preserves tokens for embedded code', async () => {
   }
 })
 
-const schema = getSchema([StarterKit])
+const schema = getSchema([StarterKit.configure({ codeBlock: false }), MarkdownCodeBlock])
 const code = (language, text = 'function greet() { return "hello" }') => schema.node('codeBlock', { language }, schema.text(text))
 const paragraph = schema.node('paragraph', null, schema.text('before'))
 
@@ -102,6 +104,48 @@ test('paragraph edits shift highlights without searching the entire document', a
   }
   check(view.state.tr.insertText('x', 1).insertText('y', 2))
   check(view.state.tr.addMark(1, 3, schema.marks.bold.create()))
+})
+
+test('changing line marks preserves syntax highlighting without rescanning the document', async t => {
+  const view = await mountHighlighting(t, code('js'), paragraph)
+  const colors = view.decorations()
+  assert.ok(colors.find().length)
+  const tr = setLineDiff(view.state, 0, 0, 0, 'add')
+  const scan = t.mock.method(tr.doc, 'nodesBetween')
+  view.dispatch(tr)
+  assert.equal(scan.mock.callCount(), 0)
+  assert.ok(view.decorations().eq(colors))
+  assert.equal(view.state.doc.firstChild.attrs.diffs[0].kind, 'add')
+})
+
+test('focus dims only the gaps between focused rows in the same block, including before syntax loads', () => {
+  const plugin = codeHighlighting('codeBlock')
+  const diffs = [0, 2, 3, 5].map(line => ({ line, kind: 'focus', suffix: ' // [!code focus]' }))
+  const focused = schema.node('codeBlock', { language: 'js', diffs }, schema.text('a\nb\nc\nd\ne\nf'))
+  const state = EditorState.create({ doc: schema.node('doc', null, [code('js'), focused, code('js')]), plugins: [plugin] })
+  const dimmed = plugin.props.decorations(state).find()
+  assert.deepEqual(dimmed.map(({ from, to }) => state.doc.textBetween(from, to)), ['b', 'e'])
+  assert.ok(dimmed.every(({ type }) => type.attrs.class === 'md-editor-code-dimmed'))
+})
+
+test('setting, replacing and undoing focus updates dimming while retaining syntax colors', async t => {
+  const view = await mountHighlighting(t, code('js', 'const a = 1\nb()\nc()\nd()\ne()'), code('js'))
+  const colors = view.decorations()
+  const dimmed = () => view.decorations().find()
+    .filter(({ type }) => type.attrs.class === 'md-editor-code-dimmed')
+    .map(({ from, to }) => view.state.doc.textBetween(from, to))
+  const tr = setLineDiff(view.state, 0, 1, 2, 'focus')
+  const scan = t.mock.method(tr.doc, 'nodesBetween')
+  view.dispatch(tr)
+  assert.equal(scan.mock.callCount(), 0)
+  assert.deepEqual(dimmed(), ['const a = 1', 'd()\ne()'])
+  assert.ok(view.decorations().find().some(({ from, type }) => from === 1 && type.attrs.class === 'hljs-keyword'))
+  view.dispatch(setLineDiff(view.state, 0, 1, 2, 'warning'))
+  assert.ok(view.decorations().eq(colors))
+  assert.ok(undo(view.state, view.dispatch))
+  assert.deepEqual(dimmed(), ['const a = 1', 'd()\ne()'])
+  view.dispatch(setLineDiff(view.state, 0, 1, 2, 'clear'))
+  assert.ok(view.decorations().eq(colors))
 })
 
 test('choosing and clearing a language toggles highlighting without extra undo steps', async t => {
