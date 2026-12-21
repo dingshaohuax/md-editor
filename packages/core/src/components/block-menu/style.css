@@ -23,7 +23,8 @@
 .md-editor .vizel-drag-handle {
   --md-editor-drag-handle-gap: 4px;
   --md-editor-drag-handle-fill: 6%;
-  background-color: color-mix(in srgb, var(--vizel-foreground) var(--md-editor-drag-handle-fill), var(--vizel-background));
+  --md-editor-drag-handle-bg: color-mix(in srgb, var(--vizel-foreground) var(--md-editor-drag-handle-fill), var(--vizel-background));
+  background-color: var(--md-editor-drag-handle-bg);
 
   &:is(:hover, [aria-expanded='true']) {
     --md-editor-drag-handle-fill: 10%;
@@ -63,12 +64,33 @@
   transition-property: background-color, color;
 }
 
-/* Keep the grip in the reading margin without moving the document on edit. */
+/* 窄屏只缩小六点图标和底色，保留原有点击区域。 */
 @media (max-width: 62rem) {
   .md-editor .vizel-drag-handle:not([data-md-editor-table-target='cell']) {
     --md-editor-drag-handle-gap: 0px;
-    inline-size: var(--md-editor-padding-inline, 0.875rem);
+    inline-size: var(--md-editor-padding-inline, 1rem);
     padding-inline: 0;
+  }
+
+  .md-editor button.vizel-drag-handle {
+    background-color: transparent;
+
+    /* 单元格按钮比正文边距宽，靠近单元格放置以免首列图标被裁切。 */
+    &[data-md-editor-table-target='cell'] {
+      justify-content: flex-end;
+    }
+
+    & .vizel-drag-handle-grip {
+      inline-size: 0.625rem;
+      block-size: 1.25rem;
+      border-radius: 0.1875rem;
+      background-color: var(--md-editor-drag-handle-bg);
+
+      & svg {
+        inline-size: 0.75rem;
+        block-size: 0.75rem;
+      }
+    }
   }
 }
 
