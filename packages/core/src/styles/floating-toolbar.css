@@ -26,11 +26,12 @@
   cursor: pointer;
 }
 
-/* 带文字的菜单按钮宽度随内容增长。 */
+/* 图标按钮保持方形，带文字的按钮随内容加宽。 */
 :is(.md-editor-image-menu, .md-editor-media-menu, .md-editor-math-menu) > button {
   grid-auto-flow: column;
   gap: 0.25rem;
   width: auto;
+  min-inline-size: 1.75rem;
   padding-inline: 0.375rem;
   font: inherit;
   font-size: 0.8125rem;

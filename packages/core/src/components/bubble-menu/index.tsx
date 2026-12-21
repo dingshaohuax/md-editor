@@ -295,18 +295,16 @@ export default function MyBubbleMenu({ editor, scrollTarget, portalContainer, di
                 aria-label="公式操作"
                 shouldShow={(context) => hasMenuFocus(context) && isMathSelection(context.state.selection)}
             >
-                <button type="button" onClick={() => {
+                <button type="button" aria-label="删除公式" title="删除公式" onClick={() => {
                     if (editor.isEditable && isMathSelection(editor.state.selection)) editor.chain().focus().deleteSelection().run()
                 }}>
                     <LuTrash2 aria-hidden="true" />
-                    删除
                 </button>
-                <button type="button" onClick={() => {
+                <button type="button" aria-label="编辑公式" title="编辑公式" onClick={() => {
                     const { selection } = editor.state
                     if (isMathSelection(selection)) onEditMath(selection.node, selection.from)
                 }}>
                     <LuPencil aria-hidden="true" />
-                    编辑
                 </button>
                 <button type="button" disabled={!mathConversion || !!mathConversion.disabledReason} title={mathConversion?.disabledReason} onClick={convertMath}>
                     <LuArrowRightLeft aria-hidden="true" />

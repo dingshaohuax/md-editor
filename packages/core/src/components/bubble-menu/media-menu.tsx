@@ -3,7 +3,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { NodeSelection, Selection } from '@tiptap/pm/state'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { LuImagePlus, LuMoveHorizontal, LuPencil, LuTrash2 } from 'react-icons/lu'
+import { LuArrowRightLeft, LuMoveHorizontal, LuTrash2 } from 'react-icons/lu'
 import { createEditorAsset } from '../../extensions/editor-asset'
 import type { MediaKind } from '../../extensions/media'
 import type { MediaWidth } from '../../extensions/media-width'
@@ -155,7 +155,9 @@ export default function MediaMenu({ editor, viewportPaddingTop, portalContainer,
 
     const kind = target?.kind ?? 'image'
     const label = labels[kind]
-    const ReplaceIcon = kind === 'image' ? LuImagePlus : LuPencil
+    const replaceLabel = `替换${label}`
+    const widthLabel = `调整${label}宽度`
+    const deleteLabel = `删除${label}`
 
     return (
         <>
@@ -193,24 +195,21 @@ export default function MediaMenu({ editor, viewportPaddingTop, portalContainer,
                                 scheduleClose()
                             }}
                         >
-                            <button type="button" aria-label={`替换${label}`} onClick={() => runAction(({ kind, position }) => {
+                            <button type="button" aria-label={replaceLabel} title={replaceLabel} onClick={() => runAction(({ kind, position }) => {
                                 if (kind === 'image') onReplaceImage(position)
                                 else onReplaceMedia(kind, position)
                             })}>
-                                <ReplaceIcon aria-hidden="true" />
-                                替换
+                                <LuArrowRightLeft aria-hidden="true" />
                             </button>
-                            <button type="button" aria-label={`调整${label}宽度`} onClick={() => runAction(openWidthDialog)}>
+                            <button type="button" aria-label={widthLabel} title={widthLabel} onClick={() => runAction(openWidthDialog)}>
                                 <LuMoveHorizontal aria-hidden="true" />
-                                宽度
                             </button>
                             {target && renderAssetActions?.(createEditorAsset(editor, target.kind, target.node,
                                 () => getFrameTarget(editor, target.frame)?.position))}
-                            <button type="button" aria-label={`删除${label}`} onClick={() => runAction(({ position, node }) => {
+                            <button type="button" aria-label={deleteLabel} title={deleteLabel} onClick={() => runAction(({ position, node }) => {
                                 editor.chain().focus().deleteRange({ from: position, to: position + node.nodeSize }).run()
                             })}>
                                 <LuTrash2 aria-hidden="true" />
-                                删除
                             </button>
                         </Popover.Popup>
                     </Popover.Positioner>
