@@ -91,6 +91,8 @@
 
   & > code {
     display: block;
+    /* 横向滚动后，短行右侧的空白仍属于代码行。 */
+    min-inline-size: max-content;
     background: transparent;
     font: inherit;
   }

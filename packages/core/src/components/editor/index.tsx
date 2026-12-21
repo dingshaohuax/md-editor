@@ -35,6 +35,7 @@ import BubbleMenu from '../bubble-menu'
 import { EditorControlsContext } from '../editor-controls'
 import MathBlockDialog, { type MathDraft } from '../math-block-dialog'
 import MediaDialog from '../media-dialog'
+import { selectBlockOnPadding } from './block-selection'
 
 const starterKit = StarterKit.configure({
     heading: false,
@@ -214,6 +215,7 @@ function Editor({
                 return event.key === 'Enter' && !event.isComposing && isMathSelection(selection) && editMath(selection.node, selection.from)
             },
             handleDOMEvents: {
+                mousedown: selectBlockOnPadding,
                 contextmenu: (view, event) => {
                     if (!view.editable || view.composing || event.button === 2) return false
 

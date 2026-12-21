@@ -157,7 +157,10 @@
 }
 
 .md-editor-theme {
-  & .md-editor-content .md-editor-block-highlight {
+  /* 打开六点菜单后编辑器失焦，此时只高亮菜单的目标块。 */
+  & .md-editor-content .md-editor-block-highlight,
+  & .md-editor-content[contenteditable='true'].ProseMirror-focused
+    :is(blockquote, .md-editor-callout, .md-editor-code-block, .md-editor-tabs).ProseMirror-selectednode {
     background-color: var(--vizel-primary-bg);
     border-radius: 0.25rem;
     box-shadow: 0 0 0 2px var(--vizel-primary-bg);

@@ -266,6 +266,8 @@
   }
 }
 
+/* 选中外层容器时，不给其中的图片单独画选中框。 */
+.md-editor-content .ProseMirror-selectednode [data-node='image'] [data-resize-wrapper] img,
 .md-editor-content[contenteditable='false'] .ProseMirror-selectednode:is([data-node='image'], [data-node='audio'], [data-node='video']),
 .md-editor-content[contenteditable='false'] .ProseMirror-selectednode [data-resize-wrapper] img {
   outline: none;
