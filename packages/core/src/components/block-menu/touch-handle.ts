@@ -12,7 +12,7 @@ export function isCalloutHeaderGap(event: MouseEvent): boolean {
     return !!header && !!body && event.clientY >= header.getBoundingClientRect().bottom && event.clientY < body.getBoundingClientRect().top
 }
 
-export function installTouchHandle(view: EditorView, handle: HTMLButtonElement, dragHandle: DragHandle): () => void {
+export function installTouchHandle(view: EditorView, handle: HTMLButtonElement, dragHandle: DragHandle, setPointerX: (x: number) => void): () => void {
     const { dom } = view
     const { ownerDocument } = dom
     const browser = ownerDocument.defaultView!
@@ -46,6 +46,7 @@ export function installTouchHandle(view: EditorView, handle: HTMLButtonElement, 
         const { x, y, time } = tap
         tap = null
         if (event.timeStamp - time > 500 || Math.hypot(event.clientX - x, event.clientY - y) > 10) return
+        setPointerX(x)
         dragHandle.updateTarget(view, { x, y })
     }
 

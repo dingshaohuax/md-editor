@@ -80,10 +80,20 @@
   overflow-wrap: anywhere;
 }
 
+/* 编辑时在容器内给子块手柄留出一列，窄屏使用小号手柄。 */
+.md-editor-content[contenteditable='true'] {
+  --md-editor-child-inset: 2.375rem;
+
+  @media (max-width: 62rem) {
+    --md-editor-child-inset: 1.375rem;
+  }
+}
+
 .md-editor-content blockquote {
   margin-block: 1rem;
   margin-inline: 0;
   padding: 0.625rem 0.875rem;
+  padding-inline-start: var(--md-editor-child-inset, 0.875rem);
   border-inline-start: 3px solid color-mix(in oklab, var(--vizel-primary) 65%, var(--vizel-background));
   border-start-end-radius: var(--vizel-radius-lg);
   border-end-end-radius: var(--vizel-radius-lg);

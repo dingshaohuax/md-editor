@@ -36,7 +36,11 @@ function blockHighlights(doc: Node, { pos, node, tableTarget }: HighlightTarget)
     return DecorationSet.create(doc, highlights)
 }
 
-export function createBlockMenuPlugin(element: HTMLButtonElement, controller: ReturnType<typeof DragHandlePlugin>): Plugin<DecorationSet> {
+export function createBlockMenuPlugin(
+    element: HTMLButtonElement,
+    controller: ReturnType<typeof DragHandlePlugin>,
+    setPointerX: (x: number) => void,
+): Plugin<DecorationSet> {
     return new Plugin<DecorationSet>({
         key: blockHighlightKey,
         state: {
@@ -50,10 +54,14 @@ export function createBlockMenuPlugin(element: HTMLButtonElement, controller: Re
         props: {
             decorations: state => blockHighlightKey.getState(state),
             handleDOMEvents: {
-                mousemove: (_, event) => element.hasAttribute('data-md-editor-touch') || isCalloutHeaderGap(event),
+                mousemove: (_, event) => {
+                    if (element.hasAttribute('data-md-editor-touch') || isCalloutHeaderGap(event)) return true
+                    setPointerX(event.clientX)
+                    return false
+                },
                 mouseleave: () => element.hasAttribute('data-md-editor-touch'),
             },
         },
-        view: view => ({ destroy: installTouchHandle(view, element, controller) }),
+        view: view => ({ destroy: installTouchHandle(view, element, controller, setPointerX) }),
     })
 }

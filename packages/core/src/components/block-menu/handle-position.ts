@@ -1,4 +1,14 @@
+import type { RuleContext } from '@tiptap/extension-drag-handle'
+
 const textRows = 'p, h1, h2, h3, h4, h5, h6, .md-editor-callout-title'
+
+// posAtCoords 会把容器左侧的留白也算作段落。把边线附近留给整块，
+// 其余空间仍可命中子块，包括列表标记和任务复选框。
+export function isInContainerGutter({ depth, view, pos }: RuleContext, x: number): boolean {
+    if (depth === 1) return false
+    const container = view.nodeDOM(pos)?.parentElement?.closest('blockquote, .md-editor-callout, .md-editor-tabs')
+    return !!container && x < container.getBoundingClientRect().left + 8
+}
 
 // 列表和引用可能包含多行甚至多个块，只沿着第一个子块找首行。
 function firstRow(block: Element): Element | null {

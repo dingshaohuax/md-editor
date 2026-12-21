@@ -27,7 +27,7 @@ import {
 import { defaultDiagramCode } from '../../extensions/diagram'
 import { canPlaceMath, inlineInsertionRange, type MathRanges } from '../../extensions/math-edit'
 import { findMediaInsertionPosition, type MediaInsertionKind } from '../../extensions/media-insert'
-import { firstRowHandleOffset } from './handle-position'
+import { firstRowHandleOffset, isInContainerGutter } from './handle-position'
 import { createBlockMenuPlugin, setBlockMenuHighlight } from './plugin'
 import { blockInsertionRange, getBlockMenuNode, insertBlock, insertTabs, turnIntoBlock } from './target'
 
@@ -112,9 +112,9 @@ export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHa
     const dragHandle = createVizelDragHandleExtension({ locale: blockMenuLocale })
     let handle: HTMLButtonElement | undefined
     let targetsCell = false
+    let pointerX = Infinity
     let targetBlock: Element | null = null
     let currentTarget: Parameters<NonNullable<DragHandlePluginProps['onNodeChange']>>[0] | null = null
-    let containerBlock: Element | null = null
 
     return dragHandle.extend({
         addProseMirrorPlugins() {
@@ -132,7 +132,7 @@ export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHa
                 dragImageProperties: options.dragImageProperties,
             })
 
-            return [createBlockMenuPlugin(element, controller), controller.plugin]
+            return [createBlockMenuPlugin(element, controller, x => { pointerX = x }), controller.plugin]
         },
     }).configure({
         render() {
@@ -179,27 +179,22 @@ export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHa
 
             const target = change.node ? change.editor.view.nodeDOM(change.pos) : null
             targetBlock = target?.nodeType === 1 ? target as Element : null
-            containerBlock = !role ? targetBlock?.parentElement?.closest('.md-editor-callout, .md-editor-tabs') ?? null : null
             const listItem = name === 'listItem' || name === 'taskItem'
             handle?.classList.toggle('is-visible', !!change.node)
             handle?.classList.toggle('is-list-target', listItem || name === 'bulletList' || name === 'orderedList' || name === 'taskList')
-            handle?.classList.toggle('is-marker-list-target', listItem && !containerBlock)
+            handle?.classList.toggle('is-marker-list-target', listItem)
         },
         getReferencedVirtualElement() {
-            const touch = handle?.hasAttribute('data-md-editor-touch')
-            if (!targetBlock || (!containerBlock && !touch)) return null
-            const block = targetBlock
-            const card = containerBlock
-            const editorDom = currentTarget?.editor.view.dom
             const button = handle
+            const block = targetBlock
+            const editorDom = currentTarget?.editor.view.dom
+            if (!block || !button?.hasAttribute('data-md-editor-touch') || !editorDom) return null
+
             const centerOnCell = targetsCell
             return {
                 contextElement: block,
                 getBoundingClientRect() {
                     const rect = block.getBoundingClientRect()
-                    const left = card?.getBoundingClientRect().left ?? rect.left
-                    if (!touch || !button || !editorDom) return new DOMRect(left, rect.top, 0, rect.height)
-
                     const viewport = block.ownerDocument.defaultView?.visualViewport
                     const editorRect = editorDom.getBoundingClientRect()
                     const top = Math.max(editorRect.top, viewport?.offsetTop ?? 0)
@@ -208,7 +203,7 @@ export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHa
                     const height = button.offsetHeight
                     const offset = centerOnCell ? (rect.height - height) / 2 : 0
                     const y = Math.max(top, Math.min(rect.top + offset, bottom - height))
-                    return new DOMRect(left, y - offset, 0, rect.height)
+                    return new DOMRect(rect.left, y - offset, 0, rect.height)
                 },
             }
         },
@@ -217,6 +212,10 @@ export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHa
             defaultRules: false,
             rules: [
                 ...defaultRules.filter(({ id }) => id !== 'tableStructure'),
+                {
+                    id: 'containerGutter',
+                    evaluate: context => isInContainerGutter(context, pointerX) ? 1000 : 0,
+                },
                 {
                     id: 'tabPanel',
                     // A panel belongs to its tabs block. Its content can still be moved independently.

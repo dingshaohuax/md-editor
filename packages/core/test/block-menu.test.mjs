@@ -5,7 +5,7 @@ import { TableMap } from '@tiptap/pm/tables'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { createVizelTableExtensions, vizelDefaultNodeTypes } from '@vizel/core'
-import { firstRowHandleOffset } from '../src/components/block-menu/handle-position.ts'
+import { firstRowHandleOffset, isInContainerGutter } from '../src/components/block-menu/handle-position.ts'
 import { createBlockMenuPlugin, setBlockMenuHighlight } from '../src/components/block-menu/plugin.ts'
 import { insertBlock, insertTabs, turnIntoBlock } from '../src/components/block-menu/target.ts'
 import { Attachment } from '../src/extensions/attachment.ts'
@@ -44,6 +44,23 @@ test('nested content accounts for its inset and narrow screens keep the block to
     assert.equal(firstRowHandleOffset(quote, 28), 8)
     quote.ownerDocument.defaultView.matchMedia = () => ({ matches: false })
     assert.equal(firstRowHandleOffset(quote, 28), 0)
+})
+
+test('the left edge targets the nearest container without taking over its child handle', () => {
+    // A quote inside a callout has three targets on the same line.
+    const container = (selector, left) => ({
+        closest: selectors => selectors.split(', ').includes(selector) ? { getBoundingClientRect: () => ({ left }) } : null,
+    })
+    const parents = [null, container('.md-editor-callout', 32), container('blockquote', 74)]
+    const view = { nodeDOM: pos => ({ parentElement: parents[pos] }) }
+    const candidates = [2, 1, 0].map(pos => ({ pos, depth: pos + 1, view }))
+    const target = x => candidates.find(context => !isInContainerGutter(context, x)).depth
+
+    assert.equal(target(30), 1) // Outside the callout.
+    assert.equal(target(36), 1) // Callout border.
+    assert.equal(target(60), 2) // Quote handle inside the callout.
+    assert.equal(target(77), 2) // Quote border.
+    assert.equal(target(100), 3) // Paragraph handle inside the quote.
 })
 
 function openSecondBlock(t, ...texts) {
