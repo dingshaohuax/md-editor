@@ -4,6 +4,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import type { TableRect } from '@tiptap/pm/tables'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Editor } from '@tiptap/react'
+import { selectBlockOnPadding } from '../editor/block-selection.ts'
 import { installTouchHandle, isCalloutHeaderGap } from './touch-handle.ts'
 
 type HighlightTarget = { pos: number; node: Node; tableTarget: TableRect | null }
@@ -54,6 +55,13 @@ export function createBlockMenuPlugin(
         props: {
             decorations: state => blockHighlightKey.getState(state),
             handleDOMEvents: {
+                mousedown: (view, event) => {
+                    if (!selectBlockOnPadding(view, event)) return false
+                    // 取消尚未执行的悬停定位，触屏已在 pointerdown 时清除。
+                    if (!element.hasAttribute('data-md-editor-touch')) controller.clearTarget()
+                    controller.updateTarget(view, view.state.selection.from)
+                    return true
+                },
                 mousemove: (_, event) => {
                     if (element.hasAttribute('data-md-editor-touch') || isCalloutHeaderGap(event)) return true
                     setPointerX(event.clientX)

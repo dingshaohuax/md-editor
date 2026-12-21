@@ -2,12 +2,11 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 
 const blocks = 'blockquote, .md-editor-callout, .md-editor-code-block, .md-editor-tabs'
-const padding = [
+export const blockPadding = [
     blocks,
     '.md-editor-callout-body',
     '.md-editor-code-body',
     '.md-editor-code-body > pre',
-    '.md-editor-tabs-body',
     '.md-editor-tab',
 ].join(', ')
 
@@ -30,7 +29,7 @@ export function selectBlockOnPadding(view: EditorView, event: MouseEvent): boole
     // 只处理直接命中容器的留白，行尾仍由段落或 code 定位光标。
     const target = event.target as Element | null
     if (target?.nodeType !== 1) return false
-    if (!target.matches(padding)) {
+    if (!target.matches(blockPadding)) {
         prepareTextClick(view, target, event)
         return false
     }

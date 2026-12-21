@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { getSchema } from '@tiptap/core'
 import { EditorState, NodeSelection } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
+import { createBlockMenuPlugin } from '../src/components/block-menu/plugin.ts'
 import { selectBlockOnPadding } from '../src/components/editor/block-selection.ts'
 import Callout from '../src/extensions/callout.ts'
 import { Tab, Tabs } from '../src/extensions/tabs.ts'
@@ -78,6 +79,20 @@ test('padding belongs to the closest block, including nested containers and the 
     const tabsView = mount(doc, group, inner.nodeSize)
     assert.ok(press(tabsView, element('.md-editor-tab', group)))
     assert.equal(tabsView.state.selection.node, tabs)
+})
+
+test('touching nested padding targets the selected block without looking up a nearby paragraph', () => {
+    const card = element('.md-editor-callout', element('blockquote'))
+    const view = mount(schema.node('doc', null, schema.node('blockquote', null, callout)), card, 1)
+    let handlePos
+    const plugin = createBlockMenuPlugin(
+        { hasAttribute: name => name === 'data-md-editor-touch' },
+        { updateTarget: (_, target) => { handlePos = target } },
+    )
+    const event = { target: element('.md-editor-callout-body', card), button: 0, preventDefault() {} }
+    assert.ok(plugin.props.handleDOMEvents.mousedown(view, event))
+    assert.equal(view.state.selection.node, callout)
+    assert.equal(handlePos, view.state.selection.from)
 })
 
 test('text, controls, modified clicks, composition and read-only mode keep their normal behavior', () => {

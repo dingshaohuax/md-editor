@@ -8,6 +8,7 @@ import './style.css'
 
 interface DocumentSidebarProps {
   id: string
+  inert: boolean
   nodes: PlaygroundDocumentNode[] | null
   loading: boolean
   fallback?: ReactNode
@@ -33,7 +34,7 @@ const sensors = [PointerSensor.configure({
     : [new PointerActivationConstraints.Distance({ value: 5 })],
 })]
 
-type DocumentBranchProps = Omit<DocumentSidebarProps, 'id' | 'nodes' | 'loading' | 'fallback' | 'onMoveDocument'> & {
+type DocumentBranchProps = Omit<DocumentSidebarProps, 'id' | 'inert' | 'nodes' | 'loading' | 'fallback' | 'onMoveDocument'> & {
   node: PlaygroundDocumentNode
   ancestors: readonly number[]
   dropTarget: DropTarget | null
@@ -189,7 +190,7 @@ function DocumentDragPreview({ node, selectedId }: { node: PlaygroundDocumentNod
   )
 }
 
-export default function DocumentSidebar({ id, nodes, loading, fallback, onMoveDocument, ...navigation }: DocumentSidebarProps) {
+export default function DocumentSidebar({ id, inert, nodes, loading, fallback, onMoveDocument, ...navigation }: DocumentSidebarProps) {
   const sidebarRef = useRef<HTMLElement>(null)
   const dragging = useRef(false)
   const keyboardFocus = useRef<{ id: number; button: HTMLButtonElement } | null>(null)
@@ -265,7 +266,7 @@ export default function DocumentSidebar({ id, nodes, loading, fallback, onMoveDo
       onDragOver={({ operation }) => previewDrop(operation)}
       onDragEnd={endDrag}
     >
-      <nav ref={sidebarRef} id={id} className="playground-sidebar" aria-label="文档目录" aria-busy={loading || undefined}>
+      <nav ref={sidebarRef} id={id} inert={inert} className="playground-sidebar" aria-label="文档目录" aria-busy={loading || undefined}>
         <div className="playground-sidebar-content">
           {loading ? (
             <div className="playground-navigation-skeleton" aria-hidden="true">

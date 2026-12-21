@@ -999,6 +999,7 @@ export default function Demo() {
       <div className="playground-workspace" data-source={showSource || undefined} data-mobile-panel={mobilePanel ?? undefined}>
         <DocumentSidebar
           id={documentMenuId}
+          inert={mobilePanel === 'outline'}
           nodes={documents}
           loading={loadingDocuments}
           fallback={selection ? listFeedback : null}
@@ -1017,7 +1018,7 @@ export default function Demo() {
         <div className="playground-document-loading-status" role="status">
           {showSkeleton && (selection ? '正在加载文档…' : '正在加载文档列表…')}
         </div>
-        <div className="playground-editor" ref={editorPane} data-md-editor-layout={editable ? 'editable' : 'readonly'} tabIndex={-1} role="region" aria-label="文档正文" aria-busy={editorLoading || undefined}>
+        <div className="playground-editor" ref={editorPane} inert={mobilePanel !== null} data-md-editor-layout={editable ? 'editable' : 'readonly'} tabIndex={-1} role="region" aria-label="文档正文" aria-busy={editorLoading || undefined}>
           {editor && selection && saveError && (
             <div className="playground-save-notice" role="alert">
               {saveError.message}

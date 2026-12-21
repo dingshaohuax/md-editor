@@ -1,20 +1,16 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 68918b0008d27d2548b002ce98cb4b43e9ae87cd..39c0c1fb939e0dde60871e36b07d7b92f6ff0fd1 100644
+index 68918b0008d27d2548b002ce98cb4b43e9ae87cd..669b0838568c8cfbbbc73c2c4030cc0b97d5ab69 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
-@@ -731,6 +731,56 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
+@@ -731,6 +731,52 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
  			});
  		});
  	}
-+	function updateTarget(view, { x, y }) {
++	function updateTarget(view, target) {
 +		if (locked || !editor.isEditable) return;
-+		const nodeData = findElementNextToCoords({
-+			x,
-+			y,
-+			direction: "right",
-+			editor,
-+			nestedOptions
-+		});
++		const nodeData = typeof target === "number"
++			? { pos: target, resultNode: view.state.doc.nodeAt(target), resultElement: view.nodeDOM(target) }
++			: findElementNextToCoords({ ...target, direction: "right", editor, nestedOptions });
 +		if (!nodeData.resultElement) return;
 +		let domNode = nodeData.resultElement;
 +		let targetNode = nodeData.resultNode;
@@ -59,7 +55,7 @@ index 68918b0008d27d2548b002ce98cb4b43e9ae87cd..39c0c1fb939e0dde60871e36b07d7b92
  	function onDragStart(e) {
  		onElementDragStart === null || onElementDragStart === void 0 || onElementDragStart(e);
  		dragHandler(e, editor, nestedOptions, {
-@@ -786,6 +836,9 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
+@@ -786,6 +832,9 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
  	}
  	wrapper.appendChild(element);
  	return {
@@ -69,7 +65,7 @@ index 68918b0008d27d2548b002ce98cb4b43e9ae87cd..39c0c1fb939e0dde60871e36b07d7b92
  		unbind() {
  			cleanup();
  		},
-@@ -855,14 +908,18 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
+@@ -855,14 +904,18 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
  						else element.draggable = true;
  						if (view.state.doc.eq(oldState.doc) || currentNodePos === -1) return;
  						let domNode = view.nodeDOM(currentNodePos);
@@ -94,7 +90,7 @@ index 68918b0008d27d2548b002ce98cb4b43e9ae87cd..39c0c1fb939e0dde60871e36b07d7b92
  						currentNodeRelPos = getRelativePos(view.state, currentNodePos);
  						onNodeChange === null || onNodeChange === void 0 || onNodeChange({
  							editor,
-@@ -919,38 +976,7 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
+@@ -919,38 +972,7 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
  						if (!pendingMouseCoords) return;
  						const { x, y } = pendingMouseCoords;
  						pendingMouseCoords = null;
@@ -135,50 +131,46 @@ index 68918b0008d27d2548b002ce98cb4b43e9ae87cd..39c0c1fb939e0dde60871e36b07d7b92
  					return false;
  				}
 diff --git a/dist/index.d.cts b/dist/index.d.cts
-index 19568dd0f35edbb1b3310ae35743030dc628ba42..cfb2694af15f8442f4e39431de2a47d99f4b10d4 100644
+index 19568dd0f35edbb1b3310ae35743030dc628ba42..376100385dc384a6064d6a431f547235f4e04070 100644
 --- a/dist/index.d.cts
 +++ b/dist/index.d.cts
 @@ -603,6 +603,9 @@ export interface DragHandlePluginProps {
  }
  export declare const dragHandlePluginDefaultKey: PluginKey<any>;
  export declare const DragHandlePlugin: ({ pluginKey, element, editor, computePositionConfig, getReferencedVirtualElement, onNodeChange, onElementDragStart, onElementDragEnd, nestedOptions, dragImageProperties }: DragHandlePluginProps) => {
-+  updateTarget(view: EditorView, coords: { x: number; y: number }): void;
++  updateTarget(view: EditorView, target: number | { x: number; y: number }): void;
 +  clearTarget(): void;
 +  refreshTarget(view: EditorView): void;
    unbind(): void;
    plugin: Plugin<{
      locked: boolean;
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index c3d727a048d2ee0c6624282d1c6224b49a5282c0..877b326d2f31afa3a08d82457e4f0046fafa52b2 100644
+index c3d727a048d2ee0c6624282d1c6224b49a5282c0..bb1724b11f8eb1f1e3ad0f7d24c21de8d01adf62 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
 @@ -603,6 +603,9 @@ export interface DragHandlePluginProps {
  }
  export declare const dragHandlePluginDefaultKey: PluginKey<any>;
  export declare const DragHandlePlugin: ({ pluginKey, element, editor, computePositionConfig, getReferencedVirtualElement, onNodeChange, onElementDragStart, onElementDragEnd, nestedOptions, dragImageProperties }: DragHandlePluginProps) => {
-+  updateTarget(view: EditorView, coords: { x: number; y: number }): void;
++  updateTarget(view: EditorView, target: number | { x: number; y: number }): void;
 +  clearTarget(): void;
 +  refreshTarget(view: EditorView): void;
    unbind(): void;
    plugin: Plugin<{
      locked: boolean;
 diff --git a/dist/index.js b/dist/index.js
-index 260b9cce27da1eeab3772c703300a52d29dde06c..fde87e32022e8d2431839ec444155c8136952f3f 100644
+index 260b9cce27da1eeab3772c703300a52d29dde06c..c72d9806e6fb1b880fc57bb928b01cea69fcae9d 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -727,6 +727,56 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
+@@ -727,6 +727,52 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
  			});
  		});
  	}
-+	function updateTarget(view, { x, y }) {
++	function updateTarget(view, target) {
 +		if (locked || !editor.isEditable) return;
-+		const nodeData = findElementNextToCoords({
-+			x,
-+			y,
-+			direction: "right",
-+			editor,
-+			nestedOptions
-+		});
++		const nodeData = typeof target === "number"
++			? { pos: target, resultNode: view.state.doc.nodeAt(target), resultElement: view.nodeDOM(target) }
++			: findElementNextToCoords({ ...target, direction: "right", editor, nestedOptions });
 +		if (!nodeData.resultElement) return;
 +		let domNode = nodeData.resultElement;
 +		let targetNode = nodeData.resultNode;
@@ -223,7 +215,7 @@ index 260b9cce27da1eeab3772c703300a52d29dde06c..fde87e32022e8d2431839ec444155c81
  	function onDragStart(e) {
  		onElementDragStart === null || onElementDragStart === void 0 || onElementDragStart(e);
  		dragHandler(e, editor, nestedOptions, {
-@@ -782,6 +832,9 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
+@@ -782,6 +828,9 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
  	}
  	wrapper.appendChild(element);
  	return {
@@ -233,7 +225,7 @@ index 260b9cce27da1eeab3772c703300a52d29dde06c..fde87e32022e8d2431839ec444155c81
  		unbind() {
  			cleanup();
  		},
-@@ -851,14 +904,18 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
+@@ -851,14 +900,18 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
  						else element.draggable = true;
  						if (view.state.doc.eq(oldState.doc) || currentNodePos === -1) return;
  						let domNode = view.nodeDOM(currentNodePos);
@@ -258,7 +250,7 @@ index 260b9cce27da1eeab3772c703300a52d29dde06c..fde87e32022e8d2431839ec444155c81
  						currentNodeRelPos = getRelativePos(view.state, currentNodePos);
  						onNodeChange === null || onNodeChange === void 0 || onNodeChange({
  							editor,
-@@ -915,38 +972,7 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
+@@ -915,38 +968,7 @@ const DragHandlePlugin = ({ pluginKey = dragHandlePluginDefaultKey, element, edi
  						if (!pendingMouseCoords) return;
  						const { x, y } = pendingMouseCoords;
  						pendingMouseCoords = null;
@@ -299,23 +291,19 @@ index 260b9cce27da1eeab3772c703300a52d29dde06c..fde87e32022e8d2431839ec444155c81
  					return false;
  				}
 diff --git a/src/drag-handle-plugin.ts b/src/drag-handle-plugin.ts
-index 448cea086c2b892add517eb24d73d67089b9c2ff..9473483d45bf802291cbc33a165aa1af45ea49aa 100644
+index 448cea086c2b892add517eb24d73d67089b9c2ff..4f43b0c7251a25e3035abb8191149cf916a0661a 100644
 --- a/src/drag-handle-plugin.ts
 +++ b/src/drag-handle-plugin.ts
-@@ -183,6 +183,80 @@ export const DragHandlePlugin = ({
+@@ -183,6 +183,76 @@ export const DragHandlePlugin = ({
      })
    }
  
-+  function updateTarget(view: EditorView, { x, y }: { x: number; y: number }) {
++  function updateTarget(view: EditorView, target: number | { x: number; y: number }) {
 +    if (locked || !editor.isEditable) return
 +
-+    const nodeData = findElementNextToCoords({
-+      x,
-+      y,
-+      direction: 'right',
-+      editor,
-+      nestedOptions,
-+    })
++    const nodeData = typeof target === 'number'
++      ? { pos: target, resultNode: view.state.doc.nodeAt(target), resultElement: view.nodeDOM(target) }
++      : findElementNextToCoords({ ...target, direction: 'right', editor, nestedOptions })
 +
 +    // Skip if there is no node next to coords
 +    if (!nodeData.resultElement) {
@@ -383,7 +371,7 @@ index 448cea086c2b892add517eb24d73d67089b9c2ff..9473483d45bf802291cbc33a165aa1af
    function onDragStart(e: DragEvent) {
      onElementDragStart?.(e)
      // Push this to the end of the event cue
-@@ -276,6 +350,9 @@ export const DragHandlePlugin = ({
+@@ -276,6 +346,9 @@ export const DragHandlePlugin = ({
    wrapper.appendChild(element)
  
    return {
@@ -393,7 +381,7 @@ index 448cea086c2b892add517eb24d73d67089b9c2ff..9473483d45bf802291cbc33a165aa1af
      unbind() {
        cleanup()
      },
-@@ -394,9 +471,16 @@ export const DragHandlePlugin = ({
+@@ -394,9 +467,16 @@ export const DragHandlePlugin = ({
              // Get domNode from (new) position.
              let domNode = view.nodeDOM(currentNodePos) as HTMLElement
  
@@ -411,7 +399,7 @@ index 448cea086c2b892add517eb24d73d67089b9c2ff..9473483d45bf802291cbc33a165aa1af
  
              // Skip if domNode is editor dom.
              if (domNode === view.dom) {
-@@ -408,12 +492,13 @@ export const DragHandlePlugin = ({
+@@ -408,12 +488,13 @@ export const DragHandlePlugin = ({
                return
              }
  
@@ -431,7 +419,7 @@ index 448cea086c2b892add517eb24d73d67089b9c2ff..9473483d45bf802291cbc33a165aa1af
  
              // Memorize relative position to retrieve absolute position in case of collaboration
              currentNodeRelPos = getRelativePos(view.state, currentNodePos)
-@@ -495,58 +580,7 @@ export const DragHandlePlugin = ({
+@@ -495,58 +576,7 @@ export const DragHandlePlugin = ({
                const { x, y } = pendingMouseCoords
                pendingMouseCoords = null
  

@@ -1,5 +1,6 @@
 import type { DragHandlePlugin } from '@tiptap/extension-drag-handle'
 import type { EditorView } from '@tiptap/pm/view'
+import { blockPadding } from '../editor/block-selection.ts'
 
 type DragHandle = ReturnType<typeof DragHandlePlugin>
 
@@ -28,7 +29,8 @@ export function installTouchHandle(view: EditorView, handle: HTMLButtonElement, 
         handle.setAttribute('data-md-editor-touch', '')
         dragHandle.clearTarget()
         tap = null
-        if (!dom.contains(target) || target.closest('button, input, textarea, select') || isCalloutHeaderGap(event)) return
+        // 留白等 mousedown 选中整块后再显示手柄，避免手柄抢走这次点击。
+        if (!dom.contains(target) || target.closest('button, input, textarea, select') || target.matches(blockPadding)) return
         tap = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp }
     }
 

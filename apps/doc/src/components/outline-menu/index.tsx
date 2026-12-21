@@ -38,10 +38,20 @@ interface OutlineMenuProps {
 }
 
 export function OutlineProgress({ scrollTarget }: { scrollTarget: HTMLElement | Window | null }) {
+  const icon = useRef<SVGSVGElement>(null)
+  const [visible, setVisible] = useState(false)
   const [progress, setProgress] = useState(0)
 
   useEffect(() => {
-    if (!scrollTarget) return
+    if (!icon.current) return
+    // 跟随 CSS 控制的图标显隐，避免重复维护布局断点。
+    const observer = new ResizeObserver(([entry]) => setVisible(entry.contentRect.width > 0))
+    observer.observe(icon.current)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (!visible || !scrollTarget) return
     const scrollElement = 'document' in scrollTarget ? scrollTarget.document.scrollingElement : scrollTarget
     if (!scrollElement) return
 
@@ -61,10 +71,11 @@ export function OutlineProgress({ scrollTarget }: { scrollTarget: HTMLElement | 
       scrollTarget.removeEventListener('scroll', updateProgress)
       window.removeEventListener('resize', updateProgress)
     }
-  }, [scrollTarget])
+  }, [visible, scrollTarget])
 
   return (
     <svg
+      ref={icon}
       className="playground-outline-progress"
       viewBox="0 0 14 14"
       fill="none"
