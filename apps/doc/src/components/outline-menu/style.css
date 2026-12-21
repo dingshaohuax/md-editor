@@ -117,9 +117,16 @@
   line-height: 1.4rem;
 }
 
-@media (max-width: 62rem) {
+@media (width <= 72rem) {
+  .playground-workspace:not([data-mobile-panel="outline"]) .playground-outline {
+    display: none;
+  }
+
   .playground .playground-outline {
+    position: fixed;
+    top: var(--playground-mobile-header-height);
     inset-inline-end: 0;
+    z-index: 50;
     width: min(268px, 100%);
     max-height: calc(100vh - var(--playground-mobile-header-height));
     max-height: calc(100dvh - var(--playground-mobile-header-height));

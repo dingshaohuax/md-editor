@@ -2,7 +2,7 @@ import Editor, { getEditorScrollTarget, scrollToAnchor, type EditorOutlineItem }
 import { isAxiosError } from 'axios'
 import { Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { createPortal } from 'react-dom'
-import { LuCheck, LuChevronDown, LuCodeXml, LuDownload, LuEllipsis, LuEye, LuMenu, LuMoon, LuPalette, LuPencil, LuSave, LuSparkles, LuSun, LuUpload } from 'react-icons/lu'
+import { LuCheck, LuChevronDown, LuCodeXml, LuDownload, LuEllipsis, LuEye, LuList, LuMenu, LuMoon, LuPalette, LuPencil, LuSave, LuSparkles, LuSun, LuUpload } from 'react-icons/lu'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
 import {
@@ -189,6 +189,7 @@ export default function Demo() {
   const outlineMenuId = useId()
   const documentToggle = useRef<HTMLButtonElement>(null)
   const outlineToggle = useRef<HTMLButtonElement>(null)
+  const toolbarOutlineToggle = useRef<HTMLButtonElement>(null)
   const editorPane = useRef<HTMLDivElement>(null)
   const displayedArticle = displayedEditor?.article
   const editor = displayedEditor?.article.selection === selection ? displayedEditor.instance : null
@@ -232,12 +233,20 @@ export default function Demo() {
     if (!mobilePanel) return
 
     setMobilePanel(null)
-    const trigger = mobilePanel === 'documents' ? documentToggle.current : outlineToggle.current
+    const trigger = mobilePanel === 'documents' ? documentToggle.current
+      : [outlineToggle.current, toolbarOutlineToggle.current].find((button) => button?.offsetWidth)
     trigger?.focus({ preventScroll: true })
   }, [mobilePanel])
 
   useEffect(() => {
     if (!mobilePanel) return
+
+    const docked = window.matchMedia(mobilePanel === 'documents' ? '(width >= 60rem)' : '(width > 72rem)')
+    const resetPanel = () => setMobilePanel(null)
+    if (docked.matches) {
+      resetPanel()
+      return
+    }
 
     const panel = document.getElementById(mobilePanel === 'documents' ? documentMenuId : outlineMenuId)
     const entry = panel?.querySelector<HTMLElement>('button[aria-current]:not(:disabled), a[aria-current][href]')
@@ -253,8 +262,12 @@ export default function Demo() {
       if (!overlayOpen) closeMobilePanel()
     }
 
+    docked.addEventListener('change', resetPanel)
     window.addEventListener('keydown', handleEscape)
-    return () => window.removeEventListener('keydown', handleEscape)
+    return () => {
+      docked.removeEventListener('change', resetPanel)
+      window.removeEventListener('keydown', handleEscape)
+    }
   }, [mobilePanel, documentMenuId, outlineMenuId, closeMobilePanel])
 
   useEffect(() => {
@@ -862,6 +875,12 @@ export default function Demo() {
   const modeActionLabel = editable ? '只读' : '编辑'
   const sourceActionLabel = sourceMode ? '可视化' : '源码'
   const themeActionLabel = theme.appearance === 'dark' ? '日间模式' : '夜间模式'
+  const outlineToggleProps = {
+    'aria-controls': outlineMenuId,
+    'aria-expanded': mobilePanel === 'outline',
+    disabled: !selection,
+    onClick: () => toggleMobilePanel('outline'),
+  }
   const toolbarActions = (
     <>
       {editable && (
@@ -969,10 +988,7 @@ export default function Demo() {
             type="button"
             className="playground-mobile-nav-button"
             aria-label={activeTitle ? `本文目录，当前章节 ${activeTitle}` : '本文目录'}
-            aria-controls={outlineMenuId}
-            aria-expanded={mobilePanel === 'outline'}
-            disabled={!selection}
-            onClick={() => toggleMobilePanel('outline')}
+            {...outlineToggleProps}
           >
             <span className="playground-mobile-outline-label">{activeTitle ?? '目录'}</span>
             <OutlineProgress scrollTarget={scrollTarget} />
@@ -1189,6 +1205,18 @@ export default function Demo() {
       )}
       {toolbarTarget && createPortal(
         <div className="playground-toolbar-controls">
+          {!showSource && (
+            <button
+              ref={toolbarOutlineToggle}
+              type="button"
+              className="playground-outline-toggle"
+              aria-label="本文目录"
+              {...outlineToggleProps}
+            >
+              <LuList aria-hidden="true" />
+              目录
+            </button>
+          )}
           {(editable || toolbarSaveStatus || operationError || feedback) && (
             <SaveStatus
               key={selection?.id}
