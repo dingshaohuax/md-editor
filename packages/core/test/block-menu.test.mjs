@@ -5,6 +5,7 @@ import { TableMap } from '@tiptap/pm/tables'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { createVizelTableExtensions, vizelDefaultNodeTypes } from '@vizel/core'
+import { firstRowHandleOffset } from '../src/components/block-menu/handle-position.ts'
 import { createBlockMenuPlugin, setBlockMenuHighlight } from '../src/components/block-menu/plugin.ts'
 import { insertBlock, insertTabs, turnIntoBlock } from '../src/components/block-menu/target.ts'
 import { Attachment } from '../src/extensions/attachment.ts'
@@ -13,6 +14,37 @@ import { Tab, Tabs } from '../src/extensions/tabs.ts'
 
 const heading = vizelDefaultNodeTypes.find(type => type.name === 'heading1')
 const paragraph = text => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] })
+
+function rowElement(tag, height, lineHeight, top = 0) {
+    return {
+        ownerDocument: { defaultView: {
+            matchMedia: () => ({ matches: true }),
+            getComputedStyle: row => row.style,
+        } },
+        style: { lineHeight, paddingTop: '0px', borderTopWidth: '0px' },
+        matches: selector => selector.split(/,\s*/).includes(tag),
+        getBoundingClientRect: () => ({ top, height }),
+    }
+}
+
+test('desktop handles follow the first line even when paragraphs or headings wrap', () => {
+    assert.equal(firstRowHandleOffset(rowElement('p', 72, '24px'), 28), -2)
+    assert.equal(firstRowHandleOffset(rowElement('h2', 108, '36px'), 28), 4)
+    const heading = rowElement('h3', 64, 'normal')
+    heading.ownerDocument.createRange = () => ({
+        selectNodeContents() {},
+        getClientRects: () => [{ top: 4, height: 24 }, { top: 36, height: 24 }],
+    })
+    assert.equal(firstRowHandleOffset(heading, 28), 2)
+})
+
+test('nested content accounts for its inset and narrow screens keep the block top', () => {
+    const quote = rowElement('blockquote', 116, '24px', 100)
+    quote.firstElementChild = rowElement('p', 48, '24px', 110)
+    assert.equal(firstRowHandleOffset(quote, 28), 8)
+    quote.ownerDocument.defaultView.matchMedia = () => ({ matches: false })
+    assert.equal(firstRowHandleOffset(quote, 28), 0)
+})
 
 function openSecondBlock(t, ...texts) {
     const editor = new Editor({

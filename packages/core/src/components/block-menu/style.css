@@ -20,11 +20,23 @@
   }
 }
 
-.md-editor .vizel-drag-handle {
+/* 底色只画在六点图标周围，按钮保留原有的点击和拖拽范围。 */
+.md-editor button.vizel-drag-handle {
   --md-editor-drag-handle-gap: 4px;
   --md-editor-drag-handle-fill: 6%;
-  --md-editor-drag-handle-bg: color-mix(in srgb, var(--vizel-foreground) var(--md-editor-drag-handle-fill), var(--vizel-background));
-  background-color: var(--md-editor-drag-handle-bg);
+  background-color: transparent;
+
+  & .vizel-drag-handle-grip {
+    inline-size: 1rem;
+    block-size: 1.375rem;
+    border-radius: 0.25rem;
+    background-color: color-mix(in srgb, var(--vizel-foreground) var(--md-editor-drag-handle-fill), var(--vizel-background));
+
+    & svg {
+      inline-size: 0.75rem;
+      block-size: 0.75rem;
+    }
+  }
 
   &:is(:hover, [aria-expanded='true']) {
     --md-editor-drag-handle-fill: 10%;
@@ -64,7 +76,17 @@
   transition-property: background-color, color;
 }
 
-/* 窄屏只缩小六点图标和底色，保留原有点击区域。 */
+@media (width > 62rem) {
+  /* 普通块有 4px 定位间距，表格按钮紧贴边框。两者的可见底框都留出 6px。 */
+  .md-editor button.vizel-drag-handle {
+    justify-content: flex-start;
+
+    &[data-vizel-drag-handle]:not([data-md-editor-table-target]) {
+      justify-content: flex-end;
+    }
+  }
+}
+
 @media (max-width: 62rem) {
   .md-editor .vizel-drag-handle:not([data-md-editor-table-target='cell']) {
     --md-editor-drag-handle-gap: 0px;
@@ -73,8 +95,6 @@
   }
 
   .md-editor button.vizel-drag-handle {
-    background-color: transparent;
-
     /* 单元格按钮比正文边距宽，靠近单元格放置以免首列图标被裁切。 */
     &[data-md-editor-table-target='cell'] {
       justify-content: flex-end;
@@ -84,12 +104,6 @@
       inline-size: 0.625rem;
       block-size: 1.25rem;
       border-radius: 0.1875rem;
-      background-color: var(--md-editor-drag-handle-bg);
-
-      & svg {
-        inline-size: 0.75rem;
-        block-size: 0.75rem;
-      }
     }
   }
 }

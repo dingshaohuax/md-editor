@@ -27,6 +27,7 @@ import {
 import { defaultDiagramCode } from '../../extensions/diagram'
 import { canPlaceMath, inlineInsertionRange, type MathRanges } from '../../extensions/math-edit'
 import { findMediaInsertionPosition, type MediaInsertionKind } from '../../extensions/media-insert'
+import { firstRowHandleOffset } from './handle-position'
 import { createBlockMenuPlugin, setBlockMenuHighlight } from './plugin'
 import { blockInsertionRange, getBlockMenuNode, insertBlock, insertTabs, turnIntoBlock } from './target'
 
@@ -158,8 +159,13 @@ export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHa
         computePositionConfig: {
             ...dragHandle.options.computePositionConfig,
             middleware: [{
-                name: 'alignBlockStart',
-                fn: ({ rects }) => targetsCell ? {} : { y: rects.reference.y },
+                name: 'alignFirstRow',
+                fn: ({ rects }) => {
+                    if (targetsCell) return {}
+                    const offset = targetBlock && !handle?.hasAttribute('data-md-editor-touch')
+                        ? firstRowHandleOffset(targetBlock, rects.floating.height) : 0
+                    return { y: rects.reference.y + offset }
+                },
             }],
         },
         onNodeChange(change) {
