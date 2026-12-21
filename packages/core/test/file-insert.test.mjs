@@ -11,6 +11,7 @@ import MarkdownImage from '../src/extensions/image.ts'
 import { getMediaFileError, getUploadFileKind } from '../src/extensions/media-file.ts'
 import { mediaExtensions } from '../src/extensions/media.ts'
 import { uploadKey, uploadPlaceholderPlugin } from '../src/extensions/upload-placeholder.ts'
+import { uploadFile } from '../src/hooks/use-file-upload.ts'
 
 function createEditor(t, blocks) {
     const editor = new Editor({
@@ -29,6 +30,41 @@ function uploaded(name, type) {
 }
 
 const paragraph = text => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] })
+
+test('upload results supply the image alt and attachment metadata without changing the chosen kind', async t => {
+    const file = new File(['original'], 'photo.png', { type: 'image/png' })
+    const metadata = { name: 'photo.webp', size: 42, type: 'image/webp' }
+    const { signal } = new AbortController()
+    const onUpload = async (source, requestSignal) => {
+        assert.equal(source, file)
+        assert.equal(requestSignal, signal)
+        return { url: ' /public/photo.webp ', file: metadata }
+    }
+    const batch = await Promise.all(['files', 'attachment'].map(kind =>
+        uploadFile(file, kind, onUpload, signal, 'https://example.org/')))
+    const { tr } = createEditor(t, [paragraph('')]).state
+    assert.ok(insertUploadedBatch(tr, 1, batch))
+    assert.equal(tr.doc.toString(), 'doc(paragraph(image, attachment))')
+    assert.equal(tr.doc.nodeAt(1).attrs.alt, metadata.name)
+    assert.deepEqual({ ...tr.doc.nodeAt(2).attrs }, {
+        url: '/public/photo.webp', name: metadata.name, size: metadata.size, mimeType: metadata.type,
+    })
+})
+
+test('uploads default to original metadata, validate returned URLs and preserve handler errors', async () => {
+    const file = new File(['original'], 'report.pdf', { type: 'application/pdf' })
+    const { signal } = new AbortController()
+    const upload = handler => uploadFile(file, 'files', handler, signal, 'https://example.org/')
+    for (const result of ['/report.pdf', { url: '/report.pdf' }]) {
+        const uploaded = await upload(async () => result)
+        assert.equal(uploaded.file, file)
+        assert.equal(uploaded.src, '/report.pdf')
+    }
+    await assert.rejects(upload(async () => ({ url: 'javascript:alert(1)' })), /地址/)
+    await assert.rejects(upload(async () => ({ url: '/report.pdf', file: { name: 1 } })), /文件信息/)
+    const error = new Error('Upload rejected')
+    await assert.rejects(upload(async () => { throw error }), cause => cause === error)
+})
 
 test('single images, multiple images and mixed batches each undo separately from typing', t => {
     const first = uploaded('p.png', 'image/png')

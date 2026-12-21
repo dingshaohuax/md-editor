@@ -3,7 +3,8 @@ import { Fragment, type ResolvedPos } from '@tiptap/pm/model'
 import { Selection, type Transaction } from '@tiptap/pm/state'
 import type { UploadKind } from './upload-placeholder.ts'
 
-export type UploadedFile = { kind: UploadKind; file: File; src: string }
+export type UploadedFileInfo = Pick<File, 'name' | 'size' | 'type'>
+export type UploadedFile = { kind: UploadKind; file: UploadedFileInfo; src: string }
 export type FileInsertionOptions = { fromBlockMenu?: boolean; originalRemoved?: boolean }
 
 export function fileInsertionPosition(position: ResolvedPos): number {

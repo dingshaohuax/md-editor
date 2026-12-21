@@ -2,11 +2,13 @@ import { Popover } from '@base-ui/react/popover'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { NodeSelection, Selection } from '@tiptap/pm/state'
 import { useEditorState, type Editor } from '@tiptap/react'
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { LuImagePlus, LuMoveHorizontal, LuPencil, LuTrash2 } from 'react-icons/lu'
+import { createEditorAsset } from '../../extensions/editor-asset'
 import type { MediaKind } from '../../extensions/media'
 import type { MediaWidth } from '../../extensions/media-width'
 import { trackEditorPosition } from '../../extensions/track-editor-position'
+import { AssetActionsContext } from '../editor-controls'
 import { useMediaHover } from './use-media-hover'
 import WidthDialog, { type WidthKind } from './width-dialog'
 
@@ -57,6 +59,7 @@ function clearMediaSelection(editor: Editor) {
 }
 
 export default function MediaMenu({ editor, viewportPaddingTop, portalContainer, dialogOpen, onReplaceImage, onReplaceMedia }: Props) {
+    const renderAssetActions = useContext(AssetActionsContext)
     const menu = useRef<HTMLDivElement>(null)
     const widthDialog = useRef<HTMLDialogElement>(null)
     const [focusedTarget, setFocusedTarget] = useState<Target | null>(null)
@@ -201,6 +204,8 @@ export default function MediaMenu({ editor, viewportPaddingTop, portalContainer,
                                 <LuMoveHorizontal aria-hidden="true" />
                                 宽度
                             </button>
+                            {target && renderAssetActions?.(createEditorAsset(editor, target.kind, target.node,
+                                () => getFrameTarget(editor, target.frame)?.position))}
                             <button type="button" aria-label={`删除${label}`} onClick={() => runAction(({ position, node }) => {
                                 editor.chain().focus().deleteRange({ from: position, to: position + node.nodeSize }).run()
                             })}>

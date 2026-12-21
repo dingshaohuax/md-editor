@@ -1,19 +1,42 @@
 import { closeHistory } from '@tiptap/pm/history'
 import type { Editor } from '@tiptap/react'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { fileInsertionPosition, insertUploadedBatch, type UploadedFile } from '../extensions/file-insert'
-import { readImageUrl } from '../extensions/image'
-import { fileLabels, getMediaFileError, getUploadFileKind } from '../extensions/media-file'
-import { applyMediaInsertion } from '../extensions/media-insert'
-import { readMediaUrl } from '../extensions/media-markdown'
-import { removeUploadPlaceholder, uploadKey, type PendingUpload, type UploadTarget } from '../extensions/upload-placeholder'
+import { fileInsertionPosition, insertUploadedBatch, type UploadedFile, type UploadedFileInfo } from '../extensions/file-insert.ts'
+import { readImageUrl } from '../extensions/image.ts'
+import { fileLabels, getMediaFileError, getUploadFileKind } from '../extensions/media-file.ts'
+import { applyMediaInsertion } from '../extensions/media-insert.ts'
+import { readMediaUrl } from '../extensions/media-markdown.ts'
+import { removeUploadPlaceholder, uploadKey, type PendingUpload, type UploadTarget } from '../extensions/upload-placeholder.ts'
 
-export type FileUploadHandler = (file: File, signal: AbortSignal) => Promise<string>
+export type FileUploadResult = string | { url: string; file?: UploadedFileInfo }
+export type FileUploadHandler = (file: File, signal: AbortSignal) => Promise<FileUploadResult>
 
 type FileUploadControls = {
     uploadFiles: (files: File[], target: UploadTarget) => string | null
     onFiles: (files: File[], position: number) => void
-    error: string | null
+    error: Error | null
+    dismissError: () => void
+}
+
+export async function uploadFile(
+    file: File, kind: UploadTarget['kind'], onUpload: FileUploadHandler, signal: AbortSignal, baseUrl: string,
+): Promise<UploadedFile> {
+    const fileKind = kind === 'files' ? getUploadFileKind(file) : kind
+    if (fileKind !== 'attachment') {
+        const error = getMediaFileError(fileKind, file)
+        if (error) throw new Error(error)
+    }
+    const result = await onUpload(file, signal)
+    const upload = typeof result === 'string' ? { url: result, file } : result
+    const readUrl = fileKind === 'image' ? readImageUrl : readMediaUrl
+    const src = readUrl(upload?.url, baseUrl)
+    if (!src) throw new Error(`上传服务未返回有效的${fileLabels[kind]}地址。`)
+    const metadata = upload.file ?? file
+    if (typeof metadata.name !== 'string' || typeof metadata.type !== 'string' ||
+        !Number.isSafeInteger(metadata.size) || metadata.size < 0) {
+        throw new Error('上传服务未返回有效的文件信息。')
+    }
+    return { src, kind: fileKind, file: metadata }
 }
 
 function insertUploadedFiles(editor: Editor, target: PendingUpload, files: UploadedFile[]): boolean {
@@ -33,11 +56,11 @@ function insertUploadedFiles(editor: Editor, target: PendingUpload, files: Uploa
 export function useFileUpload(editor: Editor | null, editable: boolean, onUpload?: FileUploadHandler): FileUploadControls {
     const controllers = useRef(new Map<number, AbortController>())
     const sequence = useRef(0)
-    const [error, setError] = useState<string | null>(null)
+    const [failure, setFailure] = useState<{ error: Error } | null>(null)
     const enabled = editable && Boolean(onUpload)
 
     useLayoutEffect(() => {
-        setError(null)
+        setFailure(null)
         const active = controllers.current
         return () => { for (const controller of active.values()) controller.abort() }
     }, [editor, enabled])
@@ -69,23 +92,13 @@ export function useFileUpload(editor: Editor | null, editable: boolean, onUpload
         }
         controllers.current.set(id, controller)
         signal.addEventListener('abort', clearUpload, { once: true })
-        setError(null)
+        setFailure(null)
 
         try {
             const pending: PendingUpload = { ...target, id, files, originalRemoved: false, cancel: () => controller.abort() }
             editor.view.dispatch(editor.state.tr.setMeta(uploadKey, { add: pending }))
             editor.view.dom.querySelector(`.md-editor-upload-placeholder[data-upload-id="${id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-            const results = await Promise.allSettled(files.map(async (file) => {
-                const fileKind = kind === 'files' ? getUploadFileKind(file) : kind
-                if (fileKind !== 'attachment') {
-                    const error = getMediaFileError(fileKind, file)
-                    if (error) throw new Error(error)
-                }
-                const readUrl = fileKind === 'image' ? readImageUrl : readMediaUrl
-                const src = readUrl(await onUpload(file, signal), baseUrl)
-                if (!src) throw new Error(`上传服务未返回有效的${label}地址。`)
-                return { src, file, kind: fileKind }
-            }))
+            const results = await Promise.allSettled(files.map(file => uploadFile(file, kind, onUpload, signal, baseUrl)))
             if (signal.aborted || editor.isDestroyed || !editor.isEditable) return
 
             const uploaded = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
@@ -96,10 +109,13 @@ export function useFileUpload(editor: Editor | null, editable: boolean, onUpload
                 inserted = insertUploadedFiles(editor, current, uploaded)
                 if (!inserted) throw new Error(`无法在当前位置插入${label}。`)
             }
-            const failure = results.find(result => result.status === 'rejected')
-            if (failure) throw failure.reason
-        } catch (error) {
-            if (!signal.aborted) setError(error instanceof Error && error.message ? error.message : `${label}上传失败，请重试。`)
+            const rejected = results.find(result => result.status === 'rejected')
+            if (rejected) throw rejected.reason
+        } catch (cause) {
+            if (!signal.aborted) {
+                const error = cause instanceof Error ? cause : new Error(`${label}上传失败，请重试。`, { cause })
+                setFailure({ error })
+            }
         } finally {
             signal.removeEventListener('abort', clearUpload)
             clearUpload()
@@ -111,8 +127,13 @@ export function useFileUpload(editor: Editor | null, editable: boolean, onUpload
         const imagesOnly = files.every(file => getUploadFileKind(file) === 'image')
         const target = fileInsertionPosition(editor.state.doc.resolve(position))
         const error = uploadFiles(files, { kind: imagesOnly ? 'image' : 'files', position: target })
-        if (error) setError(error)
+        if (error) setFailure({ error: new Error(error) })
     }
 
-    return { uploadFiles, onFiles, error: enabled ? error : null }
+    function dismissError() {
+        // A delayed dismissal must not hide a newer upload failure.
+        setFailure(current => current === failure ? null : current)
+    }
+
+    return { uploadFiles, onFiles, error: enabled && failure ? failure.error : null, dismissError }
 }

@@ -5,8 +5,9 @@ import {
     LuDownload, LuFile, LuFileArchive, LuFileAudio, LuFileChartPie, LuFileCode, LuFileImage,
     LuFilePenLine, LuFileSpreadsheet, LuFileText, LuFileVideo, LuPencil,
 } from 'react-icons/lu'
-import { EditorControlsContext } from '../components/editor-controls'
+import { AssetActionsContext, EditorControlsContext } from '../components/editor-controls'
 import { Attachment } from './attachment'
+import { createEditorAsset } from './editor-asset'
 import { mediaFileExtensions } from './media-file'
 import { readMediaUrl } from './media-markdown'
 import './attachment-view.css'
@@ -73,6 +74,7 @@ function AttachmentCard({ node, editor, getPos, selected }: NodeViewProps) {
     const name = typeof node.attrs.name === 'string' && node.attrs.name ? node.attrs.name : '附件'
     const FileIcon = getAttachmentIcon(name)
     const editable = useContext(EditorControlsContext)?.editable ?? editor.isEditable
+    const renderAssetActions = useContext(AssetActionsContext)
     const [renaming, setRenaming] = useState(false)
     const touchEdge = useRef<'before' | 'after' | null>(null)
     const href = readMediaUrl(url)
@@ -143,6 +145,7 @@ function AttachmentCard({ node, editor, getPos, selected }: NodeViewProps) {
                         <LuPencil aria-hidden="true" />
                     </button>
                 )}
+                {editable && href && renderAssetActions?.(createEditorAsset(editor, 'attachment', node, getPos))}
                 {href && (
                     <a href={href} download={name} target="_blank" rel="noopener noreferrer" draggable={false}
                         className="md-editor-attachment-action" aria-label={`下载附件 ${name}`} title="下载附件">

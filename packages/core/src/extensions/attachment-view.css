@@ -120,8 +120,12 @@
   --reserved-action-space: calc(var(--attachment-action-size) + var(--attachment-gap));
 }
 
-.md-editor-attachment-card .md-editor-attachment-action {
+/* Keep custom actions above the full-card selection target. */
+.md-editor-attachment-divider ~ * {
   position: relative;
+}
+
+.md-editor-attachment-card .md-editor-attachment-action {
   display: inline-grid;
   flex: none;
   place-items: center;

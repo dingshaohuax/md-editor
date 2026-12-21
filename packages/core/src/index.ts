@@ -24,4 +24,5 @@ export { default as EditorDialog, type EditorDialogProps } from './components/ed
 export { scrollToAnchor } from './hooks/use-active-anchor'
 export { getEditorScrollTarget } from './scroll-target'
 export type { EditorOutlineItem } from './extensions/editor-outline'
-export type { FileUploadHandler } from './hooks/use-file-upload'
+export type { EditorAsset } from './extensions/editor-asset'
+export type { FileUploadHandler, FileUploadResult } from './hooks/use-file-upload'

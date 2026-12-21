@@ -87,11 +87,24 @@ export function Draft() {
 
 ## 文件上传
 
-`onUpload` 的类型为 `FileUploadHandler`，签名是 `(file: File, signal: AbortSignal) => Promise<string>`。配置后，用户可以拖入或粘贴本地文件。图片、音频和视频使用各自的展示方式，其他文件显示为[附件卡片](../media/#附件卡片)。阅读已保存的附件无需配置上传回调。
+`onUpload` 的类型为 `FileUploadHandler`，签名是 `(file: File, signal: AbortSignal) => Promise<FileUploadResult>`。配置后，用户可以拖入或粘贴本地文件。图片、音频和视频使用各自的展示方式，其他文件显示为[附件卡片](../media/#附件卡片)。阅读已保存的附件无需配置上传回调。
 
-编辑器每次传入一个文件。将 `signal` 交给 `fetch`，编辑器取消上传时，请求也会中止。上传成功后返回浏览器可访问的文件地址，编辑器会把它写入 Markdown。
+编辑器每次传入一个文件。将 `signal` 交给 `fetch`，编辑器取消上传时，请求也会中止。上传成功后可以直接返回浏览器可访问的地址。如果服务端重命名、压缩或转码了文件，可以一起返回处理后的文件信息。
 
-下面假设应用提供了 `POST /api/upload` 接口，接收名为 `file` 的表单字段，返回 `{ "url": "https://example.com/photo.png" }`。
+```ts
+type FileUploadResult = string | {
+  url: string
+  file?: Pick<File, 'name' | 'size' | 'type'>
+}
+```
+
+省略 `file` 时沿用原文件信息。插入新图片时，文件名用作替代文本。插入附件时，文件名用作卡片显示名，大小和 MIME 类型保存在附件节点中，导出 Markdown 时只保留显示名和地址。
+
+### 自定义上传错误提示
+
+`renderUploadError(error: Error, dismiss: () => void)` 接收上传时抛出的错误实例，可以按错误类型返回不同的提示。调用 `dismiss()` 关闭当前提示。省略回调或让它返回 `null` 或 `undefined` 时，编辑器显示默认提示。
+
+下面假设 `POST /api/upload` 接收名为 `file` 的表单字段，返回 `{ url, file }`。
 
 ```tsx
 import Editor, { type FileUploadHandler } from '@dingshaohuax/md-editor'
@@ -102,17 +115,48 @@ const uploadFile: FileUploadHandler = async (file, signal) => {
   const response = await fetch('/api/upload', { method: 'POST', body, signal })
   if (!response.ok) throw new Error('文件上传失败')
 
-  const { url } = await response.json()
+  const { url, file: uploaded } = await response.json()
   if (typeof url !== 'string' || !url) throw new Error('缺少文件地址')
-  return url
+  return { url, file: uploaded }
 }
 
 export function AttachmentEditor() {
-  return <Editor defaultValue="" onUpload={uploadFile} />
+  return (
+    <Editor
+      defaultValue=""
+      onUpload={uploadFile}
+      renderUploadError={(error, dismiss) => (
+        <div role="alert">
+          {error.message}
+          <button type="button" onClick={dismiss}>关闭</button>
+        </div>
+      )}
+    />
+  )
 }
 ```
 
 在线演示使用[文档 API](../backend/worker/#接口)直接发送文件内容，按文档 ID 存入 R2。ZIP 导入的附件则按导入批次存放。
+
+## 自定义资源操作
+
+`renderAssetActions(asset: EditorAsset)` 在编辑模式下为图片、音频、视频的浮动菜单和附件卡片添加操作。返回 `null` 可跳过当前资源。回调收到资源类型 `kind`（`image`、`audio`、`video` 或 `attachment`）、地址 `url`、原始 ProseMirror 节点 `node` 和 `replace` 方法。
+
+例如，应用提供裁剪函数 `crop`，返回裁剪后的图片地址。调用 `replace(newUrl)` 只更新原节点的地址，可以撤销。如果原节点已变化或删除、编辑器变为只读或地址无效，`replace` 会返回 `false`。
+
+```tsx
+<Editor
+  renderAssetActions={({ kind, url, replace }) => {
+    if (kind !== 'image') return null
+    return (
+      <button type="button" onClick={async () => {
+        const newUrl = await crop(url)
+        if (!replace(newUrl)) alert('未能替换图片，请重新选择。')
+      }}>裁剪</button>
+    )
+  }}
+/>
+```
 
 ## 自定义图片操作
 
@@ -132,7 +176,7 @@ export function AttachmentEditor() {
 
 ## TypeScript 类型
 
-包直接导出 `EditorTheme`、`EditorOutlineItem` 和 `FileUploadHandler`。需要完整的组件参数类型或单个回调的签名时，可以从 `Editor` 推导。
+包直接导出 `EditorTheme`、`EditorOutlineItem`、`FileUploadHandler`、`FileUploadResult` 和 `EditorAsset`。需要完整的组件参数类型或单个回调的签名时，可以从 `Editor` 推导。
 
 ```ts
 import type { ComponentProps } from 'react'

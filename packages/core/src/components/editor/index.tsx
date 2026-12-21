@@ -5,12 +5,13 @@ import { cellAround } from '@tiptap/pm/tables'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import StarterKit from '@tiptap/starter-kit'
 import { createVizelTableExtensions } from '@vizel/core'
-import { useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { EditableAttachment } from '../../extensions/attachment-view'
 import MarkdownCodeBlock from '../../extensions/code-block'
 import EditableCallout from '../../extensions/editable-callout'
 import EditableDiagram from '../../extensions/editable-diagram'
 import { EditableTab, EditableTabs } from '../../extensions/editable-tabs'
+import type { EditorAsset } from '../../extensions/editor-asset'
 import EditorMarkdown from '../../extensions/editor-markdown'
 import MarkdownHeading, { type EditorOutlineItem } from '../../extensions/editor-outline'
 import MarkdownImage, { insertImages, readImageUrl } from '../../extensions/image'
@@ -32,7 +33,7 @@ import { useFileUpload, type FileUploadHandler } from '../../hooks/use-file-uplo
 import { installKeyboardScrollRestore, resolveEditorScrollTarget, type EditorScrollMode } from '../../scroll-target'
 import BlockMenu, { createBlockMenuDragHandle, createTableBlockMenuHandle } from '../block-menu'
 import BubbleMenu from '../bubble-menu'
-import { EditorControlsContext } from '../editor-controls'
+import { AssetActionsContext, EditorControlsContext } from '../editor-controls'
 import MathBlockDialog, { type MathDraft } from '../math-block-dialog'
 import MediaDialog from '../media-dialog'
 
@@ -114,8 +115,12 @@ type EditorProps = Pick<UseEditorOptions, 'onCreate' | 'onUpdate'> & {
     onOutlineChange?: (outline: EditorOutlineItem[]) => void
     /** Emits the currently visible outline anchor, or null when there are no headings. */
     onActiveAnchorChange?: (id: string | null) => void
-    /** Uploads a media file or attachment and returns a browser-accessible address. */
+    /** Returns the uploaded URL and optionally the processed file's metadata. */
     onUpload?: FileUploadHandler
+    /** Return null to use the default upload error message. */
+    renderUploadError?: (error: Error, dismiss: () => void) => ReactNode
+    /** Adds actions to media menus and attachment cards while editing. */
+    renderAssetActions?: (asset: EditorAsset) => ReactNode
     /** Receives images pasted or dropped into the editable document. */
     onImageFiles?: (files: File[], position: number) => void
     /** Overrides the built-in image insertion dialog for the requested position. */
@@ -134,6 +139,8 @@ function Editor({
     onOutlineChange,
     onActiveAnchorChange,
     onUpload,
+    renderUploadError,
+    renderAssetActions,
     onImageFiles,
     onInsertImage,
     onReplaceImage,
@@ -394,41 +401,45 @@ function Editor({
     return (
         <Tiptap editor={editor}>
             <div ref={portalContainer} className="md-editor-theme" data-vizel-theme={theme}>
-                <EditorControlsContext.Provider value={editorControls}>
-                    <Tiptap.Content className="md-editor" />
-                </EditorControlsContext.Provider>
-                {editable && (
-                    <>
-                        <BlockMenu
-                            editor={editor}
-                            portalContainer={portalContainer}
-                            onInsertImage={onInsertImage ?? (position => openInsertSourceDialog('image', position))}
-                            onInsertMedia={openInsertSourceDialog}
-                            onInsertMath={(ranges) => openMath('block', ranges)}
-                        />
-                        <BubbleMenu
-                            editor={editor}
-                            scrollTarget={resolveEditorScrollTarget(editor.view.dom, scrollMode)}
-                            portalContainer={portalContainer}
-                            dialogOpen={!!(sourceDraft || mathDraft)}
-                            onEditMath={editMath}
-                            onReplaceImage={onReplaceImage ?? (position => openReplaceSourceDialog('image', position))}
-                            onReplaceMedia={openReplaceSourceDialog}
-                        />
-                        {sourceDraft && (
-                            <MediaDialog
-                                key={sourceDraft.kind}
-                                kind={sourceDraft.kind}
-                                initialUrl={sourceDraft.replace ? sourceDraft.replace.attrs.src ?? '' : undefined}
-                                onUpload={onUpload ? uploadLocalMedia : undefined}
-                                onSubmit={sourceDraft.kind === 'image' ? saveImageLink : saveMediaLink}
-                                onClose={closeSourceDialog}
+                <AssetActionsContext.Provider value={renderAssetActions}>
+                    <EditorControlsContext.Provider value={editorControls}>
+                        <Tiptap.Content className="md-editor" />
+                    </EditorControlsContext.Provider>
+                    {editable && (
+                        <>
+                            <BlockMenu
+                                editor={editor}
+                                portalContainer={portalContainer}
+                                onInsertImage={onInsertImage ?? (position => openInsertSourceDialog('image', position))}
+                                onInsertMedia={openInsertSourceDialog}
+                                onInsertMath={(ranges) => openMath('block', ranges)}
                             />
-                        )}
-                        {mathDraft && <MathBlockDialog draft={mathDraft} onClose={() => setMathDraft(null)} />}
-                        {uploads.error && <p className="md-editor-upload-status" role="alert">{uploads.error}</p>}
-                    </>
-                )}
+                            <BubbleMenu
+                                editor={editor}
+                                scrollTarget={resolveEditorScrollTarget(editor.view.dom, scrollMode)}
+                                portalContainer={portalContainer}
+                                dialogOpen={!!(sourceDraft || mathDraft)}
+                                onEditMath={editMath}
+                                onReplaceImage={onReplaceImage ?? (position => openReplaceSourceDialog('image', position))}
+                                onReplaceMedia={openReplaceSourceDialog}
+                            />
+                            {sourceDraft && (
+                                <MediaDialog
+                                    key={sourceDraft.kind}
+                                    kind={sourceDraft.kind}
+                                    initialUrl={sourceDraft.replace ? sourceDraft.replace.attrs.src ?? '' : undefined}
+                                    onUpload={onUpload ? uploadLocalMedia : undefined}
+                                    onSubmit={sourceDraft.kind === 'image' ? saveImageLink : saveMediaLink}
+                                    onClose={closeSourceDialog}
+                                />
+                            )}
+                            {mathDraft && <MathBlockDialog draft={mathDraft} onClose={() => setMathDraft(null)} />}
+                            {uploads.error && (renderUploadError?.(uploads.error, uploads.dismissError) ?? (
+                                <p className="md-editor-upload-status" role="alert">{uploads.error.message || '文件上传失败，请重试。'}</p>
+                            ))}
+                        </>
+                    )}
+                </AssetActionsContext.Provider>
             </div>
         </Tiptap>
     )
