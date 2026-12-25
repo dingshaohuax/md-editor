@@ -27,6 +27,10 @@ const MarkdownCodeBlock = CodeBlock.extend({
             })),
         ]
     },
+    // Allow a gap cursor between consecutive code blocks or a code block and tabs.
+    extendNodeSchema(extension) {
+        return extension.name === 'codeBlock' ? { createGapCursor: true } : {}
+    },
     addAttributes() {
         return {
             ...this.parent?.(),

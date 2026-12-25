@@ -172,7 +172,11 @@ const EditableCallout = Callout.extend({
                     currentNode = nextNode
                     return true
                 },
-                stopEvent: ({ target }) => header.contains(target as globalThis.Node | null),
+                stopEvent({ type, target }) {
+                    if (!header.contains(target as globalThis.Node | null)) return false
+                    // 标题按下交给编辑器选中提示块，类型和转换按钮仍由工具栏处理。
+                    return type !== 'mousedown' || !!(target as Element).closest('.md-editor-callout-kind')
+                },
                 ignoreMutation: ({ target, type }) => header.contains(target) || (target === dom && type === 'attributes'),
                 destroy: () => headerRenderer.destroy(),
             }

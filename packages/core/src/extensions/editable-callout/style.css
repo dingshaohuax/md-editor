@@ -157,14 +157,6 @@
 .md-editor-content .md-editor-callout-body {
   /* 外框已有 1rem 内边距，桌面端正文与图标后的标题对齐。 */
   padding-inline-start: calc(var(--md-editor-child-inset, 1rem) - 1rem);
-
-  & > :first-child {
-    margin-block-start: 0;
-  }
-
-  & > :last-child {
-    margin-block-end: 0;
-  }
 }
 
 .md-editor-theme .md-editor-callout-kind-positioner {

@@ -1,17 +1,25 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { getSchema } from '@tiptap/core'
-import { EditorState, NodeSelection } from '@tiptap/pm/state'
+import { createParagraphNear } from '@tiptap/pm/commands'
+import { GapCursor } from '@tiptap/pm/gapcursor'
+import { history, undo } from '@tiptap/pm/history'
+import { EditorState, NodeSelection, TextSelection } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
+import { createVizelTableExtensions } from '@vizel/core'
 import { createBlockMenuPlugin } from '../src/components/block-menu/plugin.ts'
-import { selectBlockOnPadding } from '../src/components/editor/block-selection.ts'
+import { handleBlockKeyDown, selectBlockOnPadding } from '../src/components/editor/block-selection.ts'
 import Callout from '../src/extensions/callout.ts'
+import MarkdownCodeBlock from '../src/extensions/code-block/markdown.ts'
 import { Tab, Tabs } from '../src/extensions/tabs.ts'
 
-const schema = getSchema([StarterKit, Callout, Tabs, Tab])
+const schema = getSchema([StarterKit.configure({ codeBlock: false }), MarkdownCodeBlock, Callout, Tabs, Tab, ...createVizelTableExtensions()])
 const paragraph = text => schema.node('paragraph', null, schema.text(text))
 const quote = schema.node('blockquote', null, [paragraph('first'), paragraph('last')])
 const callout = schema.node('callout', null, paragraph('next'))
+const code = schema.node('codeBlock', null, schema.text('first\nlast'))
+const tabs = schema.node('tabs', null, [schema.node('tab', null, paragraph('A')), schema.node('tab', null, paragraph('B'))])
+const table = schema.node('table', null, schema.node('tableRow', null, schema.node('tableCell', null, paragraph('25'))))
 
 function element(selector, parent) {
     return {
@@ -40,11 +48,18 @@ function press(view, target, options) {
     return handled
 }
 
-test('clicking below the final quote line selects the quote and leaves the next callout intact', () => {
-    const block = element('blockquote')
+function bordered(selector, parent) {
+    return {
+        ...element(selector, parent), clientLeft: 4,
+        getBoundingClientRect: () => ({ left: 10, right: 500, top: 0, bottom: 225 }),
+    }
+}
+
+test('clicking the quote border selects the quote and leaves the next callout intact', () => {
+    const block = bordered('blockquote')
     const doc = schema.node('doc', null, [quote, callout])
     const view = mount(doc, block)
-    assert.ok(press(view, block))
+    assert.ok(press(view, block, { clientX: 12, clientY: 80 }))
     assert.ok(view.hasFocus())
     assert.ok(view.state.selection instanceof NodeSelection)
     assert.equal(view.state.selection.node, quote)
@@ -53,46 +68,162 @@ test('clicking below the final quote line selects the quote and leaves the next 
 })
 
 test('pressing the last line of a selected quote restores the caret there and permits text dragging', () => {
-    const block = element('blockquote')
+    const block = bordered('blockquote')
     const doc = schema.node('doc', null, [quote, callout])
     const view = mount(doc, block)
-    press(view, block)
+    press(view, block, { clientX: 12, clientY: 80 })
     const line = element('p', block)
     const pos = quote.nodeSize - 2
     line.closest = selector => selector === '.ProseMirror-selectednode' ? block : null
     view.posAtCoords = () => ({ pos })
-    assert.equal(press(view, line), false)
+    assert.equal(press(view, line, { clientX: 100, clientY: 120 }), false)
     assert.ok(view.state.selection.empty)
     assert.equal(view.state.selection.from, pos)
     assert.equal(view.state.selection.$from.parent, quote.lastChild)
 })
 
-test('padding belongs to the closest block, including nested containers and the entire tabs group', () => {
-    const tabs = schema.node('tabs', null, [schema.node('tab', null, paragraph('A')), schema.node('tab', null, paragraph('B'))])
-    const inner = schema.node('blockquote', null, callout)
-    const doc = schema.node('doc', null, [inner, tabs])
-    const card = element('.md-editor-callout', element('blockquote'))
-    const view = mount(doc, card, 1)
-    assert.ok(press(view, element('.md-editor-callout-body', card)))
-    assert.equal(view.state.selection.node, callout)
-    const group = element('.md-editor-tabs')
-    const tabsView = mount(doc, group, inner.nodeSize)
-    assert.ok(press(tabsView, element('.md-editor-tab', group)))
-    assert.equal(tabsView.state.selection.node, tabs)
+test('the tabs frame selects the entire group', () => {
+    const frame = element('.md-editor-tabs')
+    const view = mount(schema.node('doc', null, tabs), frame)
+    view.posAtCoords = () => null
+    assert.ok(press(view, frame, { clientX: 10, clientY: 80 }))
+    assert.equal(view.state.selection.node, tabs)
 })
 
-test('touching nested padding targets the selected block without looking up a nearby paragraph', () => {
-    const card = element('.md-editor-callout', element('blockquote'))
-    const view = mount(schema.node('doc', null, schema.node('blockquote', null, callout)), card, 1)
+function mountContainer(kind, children) {
+    const container = schema.node(kind, null, children)
+    let root = container
+    let target = bordered('blockquote')
+    let body = target
+    let start = 1
+    if (kind === 'tab') {
+        root = schema.node('tabs', null, [tabs.firstChild, container])
+        target = body = element('.md-editor-tab', element('.md-editor-tabs'))
+        start = 2 + tabs.firstChild.nodeSize
+    } else if (kind === 'callout') {
+        root = schema.node('blockquote', null, container)
+        target = bordered('.md-editor-callout', target)
+        start = 2
+        body = element('.md-editor-callout-body', target)
+        body.getBoundingClientRect = () => ({ left: 30, right: 480, top: 50, bottom: 210 })
+        const header = element('.md-editor-callout-header', target)
+        header.getBoundingClientRect = () => ({ left: 30, right: 480, top: 10, bottom: 38 })
+        target.querySelector = selector => [header, body].find(el => el.matches(selector.replace(':scope > ', '')))
+    }
+    const doc = schema.node('doc', null, [root, paragraph('outside')])
+    const blocks = new Map([[start - 1, target]])
+    container.forEach((node, offset, index) => {
+        const top = 50 + index * 60
+        blocks.set(start + offset, {
+            ...element(node === code ? '.md-editor-code-block' : 'p', body),
+            getBoundingClientRect: () => ({ left: 40, right: 480, top, bottom: top + 40 }),
+        })
+    })
+    const view = mount(doc)
+    view.state = EditorState.create({ doc, plugins: [history()] })
+    view.nodeDOM = pos => blocks.get(pos)
+    view.posAtDOM = el => el === body || el === target ? start : -1
+    // The browser can report a hidden panel or a paragraph outside the container.
+    view.posAtCoords = () => ({ pos: kind === 'tab' ? 3 : root.nodeSize + 1 })
+    return { doc, view, target, body, container, start, end: start + container.content.size }
+}
+
+for (const kind of ['tab', 'blockquote', 'callout']) {
+    test(`${kind} padding places the caret inside the content, including an empty first line`, () => {
+        const children = [schema.node('paragraph'), code, paragraph('after')]
+        const { doc, view, target, body, start, end } = mountContainer(kind, children)
+        for (const [clientX, clientY, pos] of [
+            [200, 40, start + 1], [490, 65, start + 1],
+            [20, 190, end - children[2].nodeSize + 1], [490, 190, end - 1], [200, 220, end - 1],
+        ]) {
+            assert.ok(press(view, target, { clientX, clientY }))
+            assert.equal(view.state.selection.$cursor?.pos, pos)
+        }
+        for (const [clientX, clientY] of [[35, 130], [200, 160]]) {
+            assert.ok(press(view, body, { clientX, clientY }))
+            const { empty, from } = view.state.selection
+            assert.ok(empty && from >= start && from <= end)
+        }
+        // A valid hit on the first visual line of a wrapped paragraph takes precedence.
+        view.posAtCoords = () => ({ pos: end - 3 })
+        assert.ok(press(view, target, { clientX: 490, clientY: 175 }))
+        assert.equal(view.state.selection.$cursor.pos, end - 3)
+        assert.equal(view.state.doc, doc)
+    })
+
+    test(`clicking beside or below code allows Enter and undo inside the ${kind}`, () => {
+        const { doc, view, target, start, end } = mountContainer(kind, [code, paragraph('reinstall'), code])
+        const plugin = createBlockMenuPlugin({ hasAttribute: () => false }, {
+            clearTarget() {},
+            updateTarget(_, pos) { assert.notEqual(doc.nodeAt(pos)?.type.name, kind) },
+        })
+        for (const [clientX, clientY, after] of [[490, 80, start + code.nodeSize], [200, 220, end]]) {
+            const event = { target, button: 0, clientX, clientY, preventDefault() {} }
+            assert.ok(plugin.props.handleDOMEvents.mousedown(view, event))
+            assert.ok(view.hasFocus())
+            assert.ok(view.state.doc.eq(doc))
+            assert.ok(view.state.selection instanceof GapCursor)
+            assert.equal(view.state.selection.from, after)
+            const expected = view.state.tr.insert(after, schema.node('paragraph')).doc
+            assert.equal(handleBlockKeyDown(view, { key: 'Enter' }), false)
+            assert.ok(createParagraphNear(view.state, tr => view.dispatch(tr)))
+            assert.equal(view.state.selection.$cursor.pos, after + 1)
+            assert.ok(view.state.doc.eq(expected))
+            assert.ok(undo(view.state, tr => view.dispatch(tr)))
+            assert.ok(view.state.doc.eq(doc))
+            assert.ok(view.state.selection instanceof GapCursor)
+            assert.equal(view.state.selection.from, after)
+        }
+    })
+
+    test(`ArrowDown exits the top-level ${kind} only at its visible end, including a final code block`, () => {
+        const down = { key: 'ArrowDown' }
+        const start = kind === 'tab' ? 2 : 1
+        for (const last of [paragraph('text'), code]) {
+            const body = schema.node(kind, null, [paragraph('before'), last])
+            const block = kind === 'tab' ? schema.node('tabs', null, [body, tabs.lastChild]) : body
+            const end = start + body.content.size - 1
+            for (const next of [paragraph('after'), code]) {
+                const doc = schema.node('doc', null, [block, next])
+                const view = mount(doc)
+                for (const pos of [start + body.firstChild.nodeSize - 1, end - 1]) {
+                    view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, pos)))
+                    assert.equal(handleBlockKeyDown(view, down), false)
+                }
+                view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, end)))
+                assert.equal(handleBlockKeyDown(view, { ...down, shiftKey: true }), false)
+                assert.equal(handleBlockKeyDown(view, { ...down, isComposing: true }), false)
+                assert.ok(handleBlockKeyDown(view, down))
+                assert.equal(view.state.selection.from, block.nodeSize + (next === code ? 0 : 1))
+                assert.equal(view.state.selection instanceof GapCursor, next === code)
+                assert.equal(view.state.doc, doc)
+            }
+        }
+    })
+}
+
+test('the nested callout border and title select the callout, leaving header buttons alone', () => {
+    const { view, target, container } = mountContainer('callout', [paragraph('inside')])
+    const header = target.querySelector(':scope > .md-editor-callout-header')
+    const title = element('.md-editor-callout-title', header)
+    const button = element('button', element('.md-editor-callout-kind', header))
+    assert.ok(press(view, target, { clientX: 12, clientY: 70 }))
+    assert.equal(view.state.selection.node, container)
+    for (const control of [button, element('span', button)]) {
+        assert.equal(press(view, control, { clientX: 450, clientY: 25 }), false)
+    }
     let handlePos
     const plugin = createBlockMenuPlugin(
         { hasAttribute: name => name === 'data-md-editor-touch' },
-        { updateTarget: (_, target) => { handlePos = target } },
+        { updateTarget: (_, pos) => { handlePos = pos } },
     )
-    const event = { target: element('.md-editor-callout-body', card), button: 0, preventDefault() {} }
-    assert.ok(plugin.props.handleDOMEvents.mousedown(view, event))
-    assert.equal(view.state.selection.node, callout)
-    assert.equal(handlePos, view.state.selection.from)
+    for (const label of [title, element('span', title)]) {
+        assert.ok(press(view, target, { clientX: 490, clientY: 70 }))
+        const event = { target: label, button: 0, clientX: 75, clientY: 25, preventDefault() {} }
+        assert.ok(plugin.props.handleDOMEvents.mousedown(view, event))
+        assert.equal(view.state.selection.node, container)
+        assert.equal(handlePos, view.state.selection.from)
+    }
 })
 
 test('text, controls, modified clicks, composition and read-only mode keep their normal behavior', () => {
@@ -117,9 +248,88 @@ test('the horizontal scrollbar remains draggable below the code padding', () => 
         ...element('.md-editor-code-body > pre', block),
         tagName: 'PRE', clientTop: 0, clientHeight: 60, getBoundingClientRect: () => ({ top: 100 }),
     }
-    const code = schema.node('codeBlock', null, schema.text('const n = 1'))
     const view = mount(schema.node('doc', null, code), block)
     assert.equal(press(view, pre, { clientY: 160 }), false)
     assert.ok(press(view, pre, { clientY: 159 }))
     assert.equal(view.state.selection.node, code)
+})
+
+function mountBlock(node, next) {
+    const before = paragraph('before')
+    const doc = schema.node('doc', null, [before, node, next])
+    const rect = { top: 50, bottom: 150, right: 480 }
+    const block = {
+        nodeType: 1, getBoundingClientRect: () => rect,
+        querySelector: () => ({ getBoundingClientRect: () => ({ ...rect, bottom: 134 }) }),
+    }
+    const view = mount(doc, block, before.nodeSize)
+    view.dom = {
+        nodeType: 1, clientLeft: 0, clientTop: 0, clientWidth: 500, clientHeight: 300,
+        getBoundingClientRect: () => ({ left: 0, top: 0 }),
+    }
+    const after = before.nodeSize + node.nodeSize
+    // The browser can report the first code line, a hidden panel or the last table cell.
+    const inside = node === code ? before.nodeSize + 1 : after - (node === table ? 4 : 3)
+    view.posAtCoords = ({ top }) => ({ pos: top >= 150 ? after : inside })
+    return { doc, view, after }
+}
+
+test('clicking the right edge then pressing Enter adds one line after the block, even before a heading', () => {
+    for (const node of [table, code, tabs, quote, callout]) {
+        for (const next of [schema.node('heading', { level: 2 }, schema.text('记录审核流程')), paragraph('after')]) {
+            const { doc, view, after } = mountBlock(node, next)
+            view.state = EditorState.create({ doc, plugins: [history()] })
+            assert.ok(press(view, view.dom, { clientX: 480, clientY: 120 }))
+            assert.ok(view.hasFocus())
+            assert.equal(view.state.doc, doc)
+            assert.ok(view.state.selection instanceof GapCursor)
+            assert.equal(view.state.selection.from, after)
+            assert.equal(handleBlockKeyDown(view, { key: 'Enter' }), false)
+            assert.ok(createParagraphNear(view.state, tr => view.dispatch(tr)))
+            assert.deepEqual(view.state.tr.insertText('新行').doc.children, [doc.firstChild, node, paragraph('新行'), next])
+            assert.ok(undo(view.state, tr => view.dispatch(tr)))
+            assert.ok(view.state.doc.eq(doc))
+            assert.ok(view.state.selection instanceof GapCursor)
+            assert.equal(view.state.selection.from, after)
+        }
+    }
+})
+
+test('Enter at the end of the document reuses the empty trailing paragraph', () => {
+    for (const node of [table, code, tabs]) {
+        const { doc, view } = mountBlock(node, schema.node('paragraph'))
+        assert.equal(press(view, view.dom, { clientX: 10, clientY: 80 }), false)
+        assert.equal(press(view, view.dom, { clientX: 502, clientY: 80 }), false)
+        assert.ok(press(view, view.dom, { clientX: 490, clientY: 80 }))
+        assert.ok(view.state.selection instanceof GapCursor)
+        assert.ok(handleBlockKeyDown(view, { key: 'Enter' }))
+        assert.equal(view.state.doc, doc)
+        assert.equal(view.state.selection.$cursor.parent, doc.lastChild)
+        assert.ok(press(view, view.dom, { clientX: 100, clientY: 154 }))
+        assert.equal(view.state.selection.$cursor.parent, doc.lastChild)
+    }
+})
+
+test('table bottom margin accepts a cursor but its scrollbar and cells keep their own interactions', () => {
+    const { view, after } = mountBlock(table, schema.node('heading'))
+    const wrapper = {
+        ...element('.tableWrapper'), clientTop: 0, clientHeight: 98, getBoundingClientRect: () => ({ top: 50 }),
+    }
+    assert.equal(press(view, wrapper, { clientX: 200, clientY: 149 }), false)
+    assert.equal(press(view, element('.vizel-table-cell'), { clientX: 470, clientY: 122 }), false)
+    assert.ok(press(view, wrapper, { clientX: 200, clientY: 142 }))
+    assert.equal(view.state.selection.from, after)
+})
+
+test('adjacent code and tabs accept body text between them only when typing starts', () => {
+    for (const [first, second] of [[code, tabs], [tabs, code], [code, code]]) {
+        const doc = schema.node('doc', null, [first, second])
+        const view = mount(doc)
+        const end = first === code ? code.nodeSize - 1 : tabs.firstChild.nodeSize - 1
+        view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, end)))
+        assert.ok(handleBlockKeyDown(view, { key: 'ArrowDown' }))
+        assert.ok(view.state.selection instanceof GapCursor)
+        assert.equal(view.state.doc, doc)
+        assert.deepEqual(view.state.tr.insertText('正文').doc.children, [first, paragraph('正文'), second])
+    }
 })

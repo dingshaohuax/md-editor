@@ -5,6 +5,7 @@ import { Lexer } from 'marked'
 import { insertInlineFiles, type FileInsertionOptions } from './file-insert.ts'
 import { tokenizeSizedImage } from './image-markdown.ts'
 import { inlineContext } from './inline-input.ts'
+import { createMediaCaretPlugin, isPlainClick } from './media-caret.ts'
 import { readMediaWidth, type RelativeWidth } from './media-width.ts'
 
 type ImageAttributes = { src: string; alt: string }
@@ -68,6 +69,9 @@ const ImageParagraph = Extension.create({
 const MarkdownImage = VizelImage.extend({
     addExtensions() {
         return [...(this.parent?.() ?? []), ImageParagraph]
+    },
+    addProseMirrorPlugins() {
+        return [...(this.parent?.() ?? []), createMediaCaretPlugin(this.type)]
     },
     addInputRules() {
         return [new InputRule({
@@ -180,19 +184,17 @@ const MarkdownImage = VizelImage.extend({
                     container.addEventListener('touchstart', prepareResize, { capture: true })
                 }
 
-                const isPlainClick = (event: MouseEvent) => event.button === 0 &&
-                    !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
                 let tapX: number | undefined
 
                 container.addEventListener('pointerdown', (event) => {
-                    // A touch click can snap onto the image even when the pointer lands in the padding.
+                    // A touch click can snap onto the image even when the pointer lands in the margin.
                     const touch = event.pointerType === 'touch' || event.pointerType === 'pen'
                     const hit = touch && props.view.root.elementFromPoint(event.clientX, event.clientY)
                     tapX = hit === container ? event.clientX : undefined
                 })
                 container.addEventListener('pointercancel', () => { tapX = undefined })
                 container.addEventListener('mousedown', (event) => {
-                    // ProseMirror would select the image node when the padding is clicked.
+                    // ProseMirror would select the image node when the margin is clicked.
                     if (props.view.editable && event.target === container && isPlainClick(event)) event.preventDefault()
                 })
                 container.addEventListener('click', (event) => {

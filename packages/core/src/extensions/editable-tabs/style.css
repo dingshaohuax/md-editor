@@ -107,14 +107,6 @@
   padding: 0.875rem 1rem;
   padding-inline-start: var(--md-editor-child-inset, 1rem);
   overflow-wrap: anywhere;
-
-  & > :first-child {
-    margin-block-start: 0;
-  }
-
-  & > :last-child {
-    margin-block-end: 0;
-  }
 }
 
 .md-editor-tab-dialog {

@@ -267,9 +267,10 @@ const playgroundColorThemeIds = playgroundColorThemes.map(({ id }) => id);
 			}
 
 			@media (width > 72rem) {
-				/* 编辑器自带左 2rem、右 1rem，三栏时补齐右侧。 */
-				.playground :global(.playground-workspace:not([data-source]) > .playground-editor) {
-					padding-inline-end: 1rem;
+				/* 右侧留白也归编辑器，整条空白都可以点击定位光标。 */
+				.playground :global(.playground-workspace:not([data-source]) > .playground-editor),
+				.playground :global(.playground-workspace:not([data-source]) .md-editor-content) {
+					--md-editor-padding-inline: 2rem;
 				}
 
 				.playground-snapshot > :global(article) {

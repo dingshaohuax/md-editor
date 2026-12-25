@@ -57,9 +57,11 @@ export function createBlockMenuPlugin(
             handleDOMEvents: {
                 mousedown: (view, event) => {
                     if (!selectBlockOnPadding(view, event)) return false
+                    const { selection } = view.state
                     // 取消尚未执行的悬停定位，触屏已在 pointerdown 时清除。
-                    if (!element.hasAttribute('data-md-editor-touch')) controller.clearTarget()
-                    controller.updateTarget(view, view.state.selection.from)
+                    if (selection.empty || !element.hasAttribute('data-md-editor-touch')) controller.clearTarget()
+                    if (!selection.empty) controller.updateTarget(view, selection.from)
+                    else if (selection.$from.parent.inlineContent) controller.updateTarget(view, selection.$from.before())
                     return true
                 },
                 mousemove: (_, event) => {

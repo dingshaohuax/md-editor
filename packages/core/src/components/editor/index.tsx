@@ -36,7 +36,7 @@ import BubbleMenu from '../bubble-menu'
 import { AssetActionsContext, EditorControlsContext } from '../editor-controls'
 import MathBlockDialog, { type MathDraft } from '../math-block-dialog'
 import MediaDialog from '../media-dialog'
-import { inlineSpacing } from './inline-spacing'
+import { handleBlockKeyDown } from './block-selection'
 
 const starterKit = StarterKit.configure({
     heading: false,
@@ -217,8 +217,8 @@ function Editor({
             if (transaction.docChanged || appendedTransactions.some(transaction => transaction.docChanged)) onUpdate?.(event)
         },
         editorProps: {
-            decorations: inlineSpacing,
             handleKeyDown: (view, event) => {
+                if (handleBlockKeyDown(view, event)) return true
                 const { selection } = view.state
                 return event.key === 'Enter' && !event.isComposing && isMathSelection(selection) && editMath(selection.node, selection.from)
             },

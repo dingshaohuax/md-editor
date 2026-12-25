@@ -1,6 +1,6 @@
 import type { DragHandlePlugin } from '@tiptap/extension-drag-handle'
 import type { EditorView } from '@tiptap/pm/view'
-import { blockPadding } from '../editor/block-selection.ts'
+import { isBlockPadding, selectBlockOnPadding } from '../editor/block-selection.ts'
 
 type DragHandle = ReturnType<typeof DragHandlePlugin>
 
@@ -18,7 +18,7 @@ export function installTouchHandle(view: EditorView, handle: HTMLButtonElement, 
     const { ownerDocument } = dom
     const browser = ownerDocument.defaultView!
     const viewport = browser.visualViewport
-    let tap: { id: number; x: number; y: number; time: number } | null = null
+    let tap: { id: number; x: number; y: number; time: number; outsideToolbar: boolean } | null = null
     let frame = 0
 
     function onPointerDown(event: PointerEvent) {
@@ -29,9 +29,14 @@ export function installTouchHandle(view: EditorView, handle: HTMLButtonElement, 
         handle.setAttribute('data-md-editor-touch', '')
         dragHandle.clearTarget()
         tap = null
-        // 留白等 mousedown 选中整块后再显示手柄，避免手柄抢走这次点击。
-        if (!dom.contains(target) || target.closest('button, input, textarea, select') || target.matches(blockPadding)) return
-        tap = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp }
+        // 等 mousedown 定位光标或选中整块后再显示手柄，避免手柄抢走这次点击。
+        if (!dom.contains(target) || target.closest('button, input, textarea, select') || isBlockPadding(target)) return
+        // Chrome 会把工具栏附近的触点吸附到栏内，并改写后续 mousedown 的坐标。
+        const toolbar = target.closest('.md-editor-code-toolbar, .md-editor-tab-bar')
+        const outsideToolbar = view.editable && !view.composing && !!toolbar &&
+            event.clientX >= toolbar.getBoundingClientRect().right && view.root.elementFromPoint(event.clientX, event.clientY) === dom
+        if (outsideToolbar) event.preventDefault()
+        tap = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, outsideToolbar }
     }
 
     function onPointerMove(event: PointerEvent) {
@@ -45,10 +50,15 @@ export function installTouchHandle(view: EditorView, handle: HTMLButtonElement, 
 
     function onPointerUp(event: PointerEvent) {
         if (tap?.id !== event.pointerId) return
-        const { x, y, time } = tap
+        const { x, y, time, outsideToolbar } = tap
         tap = null
         if (event.timeStamp - time > 500 || Math.hypot(event.clientX - x, event.clientY - y) > 10) return
         setPointerX(x)
+        if (outsideToolbar && selectBlockOnPadding(view, event, dom)) {
+            const { $from } = view.state.selection
+            if ($from.depth) dragHandle.updateTarget(view, $from.before())
+            return
+        }
         dragHandle.updateTarget(view, { x, y })
     }
 
