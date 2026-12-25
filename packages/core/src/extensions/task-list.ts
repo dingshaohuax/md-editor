@@ -1,5 +1,6 @@
-import { InputRule, type MarkdownTokenizer } from '@tiptap/react'
+import { InputRule, wrappingInputRule, type MarkdownTokenizer } from '@tiptap/react'
 import { createVizelTaskListExtensions } from '@vizel/core'
+import { paragraphRule } from './block-input.ts'
 
 const [taskList, taskItem, ...keymaps] = createVizelTaskListExtensions()
 const tokenizer = taskList.config.markdownTokenizer!
@@ -56,6 +57,12 @@ const MarkdownTaskItem = taskItem.extend({
                 },
             }),
             ...(this.parent?.() ?? []),
+            // A complete marker may reach the paragraph without the bullet having converted.
+            paragraphRule(wrappingInputRule({
+                find: /^(?:[-+*][ \t]+)?\[([ xX])\] $/,
+                type: this.editor.schema.nodes.taskItem,
+                getAttributes: match => ({ checked: match[1].toLowerCase() === 'x' }),
+            }), { allowFollowingText: true }),
         ]
     },
 })

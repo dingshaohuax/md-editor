@@ -1,7 +1,37 @@
+import { InputRule, markInputRule } from '@tiptap/react'
 import { createVizelLinkExtension } from '@vizel/core'
 import { readAttachmentLink } from './attachment-markdown.ts'
+import { inlineContext } from './inline-input.ts'
 
 const MarkdownLink = createVizelLinkExtension({ defaultProtocol: 'http' }).extend({
+    addInputRules() {
+        const angleLink = markInputRule({
+            find: /(?<!\\)<(https?:\/\/[^\s<>]+|[\w.+-]+@[\w.-]+\.[a-z]{2,})> ?$/i,
+            type: this.type,
+            getAttributes(match) {
+                const label = match[1]
+                return { href: /^https?:/i.test(label) ? label : 'mailto:' + label }
+            },
+        })
+        return [...(this.parent?.() ?? []), angleLink].map(rule => {
+            const { find } = rule
+            return new InputRule({
+                ...rule,
+                // The original link finder still validates the destination and title.
+                find: typeof find !== 'function' ? find : text => {
+                    if (!text.endsWith(') ')) return find(text)
+                    const link = find(text.slice(0, -1))
+                    return link && { ...link, text: link.text + ' ' }
+                },
+                handler(props) {
+                    const { state, range } = props
+                    if (inlineContext(state.doc.resolve(range.from))) return null
+                    if (state.doc.rangeHasMark(range.from, range.to, state.schema.marks.link)) return null
+                    return rule.handler(props)
+                },
+            })
+        })
+    },
     parseMarkdown(token, helpers) {
         const attachment = readAttachmentLink(token)
         return attachment ? helpers.createNode('attachment', attachment) : this.parent!(token, helpers)

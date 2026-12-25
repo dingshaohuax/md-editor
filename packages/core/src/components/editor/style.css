@@ -41,7 +41,26 @@
   border-color: var(--vizel-border);
 }
 
+.md-editor-content :is(:not(pre) > code, [data-type='inline-math'], [data-node='image'], [data-node='audio'], [data-node='video']) {
+  --md-editor-gap-start: 0.2em;
+  --md-editor-gap-end: 0.2em;
+  margin-inline: var(--md-editor-gap-start) var(--md-editor-gap-end);
+
+  /* 行内代码是文字标记，边界装饰位于 code 内部。 */
+  &:is(.md-editor-join-start, .md-editor-line-start, code:has(> .md-editor-line-start)) {
+    --md-editor-gap-start: 0px;
+  }
+
+  &:is(.md-editor-join-end, .md-editor-line-end, code:has(> .md-editor-line-end)) {
+    --md-editor-gap-end: 0px;
+  }
+}
+
 .md-editor-content :not(pre) > code {
+  vertical-align: middle;
+  /* 让代码和底色一起对齐中文的视觉中心，保持原有行高。 */
+  position: relative;
+  top: -0.1em;
   padding: 0.125em 0.375em;
   border-radius: var(--vizel-radius-sm);
   background-color: color-mix(in srgb, currentColor 10%, transparent);
@@ -171,14 +190,49 @@
   vertical-align: text-bottom;
 }
 
+.md-editor-content :is([data-node='image'], [data-node='audio'], [data-node='video']) {
+  --md-editor-pad-start: var(--md-editor-media-inline-padding);
+  --md-editor-pad-end: var(--md-editor-media-inline-padding);
+  box-sizing: border-box;
+  max-inline-size: calc(100% - var(--md-editor-gap-start) - var(--md-editor-gap-end));
+  padding-inline: var(--md-editor-pad-start) var(--md-editor-pad-end);
+  vertical-align: middle;
+
+  &.md-editor-line-start {
+    --md-editor-pad-start: 0px;
+  }
+
+  &.md-editor-line-end {
+    --md-editor-pad-end: 0px;
+  }
+}
+
+/* 在正文边缘保留原有的点击区域，方便将光标放到图片前后或选中播放器。 */
+.md-editor-content[contenteditable='true'] :is([data-node='image'], [data-node='audio'], [data-node='video']) {
+  position: relative;
+
+  &.md-editor-line-start::before,
+  &.md-editor-line-end::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inline-size: var(--md-editor-media-inline-padding);
+  }
+
+  &.md-editor-line-start::before {
+    inset-inline-end: 100%;
+  }
+
+  &.md-editor-line-end::after {
+    inset-inline-start: 100%;
+  }
+}
+
 .md-editor-content :is([data-node='audio'], [data-node='video']) {
   --md-editor-media-inline-padding: 0.25rem;
-  box-sizing: border-box;
   display: inline-block;
-  max-inline-size: 100%;
-  padding: 0.25rem var(--md-editor-media-inline-padding);
+  padding-block: 0.25rem;
   border-radius: var(--vizel-radius-lg);
-  vertical-align: text-bottom;
 }
 
 .md-editor-content [data-node='audio'] {
@@ -210,7 +264,7 @@
   }
 
   &[data-media-relative-width] {
-    inline-size: calc(var(--md-editor-media-width) + 2 * var(--md-editor-media-inline-padding, 0px));
+    inline-size: calc(var(--md-editor-media-width) + var(--md-editor-pad-start) + var(--md-editor-pad-end));
 
     & > :is(audio, video) {
       inline-size: 100%;
@@ -232,11 +286,7 @@
 }
 
 .md-editor-content [data-resize-container][data-node='image'] {
-  --md-editor-image-inline-padding: 2px;
-  box-sizing: border-box;
-  max-inline-size: 100%;
-  padding-inline: var(--md-editor-image-inline-padding);
-  vertical-align: text-bottom;
+  --md-editor-media-inline-padding: 2px;
 
   & > [data-resize-wrapper] {
     min-inline-size: 0;
@@ -258,7 +308,7 @@
 }
 
 .md-editor-content [data-resize-container][data-node='image'][data-image-relative-width]:not([data-resize-state='true']) {
-  inline-size: calc(var(--md-editor-image-width) + 2 * var(--md-editor-image-inline-padding, 0px));
+  inline-size: calc(var(--md-editor-image-width) + var(--md-editor-pad-start) + var(--md-editor-pad-end));
 
   & > [data-resize-wrapper],
   & img {
@@ -413,11 +463,9 @@
   }
 
   .md-editor-content[contenteditable='true'] :is([data-node='audio'], [data-node='video']) {
-    position: relative;
-
     & > [data-media-resize-handle] {
       position: absolute;
-      inset-inline-end: var(--md-editor-media-inline-padding);
+      inset-inline-end: var(--md-editor-pad-end);
 
       &:dir(rtl) {
         cursor: nesw-resize;
@@ -429,7 +477,7 @@
     }
 
     &[data-node='audio'] > [data-media-resize-handle] {
-      inset-inline-end: calc(var(--md-editor-media-inline-padding) + 0.375rem);
+      inset-inline-end: calc(var(--md-editor-pad-end) + 0.375rem);
     }
 
     &:is([data-media-tools-visible], [data-media-resizing]) > [data-media-resize-handle] {

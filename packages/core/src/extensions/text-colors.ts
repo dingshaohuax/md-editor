@@ -101,7 +101,7 @@ const MarkdownTextStyle = TextStyle.extend({
 })
 
 const MarkdownHighlight = Highlight.extend({
-    // Highlights use inline HTML, so literal equals signs keep their existing behavior.
+    // EditorMarkdown handles typed ==text==. Loading and pasting keep literal equals signs.
     markdownTokenizer: null,
     addInputRules() {
         return []

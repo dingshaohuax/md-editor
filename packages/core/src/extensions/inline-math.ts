@@ -1,9 +1,11 @@
 import { InlineMath } from '@tiptap/extension-mathematics'
-import type { JSONContent } from '@tiptap/react'
+import { InputRule, type JSONContent } from '@tiptap/react'
+import { inlineContext, isPlainTextRange } from './inline-input.ts'
 
 const latexSource = /^(?:\\[^\r\n]|[^\\$\r\n])+$/
 const inlineFormula = /^\$((?:\\[^\r\n]|[^\\$\r\n])+)\$(?![$\d])/
 const currencyInProse = /^\d+(?:[.,]\d+)*[,.;:!?，。！？；：、\p{Script=Han}]+$/u
+const priceRange = /^\d+(?:[.,]\d+)*(?:\s*(?:[（，、]|\([^()]*$|(?:\/\s*)?\p{Script=Han})|(?:[A-Z]{2,3})?\s*[-+–—~～/]$)/u
 const formulaBoundary = '<!--md-editor:join-math-->'
 const blockDelimiter = /^ {0,3}\$\$(?:[ \t]*$|[^\r\n]+?\$\$[ \t]*$)/m
 
@@ -94,9 +96,24 @@ const MarkdownInlineMath = InlineMath.extend({
         }
     },
 
-    // The upstream input rule uses two dollars, which are reserved for block formulas.
     addInputRules() {
-        return []
+        return [new InputRule({
+            find: /(?<![\\$])\$((?:\\[^\r\n]|[^\\$\r\n])+)\$ ?$/,
+            handler: ({ state, range: { from, to }, match }) => {
+                const latex = match[1]
+                // The second dollar in a price range may be the start of a price or a formula.
+                if (!canUseInlineMath(latex) || currencyInProse.test(latex) || priceRange.test(latex)) return null
+                if (/^(?:[a-z_]\w*|\{[a-z_]\w*\})[\w./-]*[:/]$/i.test(latex)) return null
+                const start = state.doc.resolve(from)
+                // Repeated currency prefixes such as US$5 / US$8 are not division by a variable.
+                const currency = /[A-Z]{2,3}$/.exec(start.nodeBefore?.text ?? '')?.[0]
+                if (currency && /^\d/.test(latex) && latex.endsWith(currency)) return null
+                const context = inlineContext(start)
+                if (context === 'code' || context === 'address') return null
+                if (!isPlainTextRange(state.doc, from, to)) return null
+                state.tr.replaceWith(from, to, this.type.create({ latex }))
+            },
+        })]
     },
 
     markdownTokenizer: {

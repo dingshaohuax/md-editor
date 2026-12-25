@@ -1,13 +1,61 @@
 import { Markdown, type MarkdownExtensionOptions } from '@tiptap/markdown'
+import { InputRule } from '@tiptap/react'
 import { Marked, Tokenizer } from 'marked'
 import { attachmentTitle } from './attachment-markdown.ts'
 import { tokenizeSizedImage } from './image-markdown.ts'
+import { inlineContext, isPlainTextRange, protectInlineLiterals } from './inline-input.ts'
 import { serializeEditorInlineMarkdown } from './inline-math.ts'
 import { MediaListLexer, renderListItemMarkdown } from './media-list-markdown.ts'
 import { tokenizeMedia } from './media-markdown.ts'
 import { escapeLiteralTabs } from './tabs.ts'
 
-const EditorMarkdown = Markdown.extend({
+const inlineMarks: Record<string, string[]> = {
+    '*': ['italic'], '_': ['italic'],
+    '**': ['bold'], '__': ['bold'],
+    '***': ['bold', 'italic'], '___': ['bold', 'italic'],
+    '~~': ['strike'], '==': ['highlight'], '<u>': ['underline'], '`': ['code'],
+}
+
+// Capture the entire opener so a partial bold or bold-italic span cannot turn into italic.
+// Allow adjacent Chinese text, but leave underscores inside identifiers alone.
+const inlinePatterns = [
+    /(?<![\\\w*`])(\*{1,3})(?!\s)([^*\r\n]+)(?<![\\\s])\1 ?$/,
+    /(?<![\\\w`])(_{1,3})(?!\s)([^_\r\n]+)(?<![\\\s])\1 ?$/,
+    /(?<![\\~`])(~~)(?!\s)([^~\r\n]+)(?<![\\\s])\1 ?$/,
+    /(?<![\\\w=`])(==)(?!\s)([^=\r\n]+)(?<![\\\s])\1 ?$/,
+    /(?<![\\`])(<u>)(?!\s)([^<\r\n]+)(?<!\s)<\/u> ?$/i,
+    // StarterKit already handles a closing backtick without preceding whitespace.
+    /(?<![\\`])(`)([^`\r\n]+)\1 $/,
+]
+
+const EditorMarkdown = Markdown.extend<MarkdownExtensionOptions>({
+    addProseMirrorPlugins() {
+        return [protectInlineLiterals]
+    },
+    addInputRules() {
+        const { marks } = this.editor.schema
+        return inlinePatterns.map(find => new InputRule({
+            find,
+            handler: ({ state, range: { from, to }, match }) => {
+                const [, opener, text] = match
+                const before = state.doc.resolve(from)
+                if (inlineContext(before)) return null
+                // Emphasis beside a word and punctuation can reopen as literal delimiters.
+                // Keep the original text for these ambiguous, newly supported word boundaries.
+                if (/^[*_]/.test(opener) && /[\p{L}\p{N}]$/u.test(before.nodeBefore?.text ?? '') &&
+                    /^[\p{P}\p{S}]|[\p{P}\p{S}]$/u.test(text)) return null
+                const types = inlineMarks[opener.toLowerCase()].map(name => marks[name])
+                if (types.includes(marks.code) && !isPlainTextRange(state.doc, from, to)) return null
+                if (types.some(type => !type) || (marks.code && state.doc.rangeHasMark(from, to, marks.code))) return null
+
+                // Remove only the delimiters and optional trigger space, preserving nested formatting.
+                const start = from + opener.length
+                const tr = state.tr.delete(start + text.length, to).delete(from, start)
+                for (const type of types) tr.addMark(from, from + text.length, type.create())
+                for (const type of types) tr.removeStoredMark(type)
+            },
+        }))
+    },
     addOptions() {
         // Tiptap registers custom tokenizers on the parser instance during editor creation.
         const marked = new Marked({

@@ -1,13 +1,15 @@
-import { Extension, fromString, mergeAttributes, type Attributes, type Editor } from '@tiptap/react'
+import { Extension, fromString, InputRule, mergeAttributes, type Attributes, type Editor } from '@tiptap/react'
 import { Fragment } from '@tiptap/pm/model'
 import { VizelImage } from '@vizel/core'
+import { Lexer } from 'marked'
 import { insertInlineFiles, type FileInsertionOptions } from './file-insert.ts'
 import { tokenizeSizedImage } from './image-markdown.ts'
+import { inlineContext } from './inline-input.ts'
 import { readMediaWidth, type RelativeWidth } from './media-width.ts'
 
 type ImageAttributes = { src: string; alt: string }
 
-export function readImageUrl(value: unknown, baseUrl: string): string | null {
+export function readImageUrl(value: unknown, baseUrl = 'https://example.invalid/'): string | null {
     const src = typeof value === 'string' ? value.trim() : ''
     if (!src || /[\u0000-\u001f\u007f]/.test(src)) return null
 
@@ -66,6 +68,35 @@ const ImageParagraph = Extension.create({
 const MarkdownImage = VizelImage.extend({
     addExtensions() {
         return [...(this.parent?.() ?? []), ImageParagraph]
+    },
+    addInputRules() {
+        return [new InputRule({
+            find(text) {
+                if (!/\) ?$/.test(text)) return null
+                const start = text.indexOf('![')
+                if (start < 0) return null
+                const source = text.slice(start).trimEnd()
+                // An extra ')' lets Marked distinguish the end of photo(2) from the end of the image.
+                // Let the lexer pair nested brackets in the label as well.
+                const tokens = Lexer.lexInline(source + ')')
+                const image = tokens.at(-2)
+                if (image?.type !== 'image' || tokens.at(-1)?.raw !== ')' || !source.endsWith(image.raw)) return null
+                const index = start + source.length - image.raw.length
+                if (text[index - 1] === '\\') return null
+                const src = readImageUrl(image.href)
+                if (!src) return null
+                return { index, text: text.slice(index), data: { src, alt: image.text, title: image.title } }
+            },
+            handler: ({ state, range: { from, to }, match }) => {
+                if (inlineContext(state.doc.resolve(from))) return null
+                const { code, link } = state.schema.marks
+                if (link && state.doc.rangeHasMark(from, to, link)) return null
+                // A code span in the label contributes its text to the alt attribute.
+                if (code && (state.doc.rangeHasMark(from, from + 2, code) ||
+                    state.doc.rangeHasMark(from + match[0].lastIndexOf(']('), to, code))) return null
+                state.tr.replaceWith(from, to, this.type.create(match.data))
+            },
+        })]
     },
     addAttributes() {
         const attributes: Attributes = this.parent?.() ?? {}

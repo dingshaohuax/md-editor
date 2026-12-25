@@ -5,16 +5,18 @@ import StarterKit from '@tiptap/starter-kit'
 import MarkdownCodeBlock from '../src/extensions/code-block/markdown.ts'
 import MarkdownDiagram from '../src/extensions/diagram.ts'
 import EditorMarkdown from '../src/extensions/editor-markdown.ts'
+import MarkdownLink from '../src/extensions/link.ts'
 import MarkdownParagraph from '../src/extensions/paragraph.ts'
 import { taskListExtensions } from '../src/extensions/task-list.ts'
 import { textColorExtensions } from '../src/extensions/text-colors.ts'
+import { typeText } from './helpers/typing.mjs'
 
 function createEditor(t, content) {
   const editor = new Editor({
     element: null,
     extensions: [
-      StarterKit.configure({ paragraph: false, codeBlock: false }),
-      MarkdownParagraph, MarkdownCodeBlock, MarkdownDiagram, ...textColorExtensions, ...taskListExtensions, EditorMarkdown,
+      StarterKit.configure({ paragraph: false, codeBlock: false, link: false }),
+      MarkdownParagraph, MarkdownCodeBlock, MarkdownDiagram, MarkdownLink, ...textColorExtensions, ...taskListExtensions, EditorMarkdown,
     ],
     content,
     contentType: 'markdown',
@@ -51,14 +53,148 @@ test('inline code can be applied and removed between Chinese characters without 
   assert.equal(reopened.getMarkdown(), '关键词var是重要的知识')
 })
 
-test('typing a closing backtick leaves subsequent Chinese text outside inline code', (t) => {
-  const editor = createEditor(t, '关键词`var')
+function createTypingEditor(t, content) {
+  const editor = createEditor(t, content)
   editor.view.updateState(editor.state.reconfigure({ plugins: editor.extensionManager.plugins }))
   editor.commands.selectTextblockEnd()
-  const { from, to } = editor.state.selection
-  assert.ok(editor.state.plugins.some(plugin => plugin.props.handleTextInput?.(editor.view, from, to, '`')))
+  return editor
+}
+
+test('typing a closing backtick leaves subsequent Chinese text outside inline code', (t) => {
+  const editor = createTypingEditor(t, '关键词`var')
+  assert.ok(typeText(editor, '`'))
+  assert.equal(editor.getText(), '关键词var')
   editor.view.dispatch(editor.state.tr.insertText('是重要的知识'))
   assert.equal(editor.getMarkdown(), '关键词`var`是重要的知识')
+})
+
+test('a space used to convert missed backticks is consumed', t => {
+  const editor = createTypingEditor(t, '前后')
+  editor.commands.setTextSelection(2)
+  editor.view.dispatch(editor.state.tr.insertText('`xx`'))
+  assert.ok(typeText(editor, ' '))
+  assert.equal(editor.getText(), '前xx后')
+  typeText(editor, '文')
+  assert.equal(editor.getMarkdown(), '前`xx`文后')
+})
+
+for (const [source, marks] of [
+  ['**字**', ['bold']], ['__字__', ['bold']],
+  ['*字*', ['italic']], ['_字_', ['italic']],
+  ['***字***', ['bold', 'italic']], ['___字___', ['bold', 'italic']],
+  ['~~字~~', ['strike']], ['==字==', ['highlight']], ['<u>字</u>', ['underline']],
+  ['`字`', ['code']], ['[字](./guide "标题")', ['link']],
+]) {
+  test(`${source} converts on closing or on a fallback space and keeps later spaces`, t => {
+    for (const fallback of [false, true]) {
+      const editor = createTypingEditor(t, '前后')
+      editor.commands.setTextSelection(2)
+      if (fallback) {
+        editor.view.dispatch(editor.state.tr.insertText(source))
+        assert.ok(typeText(editor, ' '))
+      } else {
+        for (const char of source) typeText(editor, char)
+      }
+      assert.equal(editor.getText(), '前字后')
+      const span = editor.state.doc.firstChild.child(1)
+      assert.deepEqual(span.marks.map(mark => mark.type.name).sort(), marks)
+      if (marks.includes('link')) {
+        assert.equal(span.marks[0].attrs.href, './guide')
+        assert.equal(span.marks[0].attrs.title, '标题')
+      }
+      typeText(editor, ' ')
+      typeText(editor, '继续')
+      assert.equal(editor.getText(), '前字 继续后')
+      assert.equal(editor.state.doc.firstChild.child(2).text, ' 继续后')
+    }
+  })
+}
+
+test('angle-bracket web and email links convert on closing or a fallback space', t => {
+  for (const [label, href] of [['https://example.org', 'https://example.org'], ['info@example.org', 'mailto:info@example.org']]) {
+    for (const fallback of [false, true]) {
+      const editor = createTypingEditor(t, '联系')
+      const source = '<' + label + '>'
+      if (fallback) {
+        editor.view.dispatch(editor.state.tr.insertText(source))
+        assert.ok(typeText(editor, ' '))
+      } else {
+        for (const char of source) typeText(editor, char)
+      }
+      assert.equal(editor.state.doc.firstChild.lastChild.marks[0].attrs.href, href)
+      typeText(editor, ' ')
+      assert.equal(editor.getText(), '联系' + label + ' ')
+      assert.equal(editor.state.doc.firstChild.lastChild.marks.length, 0)
+    }
+  }
+})
+
+test('space conversion preserves existing formatting inside the delimiters', t => {
+  const editor = createTypingEditor(t, '正文')
+  editor.view.dispatch(editor.state.tr.insertText('**前中后**'))
+  editor.view.dispatch(editor.state.tr.addMark(6, 7, editor.schema.marks.italic.create()))
+  assert.ok(typeText(editor, ' '))
+  assert.equal(editor.getMarkdown(), '正文**前*中*后**')
+})
+
+test('operators and identifiers in ordinary text do not start formatting', t => {
+  for (const source of ['2*3*4=24', 'x**2+y**2', 'a==b==c', 'some_field_name', 'obj.a*b*c']) {
+    const editor = createTypingEditor(t, '计算')
+    for (const char of source + ' ') typeText(editor, char)
+    assert.equal(editor.getText(), '计算' + source + ' ')
+  }
+})
+
+test('emphasis with ambiguous punctuation next to Chinese words stays literal after reopening', t => {
+  for (const source of ['**（重点）**', '*小结：*', '__“标题”__']) {
+    const editor = createTypingEditor(t, '之前')
+    for (const char of source + '之后') typeText(editor, char)
+    assert.equal(editor.getText(), '之前' + source + '之后')
+    assert.deepEqual(createEditor(t, editor.getMarkdown()).getJSON(), editor.getJSON())
+  }
+})
+
+test('URLs keep characters that also delimit Markdown, including inside explicit links', t => {
+  for (const url of ['https://example.org/x/~~name~~/y', 'https://example.org/x?query=a==b==c', 'https://example.org/__id__/*/a/*/b']) {
+    for (const source of [url, '[说明](' + url + ')', '<' + url + '>']) {
+      const editor = createTypingEditor(t, '地址 ')
+      for (const char of source + ' ') typeText(editor, char)
+      const link = editor.state.doc.firstChild.child(1)
+      assert.equal(link.marks[0]?.attrs.href, url, source)
+      assert.equal(link.text, source[0] === '[' ? '说明' : url)
+    }
+  }
+})
+
+test('undoing the space conversion restores the literal inline code', t => {
+  const editor = createTypingEditor(t, '正文')
+  editor.view.dispatch(editor.state.tr.insertText('`xx`'))
+  assert.ok(typeText(editor, ' '))
+  assert.ok(editor.commands.undo())
+  assert.equal(editor.getText(), '正文`xx` ')
+})
+
+test('Tab and Enter keep their default behavior after literal backticks', t => {
+  const editor = createTypingEditor(t, '正文')
+  editor.view.dispatch(editor.state.tr.insertText('`xx`'))
+  const press = key => editor.state.plugins.some(plugin => plugin.props.handleKeyDown?.(editor.view, { key }))
+  assert.equal(press('Tab'), false)
+  assert.ok(press('Enter'))
+  assert.equal(editor.state.doc.firstChild.textContent, '正文`xx`')
+  assert.equal(editor.state.doc.childCount, 2)
+})
+
+test('spaces leave incomplete, escaped or unrelated syntax and code blocks alone', t => {
+  for (const text of ['`xx', '\\`xx`', '``xx`', '**未完*', '__未完_', '~~未完~', '\\**字**', '\\*字*',
+    '\\~~字~~', 'a_b_c', '==未完=', '\\==原样==', '===字===', '![字](./image.png)', '[字](javascript:invalid)']) {
+    const editor = createTypingEditor(t, '正文')
+    editor.view.dispatch(editor.state.tr.insertText(text))
+    assert.equal(typeText(editor, ' '), false, text)
+    assert.equal(editor.getText(), '正文' + text + ' ')
+  }
+  for (const text of ['`xx`', '**字**', '_字_', '~~字~~', '==字==']) {
+    assert.equal(typeText(createTypingEditor(t, '```js\n' + text + '\n```'), ' '), false)
+  }
 })
 
 test('fenced code survives an unrelated edit with zero to three spaces before either fence', (t) => {
@@ -244,7 +380,14 @@ test('background color survives on leading and trailing spaces', (t) => {
   assert.equal(reopened.getMarkdown(), saved)
 })
 
-test('literal double equals remain ordinary text', (t) => {
+test('typed highlights round-trip using the existing mark tag', t => {
+  const editor = createTypingEditor(t, '之前')
+  for (const char of '==xx==之后') typeText(editor, char)
+  assert.equal(editor.getMarkdown(), '之前<mark>xx</mark>之后')
+  assert.deepEqual(createEditor(t, editor.getMarkdown()).getJSON(), editor.getJSON())
+})
+
+test('literal double equals in loaded Markdown remain ordinary text', (t) => {
   const source = '保留 ==原样== 和已有文本'
   const editor = createEditor(t, source)
   assert.deepEqual(editor.getJSON().content[0].content, [{ type: 'text', text: source }])

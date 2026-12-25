@@ -1,5 +1,7 @@
 import { CodeBlock } from '@tiptap/extension-code-block'
+import { textblockTypeInputRule } from '@tiptap/react'
 import { Lexer } from 'marked'
+import { paragraphRule } from '../block-input.ts'
 import { parseCodeDiffs, type CodeLineMark } from './diff.ts'
 
 export function renderFencedCode(code: string, language: string): string {
@@ -15,6 +17,16 @@ export function renderFencedCode(code: string, language: string): string {
 }
 
 const MarkdownCodeBlock = CodeBlock.extend({
+    addInputRules() {
+        return [
+            ...(this.parent?.() ?? []),
+            paragraphRule(textblockTypeInputRule({
+                find: /^(?:```|~~~)([a-zA-Z][\w+#.-]*)[ \n]$/,
+                type: this.type,
+                getAttributes: match => ({ language: match[1] }),
+            })),
+        ]
+    },
     addAttributes() {
         return {
             ...this.parent?.(),
