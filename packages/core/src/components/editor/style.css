@@ -41,6 +41,10 @@
   border-color: var(--vizel-border);
 }
 
+.md-editor-content u {
+  text-underline-offset: 0.25em;
+}
+
 .md-editor-content :is(:not(pre) > code, [data-type='inline-math'], [data-node='image'], [data-node='audio'], [data-node='video']) {
   --md-editor-inline-gap: 0.1em;
   margin-inline: var(--md-editor-inline-gap);
