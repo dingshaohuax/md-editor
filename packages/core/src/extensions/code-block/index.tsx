@@ -3,6 +3,7 @@ import { ReactRenderer } from '@tiptap/react'
 import { useContext } from 'react'
 import { LuCheck, LuChevronDown } from 'react-icons/lu'
 import CodeCopyButton from '../../components/code-copy-button'
+import { isHorizontalScrollbar } from '../../components/editor/block-selection'
 import { EditorControlsContext } from '../../components/editor-controls'
 import { codeForCopy } from './diff'
 import { diffTracking } from './diff-commands'
@@ -166,7 +167,14 @@ const EditableCodeBlock = MarkdownCodeBlock.extend({
                     currentNode = nextNode
                     return true
                 },
-                stopEvent: ({ target }) => target instanceof Node && (toolbar.contains(target) || gutter.element.contains(target)),
+                stopEvent(event) {
+                    const { type, target } = event
+                    // 保留原生滚动，避免 ProseMirror 把拖动起点定位到最后一行。
+                    if (type === 'mousedown' && target === pre) return isHorizontalScrollbar(pre, (event as MouseEvent).clientY)
+                    // 工具栏空白定位到首行，按钮和行标记继续处理自己的事件。
+                    if (type === 'mousedown' && target === toolbar) return false
+                    return target instanceof Node && (toolbar.contains(target) || gutter.element.contains(target))
+                },
                 ignoreMutation: ({ target, type }) => toolbar.contains(target) || gutter.element.contains(target)
                     || (target === code && type === 'attributes'),
                 destroy() {

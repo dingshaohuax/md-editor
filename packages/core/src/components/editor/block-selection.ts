@@ -3,16 +3,17 @@ import type { Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model'
 import { NodeSelection, Selection, type SelectionBookmark, TextSelection } from '@tiptap/pm/state'
 import type { Mappable } from '@tiptap/pm/transform'
 import type { EditorView } from '@tiptap/pm/view'
+import { lineStarts } from '../../extensions/code-block/diff.ts'
 
 const blocks = 'blockquote, .md-editor-callout, .md-editor-code-block, .md-editor-tabs'
 const blockEnds = new Set(['codeBlock', 'tabs', 'table', 'blockquote', 'callout', 'blockMath', 'diagram'])
 const caretContainers = new Set(['blockquote', 'callout', 'tab'])
+const codePadding = '.md-editor-code-toolbar, .md-editor-code-body, .md-editor-code-body > pre'
 const blockPadding = [
     blocks,
+    codePadding,
     '.md-editor-callout-header',
     '.md-editor-callout-body',
-    '.md-editor-code-body',
-    '.md-editor-code-body > pre',
     '.md-editor-tab',
 ].join(', ')
 
@@ -124,17 +125,39 @@ function caretOnOuterPadding(view: EditorView, event: MouseEvent) {
 // 引用和提示块的左边线保留整块选择。提示块的外层内边距也属于正文。
 function containerBodyAt(target: Element, event: MouseEvent) {
     if (target.matches('.md-editor-tab, .md-editor-callout-body')) return target
+    if (target.matches(codePadding)) return target.closest('.md-editor-code-block')
     if (!target.matches('blockquote, .md-editor-callout')) return
     if (event.clientX < target.getBoundingClientRect().left + target.clientLeft) return
     return target.matches('blockquote') ? target : target.querySelector(':scope > .md-editor-callout-body')
 }
 
+// 代码不折行。底部留白落在全文末尾，左右留白分别落在对应行的行首和行尾。
+function codePaddingOffset(node: ProseMirrorNode, rect: DOMRect, y: number, atStart: boolean) {
+    if (y < rect.top) return 0
+    if (y >= rect.bottom) return node.content.size
+
+    const text = node.textContent
+    const starts = lineStarts(text)
+    const line = Math.floor((y - rect.top) * starts.length / (rect.bottom - rect.top))
+    if (atStart) return starts[line]
+    const next = starts[line + 1]
+    if (next === undefined) return text.length
+    return text[next - 2] === '\r' ? next - 2 : next - 1
+}
+
 // 只在命中的正文内找最近的直接子块，避免选中外层容器或跳进隐藏面板。
-function caretOnContainerPadding(view: EditorView, body: Element, event: MouseEvent) {
+function caretOnContainerPadding(view: EditorView, target: Element, body: Element, event: MouseEvent) {
     const { doc } = view.state
     let pos = view.posAtDOM(body, 0)
     if (pos < 0) return
     const container = doc.resolve(pos).parent
+    if (container.type.name === 'codeBlock') {
+        const rect = body.querySelector('pre > code')?.getBoundingClientRect()
+        if (!rect) return
+        // 横向滚动后 code 的左边界会移出视口，固定的行标记栏仍对应行首。
+        const offset = codePaddingOffset(container, rect, event.clientY, target.matches('.md-editor-code-body'))
+        return TextSelection.create(doc, pos + offset)
+    }
     if (!caretContainers.has(container.type.name)) return
 
     const { clientX: x, clientY: y } = event
@@ -176,14 +199,18 @@ function selectWithPointer(view: EditorView, event: MouseEvent, selection: Selec
     return true
 }
 
+export function isHorizontalScrollbar(element: Element, y: number) {
+    return y >= element.getBoundingClientRect().top + element.clientTop + element.clientHeight
+}
+
 export function selectBlockOnPadding(view: EditorView, event: MouseEvent, target = event.target as Element | null): boolean {
     if (event.button !== 0 || !plainInteraction(view, event)) return false
 
     if (target?.nodeType !== 1) return false
     // 滚动条仍由浏览器处理。
     if (target !== view.dom && (target.tagName === 'PRE' || target.matches('.tableWrapper')) &&
-        event.clientY >= target.getBoundingClientRect().top + target.clientTop + target.clientHeight) return false
-    if (target === view.dom || target.matches('.tableWrapper, .md-editor-code-block, .vizel-table, .vizel-table-cell, .vizel-table-header')) {
+        isHorizontalScrollbar(target, event.clientY)) return false
+    if (target === view.dom || target.matches('.tableWrapper, .vizel-table, .vizel-table-cell, .vizel-table-header')) {
         const caret = caretOnOuterPadding(view, event)
         if (caret) return selectWithPointer(view, event, caret)
         if (target === view.dom) return false
@@ -197,7 +224,7 @@ export function selectBlockOnPadding(view: EditorView, event: MouseEvent, target
 
     const body = containerBodyAt(target, event)
     if (body) {
-        const caret = caretOnContainerPadding(view, body, event)
+        const caret = caretOnContainerPadding(view, target, body, event)
         return caret ? selectWithPointer(view, event, caret) : false
     }
 

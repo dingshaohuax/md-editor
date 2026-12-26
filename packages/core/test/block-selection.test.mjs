@@ -230,7 +230,7 @@ test('text, controls, modified clicks, composition and read-only mode keep their
     const block = element('blockquote')
     const view = mount(schema.node('doc', null, quote), block)
     const initial = view.state
-    for (const selector of ['p', 'strong', 'code', 'button', '.md-editor-code-toolbar']) {
+    for (const selector of ['p', 'strong', 'code', 'button']) {
         assert.equal(press(view, element(selector, block)), false)
     }
     for (const options of [{ button: 2 }, { shiftKey: true }, { ctrlKey: true }, { metaKey: true }, { altKey: true }]) {
@@ -242,16 +242,59 @@ test('text, controls, modified clicks, composition and read-only mode keep their
     assert.equal(view.hasFocus(), false)
 })
 
-test('the horizontal scrollbar remains draggable below the code padding', () => {
-    const block = element('.md-editor-code-block')
+function mountCode(text) {
+    const node = schema.node('codeBlock', null, text ? schema.text(text) : null)
+    const before = paragraph('intro')
+    const doc = schema.node('doc', null, schema.node('blockquote', null, [before, node]))
+    const block = element('.md-editor-code-block', element('blockquote'))
+    const toolbar = element('.md-editor-code-toolbar', block)
+    const body = element('.md-editor-code-body', block)
+    const height = text.split('\n').length * 20
     const pre = {
-        ...element('.md-editor-code-body > pre', block),
-        tagName: 'PRE', clientTop: 0, clientHeight: 60, getBoundingClientRect: () => ({ top: 100 }),
+        ...element('.md-editor-code-body > pre', body),
+        tagName: 'PRE', clientTop: 0, clientHeight: height + 20, getBoundingClientRect: () => ({ top: 100 }),
     }
-    const view = mount(schema.node('doc', null, code), block)
-    assert.equal(press(view, pre, { clientY: 160 }), false)
-    assert.ok(press(view, pre, { clientY: 159 }))
-    assert.equal(view.state.selection.node, code)
+    const content = element('code', pre)
+    content.getBoundingClientRect = () => ({ left: 40, right: 480, top: 110, bottom: 110 + height, height })
+    block.querySelector = selector => selector === 'pre > code' ? content : null
+    const view = mount(doc, block, before.nodeSize + 1)
+    view.posAtCoords = () => null
+    return { view, doc, node, block, toolbar, body, pre, content }
+}
+
+test('only the nested code frame selects the block, and padding restores a caret on the clicked line', () => {
+    const { view, doc, node, block, toolbar, body, pre } = mountCode('one\n\nthree\r\nfour\n')
+    assert.ok(press(view, block, { clientX: 495, clientY: 160 }))
+    assert.ok(view.state.selection.node === node)
+    for (const [target, clientX, clientY, offset] of [
+        [pre, 490, 160, 10], [body, 30, 160, 5],
+        [pre, 490, 140, 4], [body, 30, 200, 17],
+        [toolbar, 200, 80, 0], [pre, 490, 105, 0], [pre, 50, 219, 17],
+    ]) {
+        assert.ok(press(view, target, { clientX, clientY }))
+        assert.equal(view.state.selection.$cursor?.parentOffset, offset)
+        assert.ok(view.state.selection.$cursor.parent === node)
+        assert.equal(view.state.doc, doc)
+    }
+})
+
+test('empty code accepts a caret without inserting text', () => {
+    const { view, doc, node, pre } = mountCode('')
+    assert.ok(press(view, pre, { clientX: 490, clientY: 120 }))
+    assert.ok(view.hasFocus())
+    assert.ok(view.state.selection.$cursor?.parent === node)
+    assert.equal(view.state.doc, doc)
+})
+
+test('the code scrollbar, text and toolbar controls keep their native interactions', () => {
+    const { view, node, toolbar, pre, content } = mountCode('first\nlast')
+    const initial = view.state
+    assert.equal(press(view, pre, { clientX: 250, clientY: 160 }), false)
+    assert.equal(press(view, content, { clientX: 60, clientY: 120 }), false)
+    assert.equal(press(view, element('button', toolbar), { clientX: 450, clientY: 80 }), false)
+    assert.equal(view.state, initial)
+    assert.ok(press(view, pre, { clientX: 250, clientY: 159 }))
+    assert.equal(view.state.selection.$cursor?.parentOffset, node.content.size)
 })
 
 function mountBlock(node, next) {
@@ -259,7 +302,7 @@ function mountBlock(node, next) {
     const doc = schema.node('doc', null, [before, node, next])
     const rect = { top: 50, bottom: 150, right: 480 }
     const block = {
-        nodeType: 1, getBoundingClientRect: () => rect,
+        ...element(node === code ? '.md-editor-code-block' : 'div'), getBoundingClientRect: () => rect,
         querySelector: () => ({ getBoundingClientRect: () => ({ ...rect, bottom: 134 }) }),
     }
     const view = mount(doc, block, before.nodeSize)
@@ -274,7 +317,17 @@ function mountBlock(node, next) {
     return { doc, view, after }
 }
 
-test('clicking the right edge then pressing Enter adds one line after the block, even before a heading', () => {
+test('the code right border selects the node and the next pixel outside places a gap cursor', () => {
+    const { view, after } = mountBlock(code, paragraph('after'))
+    const frame = view.nodeDOM(after - code.nodeSize)
+    assert.ok(press(view, frame, { clientX: 479, clientY: 120 }))
+    assert.equal(view.state.selection.node, code)
+    assert.ok(press(view, view.dom, { clientX: 480, clientY: 120 }))
+    assert.ok(view.state.selection instanceof GapCursor)
+    assert.equal(view.state.selection.from, after)
+})
+
+test('clicking outside the right edge then pressing Enter adds one line after the block, even before a heading', () => {
     for (const node of [table, code, tabs, quote, callout]) {
         for (const next of [schema.node('heading', { level: 2 }, schema.text('记录审核流程')), paragraph('after')]) {
             const { doc, view, after } = mountBlock(node, next)

@@ -29,12 +29,13 @@ export function installTouchHandle(view: EditorView, handle: HTMLButtonElement, 
         handle.setAttribute('data-md-editor-touch', '')
         dragHandle.clearTarget()
         tap = null
-        // 等 mousedown 定位光标或选中整块后再显示手柄，避免手柄抢走这次点击。
-        if (!dom.contains(target) || target.closest('button, input, textarea, select') || isBlockPadding(target)) return
+        if (!dom.contains(target) || target.closest('button, input, textarea, select')) return
         // Chrome 会把工具栏附近的触点吸附到栏内，并改写后续 mousedown 的坐标。
         const toolbar = target.closest('.md-editor-code-toolbar, .md-editor-tab-bar')
         const outsideToolbar = view.editable && !view.composing && !!toolbar &&
             event.clientX >= toolbar.getBoundingClientRect().right && view.root.elementFromPoint(event.clientX, event.clientY) === dom
+        // 等 mousedown 定位光标或选中整块后再显示手柄，避免手柄抢走这次点击。
+        if (!outsideToolbar && isBlockPadding(target)) return
         if (outsideToolbar) event.preventDefault()
         tap = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, outsideToolbar }
     }
