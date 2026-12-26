@@ -254,9 +254,14 @@
   }
 }
 
+.md-editor-code-block .hljs-comment {
+  color: light-dark(#4e7c63, #86a990);
+  font-style: normal;
+}
+
 /* 浅色背景使用独立的语法配色。 */
 .md-editor-theme[data-vizel-theme='light'] .md-editor-code-block {
-  & :is(.hljs-comment, .hljs-quote) {
+  & .hljs-quote {
     color: #57606a;
   }
 
