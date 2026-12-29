@@ -8,7 +8,7 @@ import { EditorState, NodeSelection, TextSelection } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
 import { createVizelTableExtensions } from '@vizel/core'
 import { createBlockMenuPlugin } from '../src/components/block-menu/plugin.ts'
-import { handleBlockKeyDown, selectBlockOnPadding } from '../src/components/editor/block-selection.ts'
+import { handleBlockKeyDown, isBeforeBlock, selectBlockOnPadding } from '../src/components/editor/block-selection.ts'
 import Callout from '../src/extensions/callout.ts'
 import MarkdownCodeBlock from '../src/extensions/code-block/markdown.ts'
 import { Tab, Tabs } from '../src/extensions/tabs.ts'
@@ -151,28 +151,30 @@ for (const kind of ['tab', 'blockquote', 'callout']) {
         assert.equal(view.state.doc, doc)
     })
 
-    test(`clicking beside or below code allows Enter and undo inside the ${kind}`, () => {
+    test(`clicking around code allows Enter and undo inside the ${kind}`, () => {
         const { doc, view, target, start, end } = mountContainer(kind, [code, paragraph('reinstall'), code])
         const plugin = createBlockMenuPlugin({ hasAttribute: () => false }, {
             clearTarget() {},
             updateTarget(_, pos) { assert.notEqual(doc.nodeAt(pos)?.type.name, kind) },
         })
-        for (const [clientX, clientY, after] of [[490, 80, start + code.nodeSize], [200, 220, end]]) {
+        for (const [clientX, clientY, pos] of [[35, 80, start], [200, 40, start], [490, 80, start + code.nodeSize], [200, 220, end]]) {
             const event = { target, button: 0, clientX, clientY, preventDefault() {} }
             assert.ok(plugin.props.handleDOMEvents.mousedown(view, event))
             assert.ok(view.hasFocus())
             assert.ok(view.state.doc.eq(doc))
             assert.ok(view.state.selection instanceof GapCursor)
-            assert.equal(view.state.selection.from, after)
-            const expected = view.state.tr.insert(after, schema.node('paragraph')).doc
+            assert.equal(view.state.selection.from, pos)
+            assert.equal(isBeforeBlock(view.state.selection), pos === start)
+            const expected = view.state.tr.insert(pos, schema.node('paragraph')).doc
             assert.equal(handleBlockKeyDown(view, { key: 'Enter' }), false)
             assert.ok(createParagraphNear(view.state, tr => view.dispatch(tr)))
-            assert.equal(view.state.selection.$cursor.pos, after + 1)
+            assert.equal(view.state.selection.$cursor.pos, pos + 1)
             assert.ok(view.state.doc.eq(expected))
             assert.ok(undo(view.state, tr => view.dispatch(tr)))
             assert.ok(view.state.doc.eq(doc))
             assert.ok(view.state.selection instanceof GapCursor)
-            assert.equal(view.state.selection.from, after)
+            assert.equal(view.state.selection.from, pos)
+            assert.equal(isBeforeBlock(view.state.selection), pos === start)
         }
     })
 
@@ -297,25 +299,100 @@ test('the code scrollbar, text and toolbar controls keep their native interactio
     assert.equal(view.state.selection.$cursor?.parentOffset, node.content.size)
 })
 
-function mountBlock(node, next) {
-    const before = paragraph('before')
-    const doc = schema.node('doc', null, [before, node, next])
-    const rect = { top: 50, bottom: 150, right: 480 }
+function mountBlock(node, next, previous = paragraph('before')) {
+    const doc = schema.node('doc', null, [previous, node, next].filter(Boolean))
+    const before = previous?.nodeSize ?? 0
+    const rect = { top: 50, bottom: 150, left: 10, right: 480 }
     const block = {
         ...element(node === code ? '.md-editor-code-block' : 'div'), getBoundingClientRect: () => rect,
         querySelector: () => ({ getBoundingClientRect: () => ({ ...rect, bottom: 134 }) }),
     }
-    const view = mount(doc, block, before.nodeSize)
+    const view = mount(doc, block, before)
     view.dom = {
         nodeType: 1, clientLeft: 0, clientTop: 0, clientWidth: 500, clientHeight: 300,
         getBoundingClientRect: () => ({ left: 0, top: 0 }),
     }
-    const after = before.nodeSize + node.nodeSize
+    const after = before + node.nodeSize
     // The browser can report the first code line, a hidden panel or the last table cell.
-    const inside = node === code ? before.nodeSize + 1 : after - (node === table ? 4 : 3)
-    view.posAtCoords = ({ top }) => ({ pos: top >= 150 ? after : inside })
-    return { doc, view, after }
+    const inside = node === code ? before + 1 : after - (node === table ? 4 : 3)
+    view.posAtCoords = ({ top }) => ({ pos: top < 50 ? before : top >= 150 ? after : inside })
+    return { doc, view, before, after }
 }
+
+test('left and upper padding allow typing, Enter and undo before a block, including at document start', () => {
+    for (const node of [tabs, code, table, quote, callout]) {
+        for (const previous of [null, paragraph('intro'), schema.node('heading', { level: 2 }, schema.text('标题'))]) {
+            const next = paragraph('after')
+            const { doc, view, before } = mountBlock(node, next, previous)
+            view.state = EditorState.create({ doc, plugins: [history()] })
+            for (const [clientX, clientY] of [[9, 80], [200, 47]]) {
+                const original = view.state.doc
+                assert.ok(press(view, view.dom, { clientX, clientY }))
+                assert.ok(view.hasFocus())
+                assert.equal(view.state.doc, original)
+                assert.ok(isBeforeBlock(view.state.selection))
+                assert.equal(view.state.selection.from, before)
+                const expected = [previous, paragraph('正文'), node, next].filter(Boolean)
+                assert.deepEqual(view.state.tr.insertText('正文').doc.children, expected)
+                assert.ok(createParagraphNear(view.state, tr => view.dispatch(tr)))
+                assert.deepEqual(view.state.tr.insertText('正文').doc.children, expected)
+                assert.ok(undo(view.state, tr => view.dispatch(tr)))
+                assert.ok(view.state.doc.eq(doc))
+                assert.ok(isBeforeBlock(view.state.selection))
+                assert.equal(view.state.selection.from, before)
+            }
+        }
+    }
+})
+
+test('ArrowUp exits only the first text position of a block or the current tab panel', () => {
+    for (const [node, offset] of [[code, 1], [table, 4], [quote, 2], [callout, 2], [tabs, 3 + tabs.firstChild.nodeSize]]) {
+        for (const previous of [null, code, paragraph('intro')]) {
+            const { doc, view, before } = mountBlock(node, paragraph('after'), previous)
+            const up = { key: 'ArrowUp' }
+            view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, before + offset + 1)))
+            assert.equal(handleBlockKeyDown(view, up), false)
+            view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, before + offset)))
+            assert.equal(handleBlockKeyDown(view, { ...up, isComposing: true }), false)
+            assert.equal(handleBlockKeyDown(view, { ...up, shiftKey: true }), false)
+            assert.ok(handleBlockKeyDown(view, up))
+            const hasParagraph = previous?.type.name === 'paragraph'
+            assert.equal(view.state.selection.from, hasParagraph ? before - 1 : before)
+            assert.equal(isBeforeBlock(view.state.selection), !hasParagraph)
+            assert.equal(view.state.doc, doc)
+        }
+    }
+})
+
+test('the same gap can follow the first block or precede the second when another block is inserted', () => {
+    const { doc, view, before } = mountBlock(tabs, paragraph('after'), code)
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, code.nodeSize - 1)))
+    assert.ok(handleBlockKeyDown(view, { key: 'ArrowDown' }))
+    const left = view.state.selection
+    assert.ok(press(view, view.dom, { clientX: 9, clientY: 80 }))
+    const right = view.state.selection
+    assert.equal(left.from, right.from)
+    assert.equal(left.eq(right), false)
+    const inserted = paragraph('新增')
+    const tr = view.state.tr.insert(before, inserted)
+    assert.equal(left.map(tr.doc, tr.mapping).from, before)
+    assert.equal(right.map(tr.doc, tr.mapping).from, before + inserted.nodeSize)
+})
+
+test('clicks in the space between adjacent blocks follow the nearest edge', () => {
+    const { view, before } = mountBlock(tabs, paragraph('after'), code)
+    const tabsFrame = view.nodeDOM(before)
+    const codeFrame = {
+        ...element('.md-editor-code-block'),
+        getBoundingClientRect: () => ({ top: 5, bottom: 34, left: 10, right: 480 }),
+    }
+    view.nodeDOM = pos => pos === 0 ? codeFrame : tabsFrame
+    for (const [clientY, atStart] of [[35, false], [49, true]]) {
+        assert.ok(press(view, view.dom, { clientX: 50, clientY }))
+        assert.equal(view.state.selection.from, before)
+        assert.equal(isBeforeBlock(view.state.selection), atStart)
+    }
+})
 
 test('the code right border selects the node and the next pixel outside places a gap cursor', () => {
     const { view, after } = mountBlock(code, paragraph('after'))

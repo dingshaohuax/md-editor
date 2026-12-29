@@ -18,7 +18,8 @@ export function installTouchHandle(view: EditorView, handle: HTMLButtonElement, 
     const { ownerDocument } = dom
     const browser = ownerDocument.defaultView!
     const viewport = browser.visualViewport
-    let tap: { id: number; x: number; y: number; time: number; outsideToolbar: boolean } | null = null
+    let tap: { id: number; x: number; y: number; time: number } | null = null
+    let outsideToolbarId: number | null = null
     let frame = 0
 
     function onPointerDown(event: PointerEvent) {
@@ -29,15 +30,27 @@ export function installTouchHandle(view: EditorView, handle: HTMLButtonElement, 
         handle.setAttribute('data-md-editor-touch', '')
         dragHandle.clearTarget()
         tap = null
-        if (!dom.contains(target) || target.closest('button, input, textarea, select')) return
+        outsideToolbarId = null
+        if (!dom.contains(target)) return
         // Chrome 会把工具栏附近的触点吸附到栏内，并改写后续 mousedown 的坐标。
-        const toolbar = target.closest('.md-editor-code-toolbar, .md-editor-tab-bar')
-        const outsideToolbar = view.editable && !view.composing && !!toolbar &&
-            event.clientX >= toolbar.getBoundingClientRect().right && view.root.elementFromPoint(event.clientX, event.clientY) === dom
+        const outsideToolbar = view.editable && !view.composing && !!target.closest('.md-editor-code-toolbar, .md-editor-tab-bar') &&
+            view.root.elementFromPoint(event.clientX, event.clientY) === dom
         // 等 mousedown 定位光标或选中整块后再显示手柄，避免手柄抢走这次点击。
-        if (!outsideToolbar && isBlockPadding(target)) return
-        if (outsideToolbar) event.preventDefault()
-        tap = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, outsideToolbar }
+        if (!outsideToolbar && (isBlockPadding(target) || target.closest('button, input, textarea, select'))) return
+        if (outsideToolbar) {
+            event.preventDefault()
+            event.stopPropagation()
+            outsideToolbarId = event.pointerId
+        }
+        tap = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp }
+    }
+
+    // 取消 pointerdown 后 Chrome 仍会向吸附的按钮发送 click。
+    function onClick(event: MouseEvent) {
+        if (outsideToolbarId === null || !('pointerId' in event) || event.pointerId !== outsideToolbarId) return
+        outsideToolbarId = null
+        event.preventDefault()
+        event.stopPropagation()
     }
 
     function onPointerMove(event: PointerEvent) {
@@ -51,11 +64,11 @@ export function installTouchHandle(view: EditorView, handle: HTMLButtonElement, 
 
     function onPointerUp(event: PointerEvent) {
         if (tap?.id !== event.pointerId) return
-        const { x, y, time, outsideToolbar } = tap
+        const { x, y, time } = tap
         tap = null
         if (event.timeStamp - time > 500 || Math.hypot(event.clientX - x, event.clientY - y) > 10) return
         setPointerX(x)
-        if (outsideToolbar && selectBlockOnPadding(view, event, dom)) {
+        if (event.pointerId === outsideToolbarId && selectBlockOnPadding(view, event, dom)) {
             const { $from } = view.state.selection
             if ($from.depth) dragHandle.updateTarget(view, $from.before())
             return
@@ -76,6 +89,7 @@ export function installTouchHandle(view: EditorView, handle: HTMLButtonElement, 
     }
 
     ownerDocument.addEventListener('pointerdown', onPointerDown, true)
+    dom.addEventListener('click', onClick, true)
     ownerDocument.addEventListener('pointermove', onPointerMove, true)
     ownerDocument.addEventListener('pointerup', onPointerUp, true)
     ownerDocument.addEventListener('pointercancel', onPointerCancel, true)
@@ -86,6 +100,7 @@ export function installTouchHandle(view: EditorView, handle: HTMLButtonElement, 
 
     return () => {
         ownerDocument.removeEventListener('pointerdown', onPointerDown, true)
+        dom.removeEventListener('click', onClick, true)
         ownerDocument.removeEventListener('pointermove', onPointerMove, true)
         ownerDocument.removeEventListener('pointerup', onPointerUp, true)
         ownerDocument.removeEventListener('pointercancel', onPointerCancel, true)

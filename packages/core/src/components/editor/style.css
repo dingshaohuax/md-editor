@@ -112,9 +112,10 @@
 
 .md-editor-content[contenteditable='true'].ProseMirror-focused
   .md-editor-media-end :is([data-resize-wrapper], [data-node='audio'], [data-node='video']),
+.md-editor-content[contenteditable='true'].ProseMirror-focused.md-editor-before-block .ProseMirror-gapcursor + *,
 :is(
-  .md-editor-content[contenteditable='true'].ProseMirror-focused,
-  .md-editor-content[contenteditable='true'].ProseMirror-focused :is(blockquote, .md-editor-callout-body, .md-editor-tab)
+  .md-editor-content[contenteditable='true'].ProseMirror-focused:not(.md-editor-before-block),
+  .md-editor-content[contenteditable='true'].ProseMirror-focused:not(.md-editor-before-block) :is(blockquote, .md-editor-callout-body, .md-editor-tab)
 ) > :is(.md-editor-code-block, .md-editor-tabs, .md-editor-table-block, blockquote, .md-editor-callout, [data-type='block-math'], .vizel-diagram):has(+ .ProseMirror-gapcursor) {
   position: relative;
 
@@ -134,9 +135,23 @@
     inset-block-end: 1em;
   }
 
+  /* 相邻块共用一个间隙，点后一个块的左侧时只在它的左上角画光标。 */
+  .md-editor-before-block &::after {
+    inset-inline: -4px auto;
+    inset-block: 0 auto;
+  }
+
+  .md-editor-before-block &.md-editor-table-block::after {
+    inset-block-start: 1em;
+  }
+
   & + .ProseMirror-gapcursor::after {
     display: none;
   }
+}
+
+.md-editor-before-block .ProseMirror-gapcursor::after {
+  display: none;
 }
 
 /* 编辑时在容器内给子块手柄留出一列，窄屏使用小号手柄。 */

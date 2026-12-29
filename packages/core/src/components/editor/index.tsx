@@ -36,7 +36,7 @@ import BubbleMenu from '../bubble-menu'
 import { AssetActionsContext, EditorControlsContext } from '../editor-controls'
 import MathBlockDialog, { type MathDraft } from '../math-block-dialog'
 import MediaDialog from '../media-dialog'
-import { handleBlockKeyDown } from './block-selection'
+import { handleBlockKeyDown, isBeforeBlock } from './block-selection'
 
 const starterKit = StarterKit.configure({
     heading: false,
@@ -247,10 +247,10 @@ function Editor({
                 const drop = view.posAtCoords({ left: event.clientX, top: event.clientY })
                 return receiveFiles(data.files, drop?.pos ?? view.state.selection.from)
             },
-            attributes: {
-                class: 'md-editor-content',
+            attributes: ({ selection }) => ({
+                class: isBeforeBlock(selection) ? 'md-editor-content md-editor-before-block' : 'md-editor-content',
                 'data-md-editor-scroll-mode': scrollMode,
-            },
+            }),
         },
     })
 

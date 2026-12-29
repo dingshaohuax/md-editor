@@ -6,7 +6,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import { lineStarts } from '../../extensions/code-block/diff.ts'
 
 const blocks = 'blockquote, .md-editor-callout, .md-editor-code-block, .md-editor-tabs'
-const blockEnds = new Set(['codeBlock', 'tabs', 'table', 'blockquote', 'callout', 'blockMath', 'diagram'])
+const caretBlocks = new Set(['codeBlock', 'tabs', 'table', 'blockquote', 'callout', 'blockMath', 'diagram'])
 const caretContainers = new Set(['blockquote', 'callout', 'tab'])
 const codePadding = '.md-editor-code-toolbar, .md-editor-code-body, .md-editor-code-body > pre'
 const blockPadding = [
@@ -33,25 +33,37 @@ function prepareTextClick(view: EditorView, target: Element, event: MouseEvent) 
     view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, hit.pos)).setMeta('pointer', true))
 }
 
-// 原生 GapCursor 在还原选区时会跳进后面的标题或段落。只要前面的块仍在，
-// 撤销换行和映射其他编辑时都应保留这个明确点选的块尾位置。
-function blockEndBookmark(pos: number): SelectionBookmark {
+type BlockSide = 'before' | 'after'
+
+// 相邻块之间的位置相同，撤销和映射时仍要跟随点选的那一块。
+function blockBookmark(pos: number, side: BlockSide): SelectionBookmark {
     return {
-        map: mapping => blockEndBookmark(mapping.map(pos, -1)),
+        map: mapping => blockBookmark(mapping.map(pos, side === 'before' ? 1 : -1), side),
         resolve(doc) {
             const $pos = doc.resolve(pos)
-            const block = $pos.nodeBefore
-            if ((!$pos.depth || caretContainers.has($pos.parent.type.name)) && block && blockEnds.has(block.type.name)) {
-                return new BlockEndCursor($pos)
+            const block = side === 'before' ? $pos.nodeAfter : $pos.nodeBefore
+            if ((!$pos.depth || caretContainers.has($pos.parent.type.name)) && block && caretBlocks.has(block.type.name)) {
+                return new BlockCursor($pos, side)
             }
             return Selection.near($pos)
         },
     }
 }
 
-class BlockEndCursor extends GapCursor {
+class BlockCursor extends GapCursor {
+    readonly side: BlockSide
+
+    constructor($pos: ResolvedPos, side: BlockSide) {
+        super($pos)
+        this.side = side
+    }
+
+    eq(other: Selection) {
+        return other instanceof BlockCursor && this.side === other.side && super.eq(other)
+    }
+
     getBookmark() {
-        return blockEndBookmark(this.head)
+        return blockBookmark(this.head, this.side)
     }
 
     map(doc: ProseMirrorNode, mapping: Mappable) {
@@ -59,9 +71,14 @@ class BlockEndCursor extends GapCursor {
     }
 }
 
-function caretBelowBlock($after: ResolvedPos) {
-    if ($after.nodeAfter?.type.name === 'paragraph') return TextSelection.create($after.doc, $after.pos + 1)
-    return new BlockEndCursor($after)
+export function isBeforeBlock(selection: Selection) {
+    return selection instanceof BlockCursor && selection.side === 'before'
+}
+
+function caretOutsideBlock($pos: ResolvedPos, side: BlockSide) {
+    const adjacent = side === 'before' ? $pos.nodeBefore : $pos.nodeAfter
+    if (adjacent?.type.name === 'paragraph') return TextSelection.create($pos.doc, $pos.pos + (side === 'before' ? -1 : 1))
+    return new BlockCursor($pos, side)
 }
 
 function plainInteraction(view: EditorView, event: MouseEvent | KeyboardEvent) {
@@ -70,56 +87,67 @@ function plainInteraction(view: EditorView, event: MouseEvent | KeyboardEvent) {
 }
 
 export function handleBlockKeyDown(view: EditorView, event: KeyboardEvent): boolean {
-    if ((event.key !== 'ArrowDown' && event.key !== 'Enter') || event.isComposing || !plainInteraction(view, event)) return false
+    if (event.isComposing || !plainInteraction(view, event)) return false
     const { selection, schema, doc } = view.state
     if (event.key === 'Enter') {
         // 文末已有 StarterKit 补的空段时直接进入，否则沿用原生的 createParagraphNear。
-        if (!(selection instanceof BlockEndCursor)) return false
+        if (!(selection instanceof BlockCursor) || selection.side !== 'after') return false
         const next = selection.$from.nodeAfter
         if (next?.type !== schema.nodes.paragraph || next.content.size || selection.to + next.nodeSize !== doc.content.size) return false
-        view.dispatch(view.state.tr.setSelection(caretBelowBlock(selection.$from)).scrollIntoView())
+        view.dispatch(view.state.tr.setSelection(caretOutsideBlock(selection.$from, 'after')).scrollIntoView())
         return true
     }
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return false
+    const side = event.key === 'ArrowUp' ? 'before' : 'after'
+    const edge = side === 'before' ? 'start' : 'end'
     const $cursor = selection instanceof TextSelection && selection.$cursor
-    if (!$cursor || $cursor.pos !== $cursor.end()) return false
+    if (!$cursor || $cursor.pos !== $cursor[edge]()) return false
 
-    // 顶层容器只看正文的最后一行，选项卡组只看当前面板。
-    const codeEnd = $cursor.depth === 1 && $cursor.parent.type === schema.nodes.codeBlock
+    // 顶层容器只看正文首尾，选项卡组只看当前面板。
+    const atEdge = (depth: number) => $cursor[side](depth) === $cursor[edge](depth - 1)
+    const code = $cursor.depth === 1 && $cursor.parent.type === schema.nodes.codeBlock
     const bodyDepth = $cursor.node(1).type === schema.nodes.tabs ? 2 : 1
-    const containerEnd = $cursor.depth === bodyDepth + 1 && caretContainers.has($cursor.node(bodyDepth).type.name) &&
-        $cursor.after() === $cursor.end(bodyDepth)
-    const tableEnd = $cursor.depth === 4 && $cursor.node(1).type === schema.nodes.table &&
-        $cursor.after(3) === $cursor.end(2) && $cursor.after(2) === $cursor.end(1) && $cursor.after() === $cursor.end(3)
-    if (!codeEnd && !containerEnd && !tableEnd) return false
+    const container = $cursor.depth === bodyDepth + 1 && caretContainers.has($cursor.node(bodyDepth).type.name) && atEdge($cursor.depth)
+    const table = $cursor.depth === 4 && $cursor.node(1).type === schema.nodes.table && atEdge(4) && atEdge(3) && atEdge(2)
+    if (!code && !container && !table) return false
 
-    const caret = caretBelowBlock(doc.resolve($cursor.after(1)))
+    const caret = caretOutsideBlock(doc.resolve($cursor[side](1)), side)
     view.dispatch(view.state.tr.setSelection(caret).scrollIntoView())
     return true
 }
 
-// 点击块右侧的编辑区留白时，浏览器可能返回代码首行或隐藏面板里的位置。
-// 块下方的间距则通常直接命中两个块之间的位置。
-function caretOnOuterPadding(view: EditorView, event: MouseEvent) {
-    const { dom, state: { doc } } = view
-    const hit = view.posAtCoords({ left: event.clientX, top: event.clientY })
-    if (!hit) return
-    const $hit = doc.resolve(hit.pos)
-    const $after = $hit.depth ? doc.resolve($hit.after(1)) : $hit
-    const block = $after.nodeBefore
-    if (!block || !blockEnds.has(block.type.name)) return
-
-    const bounds = dom.getBoundingClientRect()
-    if (event.clientX >= bounds.left + dom.clientLeft + dom.clientWidth ||
-        event.clientY >= bounds.top + dom.clientTop + dom.clientHeight) return
-    const element = view.nodeDOM($after.pos - block.nodeSize)
+function outerBlockAt(view: EditorView, from: number) {
+    const node = view.state.doc.nodeAt(from)
+    if (!node || !caretBlocks.has(node.type.name)) return
+    const element = view.nodeDOM(from)
     if (element?.nodeType !== 1) return
     const rect = (element as Element).getBoundingClientRect()
-    // 表格外层含上下边距，右边界则由滚动容器决定。
-    const content = block.type.name === 'table' ? (element as Element).querySelector('table')?.getBoundingClientRect() : rect
-    if (!content || event.clientY < content.top) return
-    // 右侧要停在块本身之后。默认的间隙检测会在后面有标题或文字时跳进相邻节点。
-    if (event.clientX >= rect.right - 1) return new BlockEndCursor($after)
-    if (event.clientY >= content.bottom) return caretBelowBlock($after)
+    // 表格外层含上下边距，左右边界则由滚动容器决定。
+    const content = node.type.name === 'table' ? (element as Element).querySelector('table')?.getBoundingClientRect() : rect
+    if (content) return { from, to: from + node.nodeSize, rect, content }
+}
+
+// 两侧留白可能命中代码首行或隐藏面板，上下间距可能命中两个块之间的位置。
+function caretOnOuterPadding(view: EditorView, event: MouseEvent) {
+    const { dom, state: { doc } } = view
+    const { clientX: x, clientY: y } = event
+    const bounds = dom.getBoundingClientRect()
+    if (x < bounds.left + dom.clientLeft || x >= bounds.left + dom.clientLeft + dom.clientWidth ||
+        y < bounds.top + dom.clientTop || y >= bounds.top + dom.clientTop + dom.clientHeight) return
+
+    const hit = view.posAtCoords({ left: x, top: y })
+    if (!hit) return
+    const $hit = doc.resolve(hit.pos)
+    let block = outerBlockAt(view, $hit.depth ? $hit.before(1) : hit.pos)
+    if (!$hit.depth && $hit.nodeBefore && (!block || y < block.content.top)) {
+        const previous = outerBlockAt(view, hit.pos - $hit.nodeBefore.nodeSize)
+        if (previous && (!block || y - previous.content.bottom <= block.content.top - y)) block = previous
+    }
+    if (!block) return
+    const { from, to, rect, content } = block
+    if (y < content.top || (y < content.bottom && x < rect.left)) return new BlockCursor(doc.resolve(from), 'before')
+    if (x >= rect.right - 1) return new BlockCursor(doc.resolve(to), 'after')
+    if (y >= content.bottom) return caretOutsideBlock(doc.resolve(to), 'after')
 }
 
 // 引用和提示块的左边线保留整块选择。提示块的外层内边距也属于正文。
@@ -177,7 +205,7 @@ function caretOnContainerPadding(view: EditorView, target: Element, body: Elemen
     const to = from + node.nodeSize
     const beside = y >= rect.top && y < rect.bottom
     const after = y >= rect.bottom || (beside && x >= rect.right - 1)
-    if (after && blockEnds.has(node.type.name)) return new BlockEndCursor(doc.resolve(to))
+    if (caretBlocks.has(node.type.name)) return new BlockCursor(doc.resolve(after ? to : from), after ? 'after' : 'before')
     if (!node.isTextblock) return new GapCursor(doc.resolve(after ? to : from))
 
     // 多行文字两侧按点击的行定位，忽略浏览器返回的相邻块或隐藏面板位置。
