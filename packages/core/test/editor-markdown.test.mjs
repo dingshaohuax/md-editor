@@ -137,6 +137,70 @@ test('space conversion preserves existing formatting inside the delimiters', t =
   assert.equal(editor.getMarkdown(), '正文**前*中*后**')
 })
 
+for (const [stars, marks] of [['*', ['italic']], ['**', ['bold']], ['***', ['bold', 'italic']]]) {
+  test(`${stars} labels next to text survive typing, space conversion and Markdown import`, t => {
+    const body = '自定义终端提示符。'
+    for (const delimiter of [stars, '_'.repeat(stars.length)]) {
+      const label = delimiter + '主题美化：' + delimiter
+      const imported = createEditor(t, label + body)
+      assert.equal(imported.getText(), '主题美化：' + body)
+      assert.deepEqual(imported.state.doc.firstChild.firstChild.marks.map(mark => mark.type.name).sort(), marks)
+      for (const fallback of [false, true]) {
+        const editor = createTypingEditor(t, body)
+        editor.commands.setTextSelection(1)
+        if (fallback) {
+          editor.view.dispatch(editor.state.tr.insertText(label))
+          assert.ok(typeText(editor, ' '))
+        } else {
+          for (const char of label) typeText(editor, char)
+        }
+        assert.deepEqual(editor.getJSON(), imported.getJSON())
+        assert.equal(editor.getMarkdown(), stars + '主题美化：' + stars + body)
+        editor.commands.setContent(editor.getMarkdown(), { contentType: 'markdown' })
+        assert.deepEqual(editor.getJSON(), imported.getJSON())
+      }
+    }
+  })
+
+  test(`${stars} applied to a selection ending in a symbol survives reloading`, t => {
+    for (const [title, body] of [['价格￥', '100'], ['进度✅', '完成'], ['发布🚀', 'Ready']]) {
+      const editor = createEditor(t, title + body)
+      editor.commands.setTextSelection({ from: 1, to: title.length + 1 })
+      for (const mark of marks) editor.commands.setMark(mark)
+      assert.equal(editor.getMarkdown(), stars + title + stars + body)
+      assert.deepEqual(createEditor(t, editor.getMarkdown()).getJSON(), editor.getJSON())
+    }
+  })
+}
+
+test('a bold label closes before the next word without consuming later emphasis', t => {
+  const editor = createEditor(t, '**主题:**终端**样式**，**颜色（默认）**蓝色')
+  const children = editor.state.doc.firstChild.children
+  assert.deepEqual(children.map(node => [node.text, node.marks.map(mark => mark.type.name)]), [
+    ['主题:', ['bold']], ['终端', []], ['样式', ['bold']], ['，', []], ['颜色（默认）', ['bold']], ['蓝色', []],
+  ])
+  assert.deepEqual(createEditor(t, editor.getMarkdown()).getJSON(), editor.getJSON())
+})
+
+test('punctuation around nested emphasis does not close the wrong mark', t => {
+  for (const source of ['*前：**中**，后*', '**前：*中*，后**', '**前*中*后：**正文']) {
+    const editor = createEditor(t, source)
+    assert.equal(editor.getText(), source.replaceAll('*', ''))
+    assert.equal(editor.getMarkdown(), source)
+    assert.equal(editor.state.doc.firstChild.child(1).marks.length, 2)
+  }
+})
+
+test('escaped emphasis, internal spaces, identifiers, operators and code remain literal', t => {
+  for (const source of ['\\*\\*主题：\\*\\*正文', '*主题： *正文', '**主题： **正文', '***主题： ***正文',
+    '**主题：*正文', '***主题：**正文', '__主题：_正文', '___主题：__正文', '**主题：__正文',
+    'some_field_name', 'var_name:_value', 'x**2+**y', '2*3+*4', '`**主题：**正文`']) {
+    const editor = createEditor(t, source)
+    assert.equal(editor.getText(), source.replaceAll('\\', '').replaceAll('`', ''))
+    assert.deepEqual(createEditor(t, editor.getMarkdown()).getJSON(), editor.getJSON())
+  }
+})
+
 test('operators and identifiers in ordinary text do not start formatting', t => {
   for (const source of ['2*3*4=24', 'x**2+y**2', 'a==b==c', 'some_field_name', 'obj.a*b*c']) {
     const editor = createTypingEditor(t, '计算')

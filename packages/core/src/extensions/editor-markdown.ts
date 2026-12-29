@@ -2,6 +2,7 @@ import { Markdown, type MarkdownExtensionOptions } from '@tiptap/markdown'
 import { InputRule } from '@tiptap/react'
 import { Marked, Tokenizer } from 'marked'
 import { attachmentTitle } from './attachment-markdown.ts'
+import { tokenizeEmphasis } from './emphasis-markdown.ts'
 import { tokenizeSizedImage } from './image-markdown.ts'
 import { inlineCaret } from './inline-caret.ts'
 import { inlineContext, isPlainTextRange, protectInlineLiterals } from './inline-input.ts'
@@ -61,6 +62,7 @@ const EditorMarkdown = Markdown.extend<MarkdownExtensionOptions>({
         // Tiptap registers custom tokenizers on the parser instance during editor creation.
         const marked = new Marked({
             tokenizer: {
+                emStrong: tokenizeEmphasis,
                 url(src) {
                     // An autolink can otherwise swallow the label of an adjacent attachment.
                     const url = Tokenizer.prototype.url.call(this, src)
