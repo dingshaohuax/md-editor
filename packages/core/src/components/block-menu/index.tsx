@@ -11,7 +11,6 @@ import {
     createVizelDragHandleExtension,
     createVizelLocale,
     createVizelNodeTypes,
-    renderVizelIcon,
     VIZEL_BLOCK_MENU_EVENT,
     type VizelBlockMenuOpenDetail,
     type VizelNodeTypeOption,
@@ -103,7 +102,6 @@ function createBlockMenuButton(ownerDocument: Document, label: string, className
     const grip = ownerDocument.createElement('span')
     grip.className = 'vizel-drag-handle-grip'
     grip.setAttribute('aria-hidden', 'true')
-    grip.innerHTML = renderVizelIcon('grip', { width: 14, height: 14 })
     button.append(grip)
     return button
 }

@@ -38,7 +38,13 @@ test('desktop handles follow the first line even when paragraphs or headings wra
     assert.equal(firstRowHandleOffset(heading, 28), 2)
 })
 
-test('nested content accounts for its inset and narrow screens keep the block top', () => {
+test('narrow screens center the compact handle on the first text row and keep containers at the top', () => {
+    const paragraph = rowElement('p', 44, '22px')
+    paragraph.ownerDocument.defaultView.matchMedia = () => ({ matches: false })
+    assert.equal(firstRowHandleOffset(paragraph, 18), 2)
+    paragraph.style.lineHeight = '18px'
+    assert.equal(firstRowHandleOffset(paragraph, 18), 0)
+
     const quote = rowElement('blockquote', 116, '24px', 100)
     quote.firstElementChild = rowElement('p', 48, '24px', 110)
     assert.equal(firstRowHandleOffset(quote, 28), 8)

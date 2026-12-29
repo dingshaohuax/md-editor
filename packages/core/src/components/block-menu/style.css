@@ -20,21 +20,23 @@
   }
 }
 
-/* 底色只画在六点图标周围，按钮保留原有的点击和拖拽范围。 */
+/* 四点手柄。可见底框和按钮的点击范围分别设置。 */
 .md-editor button.vizel-drag-handle {
   --md-editor-drag-handle-gap: 4px;
   --md-editor-drag-handle-fill: 6%;
   background-color: transparent;
 
   & .vizel-drag-handle-grip {
-    inline-size: 1rem;
-    block-size: 1.375rem;
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
     border-radius: 0.25rem;
     background-color: color-mix(in srgb, var(--vizel-foreground) var(--md-editor-drag-handle-fill), var(--vizel-background));
 
-    & svg {
-      inline-size: 0.75rem;
-      block-size: 0.75rem;
+    &::before {
+      content: '';
+      inline-size: 0.5rem;
+      block-size: 0.5rem;
+      background: radial-gradient(circle, currentColor 32%, transparent 42%) 0 0 / 50% 50%;
     }
   }
 
@@ -48,11 +50,12 @@
 }
 
 .md-editor [data-vizel-drag-handle]:not([data-md-editor-table-target]) {
+  block-size: 0.875rem;
   translate: calc(-1 * var(--md-editor-drag-handle-gap));
 }
 
-/* Keep the grip reachable across the block gap or table border. */
-.md-editor [data-vizel-drag-handle]:not([data-md-editor-table-target='table'])::after {
+/* 只跨过表格边框，普通块与手柄之间的空隙留给光标。 */
+.md-editor [data-vizel-drag-handle][data-md-editor-table-target='cell']::after {
   position: absolute;
   inset-block: 0;
   left: 100%;
@@ -77,21 +80,27 @@
 }
 
 @media (width > 62rem) {
-  /* 普通块有 4px 定位间距，表格按钮紧贴边框。两者的可见底框都留出 6px。 */
+  /* 普通块手柄靠左收窄，行首留出半个字号的可点击空白。 */
   .md-editor button.vizel-drag-handle {
     justify-content: flex-start;
 
     &[data-vizel-drag-handle]:not([data-md-editor-table-target]) {
-      justify-content: flex-end;
+      --md-editor-drag-handle-gap: 0.5rem;
+      inline-size: 1rem;
+      justify-content: center;
     }
   }
 }
 
 @media (max-width: 62rem) {
   .md-editor .vizel-drag-handle:not([data-md-editor-table-target='cell']) {
-    --md-editor-drag-handle-gap: 0px;
     inline-size: var(--md-editor-padding-inline, 1rem);
     padding-inline: 0;
+  }
+
+  /* 触屏也要给首字之前的插入点留出空白。 */
+  .md-editor [data-vizel-drag-handle]:not([data-md-editor-table-target]) {
+    inline-size: calc(1rem - var(--md-editor-drag-handle-gap));
   }
 
   .md-editor button.vizel-drag-handle {
@@ -102,7 +111,6 @@
 
     & .vizel-drag-handle-grip {
       inline-size: 0.625rem;
-      block-size: 1.25rem;
       border-radius: 0.1875rem;
     }
   }
@@ -157,7 +165,7 @@
 }
 
 .md-editor-theme {
-  /* 打开六点菜单后编辑器失焦，此时只高亮菜单的目标块。 */
+  /* 打开块菜单后编辑器失焦，此时只高亮菜单的目标块。 */
   & .md-editor-content .md-editor-block-highlight,
   & .md-editor-content[contenteditable='true'].ProseMirror-focused
     :is(blockquote, .md-editor-callout, .md-editor-code-block, .md-editor-tabs).ProseMirror-selectednode {

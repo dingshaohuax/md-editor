@@ -25,7 +25,8 @@ function firstRow(block: Element): Element | null {
 
 export function firstRowHandleOffset(block: Element, handleHeight: number): number {
     const browser = block.ownerDocument.defaultView
-    if (!browser?.matchMedia('(width > 62rem)').matches) return 0
+    // 窄屏的容器手柄仍贴顶，段落和标题按各自的首行高度居中。
+    if (!browser || (!block.matches(textRows) && !browser.matchMedia('(width > 62rem)').matches)) return 0
 
     const row = firstRow(block)
     if (!row) return 0
