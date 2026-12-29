@@ -1,10 +1,7 @@
 import type { NodeType, ResolvedPos } from '@tiptap/pm/model'
 import { Plugin, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-
-export function isPlainClick(event: MouseEvent) {
-    return event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
-}
+import { isPlainClick, placeTextCaret } from './inline-caret.ts'
 
 function isAfterStandaloneMedia(cursor: ResolvedPos, type: NodeType) {
     if (cursor.parent.childCount === 1) return cursor.index() === 1 && cursor.parent.firstChild?.type === type
@@ -36,8 +33,7 @@ export function createMediaCaretPlugin(type: NodeType) {
                 if (!direct || node.type !== type || !view.editable || !isPlainClick(event)) return false
                 if (pos !== nodePos + node.nodeSize || event.target !== view.nodeDOM(nodePos)?.parentNode) return false
 
-                view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)))
-                view.focus()
+                placeTextCaret(view, pos)
                 return true
             },
         },

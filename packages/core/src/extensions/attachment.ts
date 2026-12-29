@@ -1,8 +1,21 @@
 import { closeHistory } from '@tiptap/pm/history'
-import { NodeSelection } from '@tiptap/pm/state'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { NodeSelection, type Transaction } from '@tiptap/pm/state'
 import { Node } from '@tiptap/react'
 import { readAttachmentSize, renderAttachmentLink } from './attachment-markdown.ts'
 import { readMediaUrl } from './media-markdown.ts'
+
+// setContent can reuse the card view while recreating an equivalent attachment node.
+export function getCurrentAttachment(doc: ProseMirrorNode, position: number, viewNode: ProseMirrorNode) {
+    const current = doc.nodeAt(position)
+    return current?.eq(viewNode) ? current : null
+}
+
+export function applyAttachmentRename(tr: Transaction, position: number | undefined, node: ProseMirrorNode, name: string): boolean {
+    if (position === undefined || !getCurrentAttachment(tr.doc, position, node)) return false
+    closeHistory(tr).setNodeAttribute(position, 'name', name)
+    return true
+}
 
 export const Attachment = Node.create({
     name: 'attachment',

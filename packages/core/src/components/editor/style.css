@@ -45,8 +45,11 @@
   text-underline-offset: 0.25em;
 }
 
-.md-editor-content :is(:not(pre) > code, [data-type='inline-math'], [data-node='image'], [data-node='audio'], [data-node='video']) {
-  --md-editor-inline-gap: 0.1em;
+.md-editor-content :is(
+  :not(pre) > code, :where(p, h1, h2, h3, h4, h5, h6) > a[href],
+  [data-type='inline-math'], [data-node='image'], [data-node='audio'], [data-node='video']
+) {
+  --md-editor-inline-gap: 0.2em;
   margin-inline: var(--md-editor-inline-gap);
 }
 

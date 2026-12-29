@@ -4,8 +4,9 @@ import { VizelImage } from '@vizel/core'
 import { Lexer } from 'marked'
 import { insertInlineFiles, type FileInsertionOptions } from './file-insert.ts'
 import { tokenizeSizedImage } from './image-markdown.ts'
+import { isPlainClick, placeTextCaret } from './inline-caret.ts'
 import { inlineContext } from './inline-input.ts'
-import { createMediaCaretPlugin, isPlainClick } from './media-caret.ts'
+import { createMediaCaretPlugin } from './media-caret.ts'
 import { readMediaWidth, type RelativeWidth } from './media-width.ts'
 
 type ImageAttributes = { src: string; alt: string }
@@ -216,14 +217,13 @@ const MarkdownImage = VizelImage.extend({
                     if (position === undefined) return
 
                     event.preventDefault()
-                    if (!props.view.hasFocus()) props.view.focus()
-
                     if (placeCaret) {
                         const clickedLeft = clickedX < image.getBoundingClientRect().left
                         const rtl = container.ownerDocument.defaultView?.getComputedStyle(container).direction === 'rtl'
                         const beforeImage = rtl ? !clickedLeft : clickedLeft
-                        props.editor.commands.setTextSelection(beforeImage ? position : position + props.node.nodeSize)
+                        placeTextCaret(props.view, beforeImage ? position : position + props.node.nodeSize)
                     } else {
+                        if (!props.view.hasFocus()) props.view.focus()
                         props.editor.commands.setNodeSelection(position)
                     }
                 })

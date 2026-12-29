@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { history, undoDepth } from '@tiptap/pm/history'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import { Attachment } from '../src/extensions/attachment.ts'
+import { Attachment, getCurrentAttachment } from '../src/extensions/attachment.ts'
 import { createEditorAsset } from '../src/extensions/editor-asset.ts'
 import MarkdownImage from '../src/extensions/image.ts'
 import { mediaExtensions } from '../src/extensions/media.ts'
@@ -51,6 +51,22 @@ test('custom actions follow the original occurrence and change only its address 
         assert.ok(editor.commands.undo())
         assert.ok(editor.state.doc.eq(before))
     }
+})
+
+test('a reused attachment card gets a fresh action after setContent while the old action expires', t => {
+    const { editor, mounted, asset, getPos } = openAsset(t, 'attachment')
+    editor.commands.setContent(editor.getJSON(), { emitUpdate: false })
+    const current = getCurrentAttachment(editor.state.doc, getPos(), asset.node)
+    assert.equal(current, editor.state.doc.nodeAt(getPos()))
+    assert.notEqual(current, asset.node)
+    assert.equal(asset.replace('/stale'), false)
+
+    const fresh = createEditorAsset(mounted, 'attachment', current, getPos)
+    editor.view.dispatch(editor.state.tr.insertText('x', 1))
+    assert.equal(fresh.replace('/new'), true)
+    assert.equal(editor.state.doc.nodeAt(2).attrs.url, '/old')
+    assert.equal(editor.state.doc.nodeAt(getPos()).attrs.url, '/new')
+    assert.equal(getCurrentAttachment(editor.state.doc, getPos(), asset.node), null)
 })
 
 test('custom actions reject invalid URLs, unavailable editors and stale nodes', t => {

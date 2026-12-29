@@ -5,7 +5,7 @@ import { NodeSelection } from '@tiptap/pm/state'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { createVizelTableExtensions } from '@vizel/core'
-import { Attachment } from '../src/extensions/attachment.ts'
+import { applyAttachmentRename, Attachment } from '../src/extensions/attachment.ts'
 import EditorMarkdown from '../src/extensions/editor-markdown.ts'
 import MarkdownLink from '../src/extensions/link.ts'
 import { applyMediaInsertion, findMediaInsertionPosition } from '../src/extensions/media-insert.ts'
@@ -73,6 +73,30 @@ test('file destinations stay readable and use angle brackets for spaces or unmat
         assert.equal(editor.getMarkdown(), `[项目说明.pdf](${destination} "attachment")`)
         assert.deepEqual(createEditor(t, editor.getMarkdown()).getJSON(), editor.getJSON())
     }
+})
+
+test('a reused attachment view can rename only its own card after setContent', t => {
+    const link = '[项目说明.pdf](./files/notes.pdf "attachment")'
+    const editor = createEditor(t, link + link)
+    editor.registerPlugin(history())
+    const node = editor.state.doc.nodeAt(2)
+    editor.commands.setContent(link + link, { contentType: 'markdown' })
+    const { tr } = editor.state
+    assert.notEqual(tr.doc.nodeAt(2), node)
+    assert.ok(applyAttachmentRename(tr, 2, node, '新名称.pdf'))
+    editor.view.dispatch(tr)
+    assert.equal(editor.getMarkdown(), link + '[新名称.pdf](./files/notes.pdf "attachment")')
+    assert.ok(editor.commands.undo())
+    assert.equal(editor.getMarkdown(), link + link)
+})
+
+test('a stale rename cannot overwrite a different attachment with the same name', t => {
+    const editor = createEditor(t, '[项目说明.pdf](./files/notes.pdf "attachment")')
+    const node = editor.state.doc.nodeAt(1)
+    editor.commands.setContent('[项目说明.pdf](./files/other.pdf "attachment")', { contentType: 'markdown' })
+    const { tr } = editor.state
+    assert.equal(applyAttachmentRename(tr, 1, node, '新名称.pdf'), false)
+    assert.equal(tr.docChanged, false)
 })
 
 test('attachments retain their latest names between editable text and adjacent cards', t => {

@@ -3,6 +3,7 @@ import { InputRule } from '@tiptap/react'
 import { Marked, Tokenizer } from 'marked'
 import { attachmentTitle } from './attachment-markdown.ts'
 import { tokenizeSizedImage } from './image-markdown.ts'
+import { inlineCaret } from './inline-caret.ts'
 import { inlineContext, isPlainTextRange, protectInlineLiterals } from './inline-input.ts'
 import { serializeEditorInlineMarkdown } from './inline-math.ts'
 import { MediaListLexer, renderListItemMarkdown } from './media-list-markdown.ts'
@@ -30,7 +31,7 @@ const inlinePatterns = [
 
 const EditorMarkdown = Markdown.extend<MarkdownExtensionOptions>({
     addProseMirrorPlugins() {
-        return [protectInlineLiterals]
+        return [protectInlineLiterals, inlineCaret]
     },
     addInputRules() {
         const { marks } = this.editor.schema

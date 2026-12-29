@@ -1,13 +1,13 @@
-import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
-import { closeHistory } from '@tiptap/pm/history'
-import { useContext, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
+import { NodeViewWrapper, ReactNodeViewRenderer, useEditorState, type NodeViewProps } from '@tiptap/react'
+import { useContext, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import {
     LuDownload, LuFile, LuFileArchive, LuFileAudio, LuFileChartPie, LuFileCode, LuFileImage,
     LuFilePenLine, LuFileSpreadsheet, LuFileText, LuFileVideo, LuPencil,
 } from 'react-icons/lu'
 import { AssetActionsContext, EditorControlsContext } from '../components/editor-controls'
-import { Attachment } from './attachment'
-import { createEditorAsset } from './editor-asset'
+import { applyAttachmentRename, Attachment, getCurrentAttachment } from './attachment'
+import { createEditorAsset, type EditorAsset } from './editor-asset'
+import { isPlainClick, placeTextCaret } from './inline-caret'
 import { mediaFileExtensions } from './media-file'
 import { readMediaUrl } from './media-markdown'
 import './attachment-view.css'
@@ -69,6 +69,24 @@ function RenameField({ name, onCommit, selectCard }: {
     )
 }
 
+type AttachmentActionsProps = Pick<NodeViewProps, 'editor' | 'node' | 'getPos'> & {
+    render: (asset: EditorAsset) => ReactNode
+}
+
+function AttachmentActions({ editor, node, getPos, render }: AttachmentActionsProps) {
+    const current = useEditorState({
+        editor,
+        selector: () => {
+            if (editor.isDestroyed) return null
+            const position = getPos()
+            return position === undefined ? null : getCurrentAttachment(editor.state.doc, position, node)
+        },
+        // Refresh the action on an equal node's replacement. Pending actions keep their original node.
+        equalityFn: Object.is,
+    })
+    return current && render(createEditorAsset(editor, 'attachment', current, getPos))
+}
+
 function AttachmentCard({ node, editor, getPos, selected }: NodeViewProps) {
     const { url } = node.attrs
     const name = typeof node.attrs.name === 'string' && node.attrs.name ? node.attrs.name : '附件'
@@ -94,9 +112,8 @@ function AttachmentCard({ node, editor, getPos, selected }: NodeViewProps) {
     function finishRename(value: string) {
         setRenaming(false)
         if (!value || value === name || editor.isDestroyed || !editor.isEditable) return
-        const position = getPos()
-        if (position === undefined || editor.state.doc.nodeAt(position) !== node) return
-        editor.view.dispatch(closeHistory(editor.state.tr).setNodeAttribute(position, 'name', value))
+        const { tr } = editor.state
+        if (applyAttachmentRename(tr, getPos(), node, value)) editor.view.dispatch(tr)
     }
 
     function edgeAt(wrapper: HTMLElement, x: number) {
@@ -107,16 +124,18 @@ function AttachmentCard({ node, editor, getPos, selected }: NodeViewProps) {
     }
 
     function placeEdgeCaret(event: MouseEvent<HTMLSpanElement>) {
-        const side = touchEdge.current ?? (event.target === event.currentTarget ? edgeAt(event.currentTarget, event.clientX) : null)
-        touchEdge.current = null
-        if (!side || !editable || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-        if (editor.isDestroyed || !editor.isEditable) return
+        // 鼠标按下时直接定位，避免 WebKit 先选中整张卡片。触屏保留原始落点直到 click。
+        const tap = touchEdge.current
+        const click = event.type === 'click'
+        if (click) touchEdge.current = null
+        const side = tap ?? (!click && event.target === event.currentTarget ? edgeAt(event.currentTarget, event.clientX) : null)
+        if (!side || !editable || !isPlainClick(event.nativeEvent) || editor.isDestroyed || !editor.isEditable) return
         const position = getPos()
         if (position === undefined || editor.state.doc.nodeAt(position)?.type !== node.type) return
         event.preventDefault()
         event.stopPropagation()
-        editor.commands.setTextSelection(side === 'before' ? position : position + node.nodeSize)
-        editor.view.focus()
+        if (tap && !click) return
+        placeTextCaret(editor.view, side === 'before' ? position : position + node.nodeSize)
     }
 
     const label = <span className="md-editor-attachment-name" title={name}>{name}</span>
@@ -127,6 +146,7 @@ function AttachmentCard({ node, editor, getPos, selected }: NodeViewProps) {
                 touchEdge.current = event.pointerType === 'mouse' ? null : edgeAt(event.currentTarget, event.clientX)
             }}
             onPointerCancel={() => { touchEdge.current = null }}
+            onMouseDownCapture={placeEdgeCaret}
             onClickCapture={placeEdgeCaret}>
             <span className="md-editor-attachment-card" data-selected={editable && selected || undefined}>
                 <FileIcon className="md-editor-attachment-icon" aria-hidden="true" />
@@ -145,7 +165,9 @@ function AttachmentCard({ node, editor, getPos, selected }: NodeViewProps) {
                         <LuPencil aria-hidden="true" />
                     </button>
                 )}
-                {editable && href && renderAssetActions?.(createEditorAsset(editor, 'attachment', node, getPos))}
+                {editable && href && renderAssetActions && (
+                    <AttachmentActions editor={editor} node={node} getPos={getPos} render={renderAssetActions} />
+                )}
                 {href && (
                     <a href={href} download={name} target="_blank" rel="noopener noreferrer" draggable={false}
                         className="md-editor-attachment-action" aria-label={`下载附件 ${name}`} title="下载附件">

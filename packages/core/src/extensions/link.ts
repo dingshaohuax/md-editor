@@ -4,6 +4,8 @@ import { readAttachmentLink } from './attachment-markdown.ts'
 import { inlineContext } from './inline-input.ts'
 
 const MarkdownLink = createVizelLinkExtension({ defaultProtocol: 'http' }).extend({
+    // 由 inlineCaret 处理左右键，避免默认退出行为在段尾写入空格。
+    exitable: false,
     addInputRules() {
         const angleLink = markInputRule({
             find: /(?<!\\)<(https?:\/\/[^\s<>]+|[\w.+-]+@[\w.-]+\.[a-z]{2,})> ?$/i,
