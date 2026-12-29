@@ -1,6 +1,8 @@
 packages:
   - 'packages/*'
   - 'apps/*'
+# Astro 编译 Starlight 组件时需要从项目内解析依赖路径。
+virtualStoreType: project
 minimumReleaseAge: 0
 allowBuilds:
   esbuild: true

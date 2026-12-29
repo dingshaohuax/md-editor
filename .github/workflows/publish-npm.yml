@@ -47,8 +47,10 @@ jobs:
 
           console.log(`${name}@${version} 版本校验通过`);
           NODE
-      - name: 安装 pnpm
-        uses: pnpm/action-setup@v6
+      - name: 启用项目指定的 pnpm
+        run: |
+          corepack enable pnpm
+          pnpm --version
       - name: 安装工作区依赖
         run: pnpm install --frozen-lockfile
       - name: 构建组件库
