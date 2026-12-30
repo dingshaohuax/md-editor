@@ -1,15 +1,15 @@
 import { Markdown, type MarkdownExtensionOptions } from '@tiptap/markdown'
 import { InputRule } from '@tiptap/react'
-import { Marked, Tokenizer } from 'marked'
+import { Marked, Tokenizer, type Tokens } from 'marked'
 import { attachmentTitle } from './attachment-markdown.ts'
-import { containerTokenizer } from './custom-block/container.ts'
-import { customBlockLexer, escapeCustomBlockLiterals } from './custom-block/markdown.ts'
+import { containerTokenizer, customBlockLexer, escapeCustomBlockLiterals } from './custom-block/markdown.ts'
 import { getCustomBlockRegistry } from './custom-block/registry.ts'
 import { tokenizeEmphasis } from './emphasis-markdown.ts'
 import { tokenizeSizedImage } from './image-markdown.ts'
 import { inlineCaret } from './inline-caret.ts'
 import { inlineContext, isPlainTextRange, protectInlineLiterals } from './inline-input.ts'
 import { serializeEditorInlineMarkdown } from './inline-math.ts'
+import { orderedOpening } from './markdown-lists.ts'
 import { MediaListLexer, renderListItemMarkdown } from './media-list-markdown.ts'
 import { tokenizeMedia } from './media-markdown.ts'
 import { escapeLiteralTabs } from './tabs.ts'
@@ -66,6 +66,17 @@ const EditorMarkdown = Markdown.extend<MarkdownExtensionOptions>({
         const marked = new Marked({
             tokenizer: {
                 emStrong: tokenizeEmphasis,
+                list(src) {
+                    // Marked re-parses list continuations inside quotes without consulting
+                    // extensions. Its native list parser cannot read Tiptap's letter markers.
+                    if (!orderedOpening.test(src)) return false
+                    const native = Tokenizer.prototype.list.call(this, src)
+                    if (native) return native
+                    for (const tokenize of this.lexer.options.extensions?.block ?? []) {
+                        const token = tokenize.call({ lexer: this.lexer }, src, [])
+                        if (token?.type === 'list') return token as Tokens.List
+                    }
+                },
                 url(src) {
                     // An autolink can otherwise swallow the label of an adjacent attachment.
                     const url = Tokenizer.prototype.url.call(this, src)

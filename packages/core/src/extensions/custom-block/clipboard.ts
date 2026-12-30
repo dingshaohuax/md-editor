@@ -1,9 +1,10 @@
-import { closeHistory } from '@tiptap/pm/history'
+import { closeHistory, isHistoryTransaction } from '@tiptap/pm/history'
 import { DOMParser, Fragment, type Node, type ResolvedPos, Slice, type TagParseRule } from '@tiptap/pm/model'
-import { Plugin } from '@tiptap/pm/state'
+import { NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state'
+import { dropPoint } from '@tiptap/pm/transform'
 import type { EditorView } from '@tiptap/pm/view'
 import { type Editor, getText, getTextSerializersFromSchema } from '@tiptap/react'
-import { parseBlockAttributes } from './attributes.ts'
+import { parseBlockAttributes, validBlockAttributes } from './attributes.ts'
 import { scanCustomBlockLines } from './markdown.ts'
 import type { CustomBlockRegistry } from './registry.ts'
 
@@ -82,19 +83,62 @@ function parseText(editor: Editor, registry: CustomBlockRegistry, text: string, 
     return Slice.maxOpen(Fragment.fromArray(blocks), false)
 }
 
-function writeSlice(view: EditorView, slice: Slice, data: DataTransfer) {
+function duplicateHook(node: Node, registry: CustomBlockRegistry) {
+    if (node.type.name === 'customContainer') return registry.containers.get(node.attrs.kind)?.onDuplicate
+    if (node.type.name === 'customBlock') return registry.get(node.attrs.kind)?.onDuplicate
+}
+
+// Only complete top-level occurrences are new blocks. Return the original slice
+// to delegate unchanged copies to ProseMirror, or null to reject invalid output.
+function duplicateSlice(slice: Slice, registry: CustomBlockRegistry): Slice | null {
+    let nodes: Node[] | undefined
+    let pos = 0
+    for (const [index, node] of slice.content.content.entries()) {
+        const hook = closed(slice, pos, node) && duplicateHook(node, registry)
+        pos += node.nodeSize
+        if (!hook) continue
+        const result = hook(Object.freeze({ ...node.attrs.attributes }))
+        if (result === undefined) continue
+        if (!validBlockAttributes(result)) return null
+        const attributes = { ...result }
+        if (node.type.name === 'customBlock' && !registry.serialize({ kind: node.attrs.kind, attributes })) return null
+        nodes ??= slice.content.content.slice()
+        nodes[index] = node.type.create({ ...node.attrs, attributes }, node.content, node.marks)
+    }
+    return nodes ? new Slice(Fragment.fromArray(nodes), slice.openStart, slice.openEnd) : slice
+}
+
+// Keep the one-use cut marker out of Markdown and the document. The receiving
+// editor must have committed the corresponding deletion to recognize a move.
+const pendingCut = new PluginKey<string | null>('mdEditorCustomBlockCut')
+
+export function serializeBlockClipboard(view: EditorView, slice: Slice, cutRegistry?: CustomBlockRegistry) {
+    const { dom, text } = view.serializeForClipboard(slice)
+    let token: string | null = null
+    if (cutRegistry && dom.firstElementChild && slice.content.content.some(node => duplicateHook(node, cutRegistry))) {
+        token = crypto.getRandomValues(new Uint32Array(4)).join('-')
+        dom.firstElementChild.setAttribute('data-md-editor-cut', token)
+    }
+    return { html: dom.innerHTML, text, token }
+}
+
+export function cutTransaction(tr: Transaction, token: string | null) {
+    return closeHistory(tr).setMeta('uiEvent', 'cut').setMeta(pendingCut, token)
+}
+
+function writeSlice(view: EditorView, slice: Slice, data: DataTransfer, cutRegistry?: CustomBlockRegistry) {
     try {
-        const { dom, text } = view.serializeForClipboard(slice)
+        const serialized = serializeBlockClipboard(view, slice, cutRegistry)
         data.clearData()
-        data.setData('text/plain', text)
-        data.setData('text/html', dom.innerHTML)
-        return data.types.includes('text/plain') && data.types.includes('text/html')
+        data.setData('text/plain', serialized.text)
+        data.setData('text/html', serialized.html)
+        return data.types.includes('text/plain') && data.types.includes('text/html') && serialized
     } catch {
         return false
     }
 }
 
-function copyOrCut(view: EditorView, event: ClipboardEvent) {
+function copyOrCut(view: EditorView, event: ClipboardEvent, registry: CustomBlockRegistry) {
     const { state } = view
     if (state.selection.empty) return false
     // A browser may target the outer editable even when the user highlighted
@@ -113,8 +157,9 @@ function copyOrCut(view: EditorView, event: ClipboardEvent) {
     const cut = event.type === 'cut'
     if (!event.clipboardData && !cut) return false
     event.preventDefault()
-    if (event.clipboardData && writeSlice(view, slice, event.clipboardData) && cut && view.editable && view.state === state) {
-        view.dispatch(closeHistory(state.tr.deleteSelection()).scrollIntoView().setMeta('uiEvent', 'cut'))
+    const written = event.clipboardData && writeSlice(view, slice, event.clipboardData, cut && view.editable ? registry : undefined)
+    if (written && cut && view.editable && view.state === state) {
+        view.dispatch(cutTransaction(state.tr.deleteSelection(), written.token).scrollIntoView())
     }
     return true
 }
@@ -158,10 +203,20 @@ function watchDragHandle(view: EditorView) {
 }
 
 export function customBlockClipboard(editor: Editor, registry: CustomBlockRegistry): Plugin {
-    return new Plugin({
+    const write = (view: EditorView, event: ClipboardEvent) => copyOrCut(view, event, registry)
+    return new Plugin<string | null>({
+        key: pendingCut,
+        state: {
+            init: () => null,
+            apply(tr, token) {
+                if (tr.getMeta('uiEvent') === 'cut') return tr.getMeta(pendingCut) ?? null
+                if (tr.getMeta('paste') || isHistoryTransaction(tr)) return null
+                return token
+            },
+        },
         view: watchDragHandle,
         props: {
-            handleDOMEvents: { copy: copyOrCut, cut: copyOrCut },
+            handleDOMEvents: { copy: write, cut: write },
             // Only the clipboard may reconstruct a block from HTML. Raw HTML
             // in Markdown must not bypass the top-level lexer.
             clipboardParser: new DOMParser(editor.schema, [
@@ -179,17 +234,45 @@ export function customBlockClipboard(editor: Editor, registry: CustomBlockRegist
             },
             // A null parser result delegates to ProseMirror's default text parser.
             clipboardTextParser: (text, context) => parseText(editor, registry, text, context)!,
-            handlePaste(view, _event, slice) {
+            handlePaste(view, event, slice) {
                 const location = customBlockLocation(slice)
                 if (!location) return false
-                const { $from, $to } = view.state.selection
-                return location === 'nested' || !view.editable || !topLevel($from) || !topLevel($to)
+                const { state } = view
+                const { $from, $to } = state.selection
+                if (location === 'nested' || !view.editable || !topLevel($from) || !topLevel($to)) return true
+                const token = pendingCut.getState(state)
+                const move = token && event.clipboardData?.getData('text/html')?.includes(`data-md-editor-cut="${token}"`)
+                const pasted = move ? slice : duplicateSlice(slice, registry)
+                if (!pasted || view.state !== state || !view.editable) return true
+                if (!move && pasted === slice) return false
+                view.dispatch(closeHistory(state.tr.replaceSelection(pasted)).scrollIntoView()
+                    .setMeta('paste', true).setMeta('uiEvent', 'paste'))
+                return true
             },
-            handleDrop(view, event, slice) {
+            handleDrop(view, event, slice, moved) {
                 const location = customBlockLocation(slice)
                 if (!location) return false
                 const hit = view.posAtCoords({ left: event.clientX, top: event.clientY })
-                return location === 'nested' || !view.editable || !hit || !topLevel(view.state.doc.resolve(hit.pos))
+                const { state } = view
+                if (location === 'nested' || !view.editable || !hit || !topLevel(state.doc.resolve(hit.pos))) return true
+                if (moved) return false
+                const copied = duplicateSlice(slice, registry)
+                if (!copied || view.state !== state || !view.editable) return true
+                if (copied === slice) return false
+                // Mirror the native drop target and selection without deleting the source.
+                const pos = dropPoint(state.doc, hit.pos, copied) ?? hit.pos
+                const tr = closeHistory(state.tr).replaceRange(pos, pos, copied)
+                if (!tr.docChanged) return true
+                const $pos = tr.doc.resolve(pos)
+                if (!copied.openStart && !copied.openEnd && copied.content.childCount === 1 &&
+                    $pos.nodeAfter?.sameMarkup(copied.content.firstChild!) && NodeSelection.isSelectable($pos.nodeAfter)) {
+                    tr.setSelection(new NodeSelection($pos))
+                } else {
+                    tr.setSelection(TextSelection.between($pos, tr.doc.resolve(tr.mapping.map(pos))))
+                }
+                view.focus()
+                view.dispatch(tr.setMeta('uiEvent', 'drop'))
+                return true
             },
         },
     })

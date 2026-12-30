@@ -1,16 +1,17 @@
 ---
 title: 自定义块
-description: 用 customBlocks 注册容器块和单行块。试用便签、分隔线、进度条和工单，了解可选属性和 React 渲染。
+description: 用 customBlocks 注册容器块和单行块，设置新建和复制时的属性，或在 Node.js 和浏览器中独立解析和生成 Markdown 标记。
 ---
 
 import CustomBlockDemo, { MemoDemo } from '../../components/custom-block-demo'
+import MarkdownBlocksDemo from '../../components/markdown-blocks-demo'
 
 用 `customBlocks` 注册自定义块后，编辑器会按注册顺序把它们加到六点菜单的「插入」列表。根据是否需要 Markdown 正文选择块的类型。
 
 - [容器块](#容器块)有可编辑的 Markdown 正文，例如便签。正文后另起一行写 `:::`。
 - [单行块](#单行块)只占一行，例如分隔线、进度条或工单卡片。无需结束行。
 
-**两类块都可以省略全部属性，也可以重复出现。** `id` 是普通的可选属性。编辑器不会自动生成编号，也不会按编号去重。
+**两类块都可以省略全部属性，也可以重复出现。** `id` 是普通的可选属性。编辑器不会自动生成编号，也不会按编号去重。应用可以在[新建和复制](#新建和复制)时分配编号，也可以[直接从 Markdown 提取块](#独立处理-markdown)。
 
 ```md
 :::memo{color="red"}
@@ -172,7 +173,7 @@ insertCustomBlock(editor, 'memo', { id: '001233', title: '发布提醒', color: 
 insertCustomBlock(editor, 'issue', { id: 'BUG-42', view: 'compact' })
 ```
 
-从六点菜单插入时，容器块的正文和属性初始为空。单行块可以用 `create()` 提供初始属性。调用 `insertCustomBlock` 时省略第三个参数，行为与菜单插入相同。显式传入属性对象时直接使用该对象，传入 `{}` 也会跳过 `create()`。
+两类块都可以用 [`create()`](#新建和复制) 提供初始属性。从六点菜单插入时，或调用 `insertCustomBlock` 省略第三个参数时，编辑器会调用它。显式传入属性对象时直接使用该对象，传入 `{}` 也会跳过 `create()`。新建容器的正文初始为空。
 
 程序插入使用当前选区，六点菜单使用打开菜单的块。空的顶层段落会被替换。在列表、引用、表格、提示块或选项卡里插入时，新块会放在整个容器之后。插入成功返回 `true`，取消或无法插入时返回 `false`。
 
@@ -210,6 +211,8 @@ export function Example() {
 
 点击「+10%」，观察下方 Markdown 中的 `value`。插入另一条进度条后，两条进度可以分别修改。没有属性时，示例组件默认显示 0%。
 
+试试「插入便签」，写几行正文，再从便签的六点菜单选「复制」。把光标放到「本周进度」行末粘贴。副本保留了正文和颜色，`id` 换成了新值。用同样的方式复制工单，工单号会保持不变。详见[新建和复制](#新建和复制)。
+
 <CustomBlockDemo client:only="react" />
 
 还可以重复插入同一张工单，再把其中一张展开。只有这一张的 `view` 会改变。点击投票的「赞成」时，票数由示例应用管理，所有投票卡片共享计数，Markdown 保持不变。刷新页面会重置演示数据。
@@ -218,7 +221,7 @@ export function Example() {
 
 例如，下面的 `create` 让新插入的工单默认显示为精简模式。点击「展开」时，`updateAttributes` 只更新当前块的 `view`。没有工单号时，组件自行决定显示什么。
 
-```tsx
+```tsx title="issue.tsx"
 import type { CustomBlockDefinition } from '@dingshaohuax/md-editor'
 
 export const issue: CustomBlockDefinition = {
@@ -250,7 +253,8 @@ export const issue: CustomBlockDefinition = {
 | `name` | 注册的块名，遵循[命名规则](#命名和嵌套)。 |
 | `label`、`icon?` | 菜单名称和可选的 React 图标。菜单顺序与注册顺序一致。 |
 | `render(props)` | 返回 React 节点。可返回使用 Hooks 和 Context 的组件，也可在只读时返回 `null`。 |
-| `create?()` | 缺省时初始属性为 `{}`。可以同步返回属性对象，返回字符串相当于设置 `id`，返回 `null` 取消插入。加载文档、粘贴和撤销时不会调用。 |
+| `create?()` | 为新块设置初始属性，返回 `null` 取消插入。 |
+| `onDuplicate?(attrs)` | 为副本返回完整属性，返回 `undefined` 保留原属性。 |
 | `focusOnInsert?(root)` | 插入后的下一帧，如果编辑器仍可编辑、持有焦点且选中该块，则调用一次。可以在 `root` 内查找并聚焦输入框。 |
 | `parse?(line)`、`serialize?(id, attrs)` | 仅在自定义标记格式时成对提供，覆盖该类型的默认语法。 |
 
@@ -262,4 +266,117 @@ export const issue: CustomBlockDefinition = {
 - `CustomBlockRenderProps` 提供 `attrs`、`theme`、`editable`、`updateAttributes(patch)` 和 `remove()`。也可通过 `id` 直接读取 `attrs.id`。属性更新和删除支持撤销、重做。节点已经失效或切为只读时，两种操作均返回 `false`。
 - 组件内可放置独立的编辑器。外层应用若在捕获阶段监听粘贴等事件，可用 `target.closest('[data-md-editor-custom-block]')` 跳过块内交互。
 - 文档和剪贴板保留块名和属性。哪些属性必填、是否允许重复、如何保存外部数据，都由应用决定。
-- 每个编辑器独立注册。省略配置或传空数组时，标记按普通 Markdown 加载。块类型、语法、容器的 `getTitle` 和是否启用自定义外观在创建时确定。可以在重新渲染时更新已有的 `render` 回调。变更类型集合或切换容器的渲染方式时，先保存再用新的 React `key` 重建实例。
+- 每个编辑器独立注册。省略配置或传空数组时，标记按普通 Markdown 加载。块类型、语法、容器的 `getTitle` 和是否启用自定义外观在创建时确定。可以在重新渲染时更新 `create`、`onDuplicate` 和已有的 `render` 回调。变更类型集合或切换容器的渲染方式时，先保存再用新的 React `key` 重建实例。
+
+## 新建和复制
+
+两类块都支持 `create` 和 `onDuplicate`。上面的[交互示例](#试用单行块)给每张新便签和副本分配独立编号，工单则直接复用原编号。下面的配置沿用[便签组件](#用-react-自定义外观)和[工单卡片](#设置初始属性)。
+
+```tsx
+import type { CustomBlockDefinition } from '@dingshaohuax/md-editor'
+import { memo } from './memo'
+import { issue } from './issue'
+
+export const customBlocks: CustomBlockDefinition[] = [
+  {
+    ...memo,
+    create: () => ({ id: crypto.randomUUID(), color: 'blue' }),
+    onDuplicate: attrs => ({ ...attrs, id: crypto.randomUUID() }),
+  },
+  issue,
+]
+```
+
+- **新建**　`create()` 同步返回初始属性，返回字符串相当于设置 `id`，返回 `null` 取消插入。未配置时使用 `{}`。显式传入属性和粘贴已有块都会跳过它。
+- **复制**　`onDuplicate(attrs)` 接收原块的只读属性，返回副本的**完整属性**。省略某个键就能删除它，返回 `{}` 清空全部属性。未配置或返回 `undefined` 时保留原属性。正文始终保留。
+
+### 复制和移动的区别
+
+菜单和快捷键的「复制」只写入剪贴板。粘贴或拖拽生成副本时，编辑器对每个完整的自定义块分别调用一次 `onDuplicate`。如果回调返回非法属性，或自定义单行格式无法保存这些属性，编辑器会取消整次粘贴。粘贴成功后只需撤销一次就能移除全部副本。
+
+剪切带有 `onDuplicate` 的块时，编辑器会在剪贴板的 HTML 中添加一次性标记。只有原编辑器实例能识别它，标记不会写入 Markdown。即使两个编辑器打开了同一份文档，跨实例粘贴也按复制处理。
+
+以下表格以[上面的便签配置](#新建和复制)为例。便签的 `onDuplicate` 会为副本生成新编号。
+
+| 操作 | 是否调用 `onDuplicate` | 便签编号 |
+| --- | --- | --- |
+| 拖拽移动 | 否 | 保留原编号 |
+| 复制后粘贴，或拖拽生成副本 | 是 | 生成新编号 |
+| 剪切后在原编辑器首次粘贴，标记仍有效 | 否 | 保留原编号 |
+| 再次粘贴同一份剪切内容 | 是 | 生成新编号 |
+| 撤销剪切后再粘贴 | 是 | 原便签恢复，副本获得新编号 |
+| 跨编辑器粘贴，或剪贴板丢失 HTML 标记 | 是 | 生成新编号 |
+| 撤销粘贴后重做 | 否 | 恢复上次粘贴时的编号 |
+
+**原编辑器中的任何撤销或重做都会使待用的剪切标记失效**，即使撤销的是其他编辑操作。重做剪切也不会恢复标记。此后手动粘贴这份内容时，编辑器按复制处理。
+
+读取 Markdown、React 重新渲染、撤销和重做本身都不会调用 `create` 或 `onDuplicate`。
+
+## 独立处理 Markdown
+
+从 `@dingshaohuax/md-editor/markdown` 导入工具，可在 Node.js 或浏览器中直接处理字符串，无需 React、DOM 或编辑器实例。
+
+下面只注册了便签和工单。试着改写编号，或把最后一行改成 `\:::issue{#BUG-42}`。展开「查看解析结果和原文位置」可以查看每个块对应的原文。
+
+<MarkdownBlocksDemo client:only="react" />
+
+### 提取自定义块
+
+`parseMarkdownBlocks(markdown, definitions)` 按原文顺序返回已注册的顶层块。指定 `content: 'markdown'` 表示容器，省略时表示单行块。代码示例、转义标记、未闭合的容器和无效标记都不会被提取。
+
+```ts
+import { parseMarkdownBlocks, serializeMarkdownBlock } from '@dingshaohuax/md-editor/markdown'
+
+const source = `发布计划
+
+:::memo{#123 color="blue"}
+周五前确认 **发布日期**。
+:::
+
+:::issue{#BUG-42}`
+
+const blocks = parseMarkdownBlocks(source, [
+  { name: 'memo', content: 'markdown' },
+  { name: 'issue' },
+])
+
+// 只替换这张便签，文档其余部分保留原样。
+const memo = blocks.find(block => block.name === 'memo')
+if (memo) {
+  const replacement = serializeMarkdownBlock({
+    ...memo,
+    attrs: { ...memo.attrs, color: 'red' },
+  })
+  const updated = source.slice(0, memo.from) + replacement + source.slice(memo.to)
+  console.log(updated)
+}
+```
+
+| `ParsedMarkdownBlock` 字段 | 含义 |
+| --- | --- |
+| `name`、`attrs` | 块名和字符串属性，`#123` 解析为 `{ id: '123' }`。 |
+| `content` | 容器内部的原始 Markdown，空容器为 `''`。单行块没有此字段。 |
+| `raw` | 包含标记的原始块文本，保留内部换行符。 |
+| `from`、`to` | 原始字符串的起止下标，包含起点，不包含终点。LF 和 CRLF 下都满足 `source.slice(from, to) === raw`。 |
+
+### 生成自定义块
+
+`serializeMarkdownBlock(block)` 根据 `content` 选择格式。省略它会生成单行块，传入空字符串会生成空容器。工具会转义属性值，并根据正文里的提示块、选项卡和独立的 `:::` 行自动调整外层围栏长度。
+
+```ts
+import { serializeMarkdownBlock } from '@dingshaohuax/md-editor/markdown'
+
+serializeMarkdownBlock({ name: 'issue', attrs: { id: 'BUG-42' } })
+// :::issue{id="BUG-42"}
+
+serializeMarkdownBlock({ name: 'memo', content: ':::tip\n确认日期\n:::' })
+// ::::memo
+// :::tip
+// 确认日期
+// :::
+// ::::
+```
+
+使用[自定义单行格式](#单行块配置)时，把同一组带 `parse` 和 `serialize` 的定义传给 `parseMarkdownBlocks(source, definitions)` 和 `serializeMarkdownBlock(block, definitions)`。省略第二个参数时，序列化使用标准的 `:::name` 语法。
+
+无效块名、非法属性或无法按指定格式还原的块会在序列化时抛出异常。这个入口还导出 `MarkdownBlockDefinition`（注册定义）、`MarkdownBlock`（序列化输入）、`ParsedMarkdownBlock`（解析结果）和 `CustomBlockAttributes`（属性）类型。

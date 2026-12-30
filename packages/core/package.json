@@ -33,6 +33,7 @@
     "react": "^19.3.1"
   },
   "tsdown": {
+    "entry": ["src/index.ts", "src/markdown.ts"],
     "dts": {
       "generator": "oxc"
     },
@@ -50,6 +51,7 @@
   },
   "exports": {
     ".": "./dist/index.js",
+    "./markdown": "./dist/markdown.js",
     "./package.json": "./package.json"
   },
   "dependencies": {

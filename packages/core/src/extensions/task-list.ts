@@ -1,10 +1,10 @@
 import { InputRule, wrappingInputRule, type MarkdownTokenizer } from '@tiptap/react'
 import { createVizelTaskListExtensions } from '@vizel/core'
 import { paragraphRule } from './block-input.ts'
+import { taskOpening } from './markdown-lists.ts'
 
 const [taskList, taskItem, ...keymaps] = createVizelTaskListExtensions()
 const tokenizer = taskList.config.markdownTokenizer!
-const taskOpening = /^ {0,3}[-+*][ \t]+\[[ xX]\](?=[ \t]|\n|$)/
 
 const MarkdownTaskList = taskList.extend({
     markdownTokenizer: {

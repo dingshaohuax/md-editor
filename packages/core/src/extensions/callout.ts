@@ -3,35 +3,22 @@ import { closeHistory } from '@tiptap/pm/history'
 import type { Attrs, DOMOutputSpec } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
 import { Lexer, Tokenizer, getDefaults } from 'marked'
-import { containerLines, containerStart, containerWidth } from './markdown-container.ts'
+import {
+    calloutContainer, calloutLabels as labels, calloutOpening, containerWidth, isCalloutKind, type CalloutKind,
+} from './markdown-container.ts'
 
-const labels = {
-    note: 'Note',
-    tip: 'Tip',
-    important: 'Important',
-    warning: 'Warning',
-    caution: 'Caution',
-    info: 'Info',
-    danger: 'Danger',
-}
-
-export type CalloutKind = keyof typeof labels
-
-export function isCalloutKind(kind: string): boolean {
-    return Object.hasOwn(labels, kind)
-}
+export { isCalloutKind, type CalloutKind } from './markdown-container.ts'
 
 const githubKinds: CalloutKind[] = ['note', 'tip', 'important', 'warning', 'caution']
 const commonContainerKinds: CalloutKind[] = ['tip', 'info', 'warning', 'danger']
 const githubKindAliases: Partial<Record<CalloutKind, CalloutKind>> = { info: 'note', danger: 'caution' }
 
 const githubOpening = /^ {0,3}> ?\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\n|$)/
-const containerOpening = /^ {0,3}(:{3,})[ \t]*(note|tip|important|warning|caution|info|danger)(?=[ \t\[{\\\n])([^\n]*)\n/
 
 export function getKindOptions({ kind, syntax, opening }: Attrs): CalloutKind[] {
     if (syntax === 'github') return githubKinds
 
-    const suffix = containerOpening.exec(`${opening ?? ''}\n`)?.[3] ?? ''
+    const suffix = calloutOpening.exec(`${opening ?? ''}\n`)?.[3] ?? ''
     let options = commonContainerKinds
     if (suffix.startsWith('[')) options = ['note', ...commonContainerKinds]
     if (/^\\?\{\s*title\s*=/.test(suffix)) options = [...githubKinds, 'info', 'danger']
@@ -141,7 +128,7 @@ const Callout = Node.create({
                 if (syntax !== 'container') return false
 
                 const header = `${opening ?? ''}\n`
-                const container = containerOpening.exec(header)
+                const container = calloutOpening.exec(header)
                 if (!container || container[0] !== header || container[2] !== kind) return { kind, syntax }
                 const footer = closing?.match(/^ {0,3}(:{3,})[ \t]*$/)
                 return {
@@ -160,7 +147,7 @@ const Callout = Node.create({
     markdownTokenizer: {
         name: 'callout',
         level: 'block',
-        start: containerStart(containerOpening),
+        start: calloutContainer.start,
         tokenize(source, _tokens, lexer) {
             const alert = source.match(githubOpening)
             if (alert) {
@@ -179,26 +166,13 @@ const Callout = Node.create({
                 }
             }
 
-            const container = source.match(containerOpening)
-            if (!container) return
-
-            const [openingLine, fence, kind, suffix] = container
-            const remainder = source.slice(openingLine.length)
-            for (const line of containerLines(remainder)) {
-                if (line.title || line.marker.length < fence.length) continue
-
-                return {
-                    type: 'callout',
-                    raw: source.slice(0, openingLine.length + line.end),
-                    attrs: {
-                        kind,
-                        syntax: 'container',
-                        title: getContainerTitle(suffix),
-                        opening: openingLine.trimEnd(),
-                        closing: line.indent + line.marker,
-                    },
-                    tokens: lexer.blockTokens(remainder.slice(0, line.index)),
-                }
+            const match = calloutContainer.tokenizer(source)
+            if (!match) return
+            const { type, raw, kind, suffix, opening, closing, body } = match
+            return {
+                type, raw,
+                attrs: { kind, syntax: 'container', title: getContainerTitle(suffix), opening, closing },
+                tokens: lexer.blockTokens(body),
             }
         },
     },

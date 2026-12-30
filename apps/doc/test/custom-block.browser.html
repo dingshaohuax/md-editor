@@ -9,6 +9,7 @@
   import { createContext, createElement as h, useContext } from 'react'
   import { createRoot } from 'react-dom/client'
   import Editor, { insertCustomBlock } from '@dingshaohuax/md-editor'
+  import { parseMarkdownBlocks, serializeMarkdownBlock } from '@dingshaohuax/md-editor/markdown'
   import { memo } from '../src/components/demo/memo'
 
   const root = createRoot(document.querySelector('#root'))
@@ -53,12 +54,52 @@
       h(Editor, { defaultValue: original, onCreate: ({ editor }) => { plain = editor } })))
   }
 
-  function copyBlock(editor, pos) {
+  function copyBlock(editor, pos, action = 'copy') {
     editor.commands.setNodeSelection(pos)
     editor.view.focus()
     const data = new DataTransfer()
-    editor.view.dom.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }))
+    editor.view.dom.dispatchEvent(new ClipboardEvent(action, { clipboardData: data, bubbles: true, cancelable: true }))
     return data
+  }
+
+  async function testBlockLifecycle() {
+    let creates = 0, copies = 0
+    const original = ':::memo{#one color="red"}\n**Body**\n:::\n\nAfter'
+    const memo = { name: 'memo', label: 'Memo', content: 'markdown' }
+    function show(prefix, onCreate) {
+      const customBlocks = [{
+        ...memo,
+        create: () => ({ id: prefix + ++creates }),
+        onDuplicate: attrs => ({ ...attrs, id: prefix + ++copies }),
+      }]
+      root.render(h(Editor, { key: 'lifecycle', customBlocks, defaultValue: original, onCreate }))
+    }
+    const editor = await new Promise(resolve => show('old', ({ editor }) => resolve(editor)))
+    const blocks = () => parseMarkdownBlocks(editor.getMarkdown(), [memo])
+    show('new')
+    await frame()
+    await frame()
+    const data = copyBlock(editor, 0)
+    check(!creates && !copies && data.getData('text/plain') === serializeMarkdownBlock(blocks()[0]), 'Load or copy ran a hook')
+    const paste = clipboardData => editor.view.dom.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+    paste(data)
+    const copied = blocks()[1]
+    check(copies === 1 && copied?.attrs.id === 'new1' && copied.attrs.color === 'red' &&
+      copied.content === '**Body**', 'Container copy lost attributes, body or current callback')
+    check(editor.commands.undo() && blocks().length === 1 && editor.commands.redo() &&
+      blocks()[1].attrs.id === 'new1' && copies === 1, 'Duplicate did not undo and redo as one edit')
+    const cut = copyBlock(editor, 0, 'cut')
+    check(blocks().length === 1, 'Cut kept the original')
+    editor.commands.setTextSelection(1)
+    paste(cut)
+    check(copies === 1 && blocks()[0].attrs.id === 'one', 'Cut and paste duplicated a block')
+    editor.commands.setTextSelection(editor.state.doc.firstChild.nodeSize + 1)
+    paste(cut)
+    check(copies === 2 && blocks()[1].attrs.id === 'new2', 'Repeated paste reused the cut identity')
+    check(insertCustomBlock(editor, 'memo') && creates === 1 &&
+      editor.state.selection.$from.node(1).attrs.attributes.id === 'new1', 'Stale container factory')
   }
 
   async function testSingleLineBlocks() {
@@ -233,6 +274,7 @@
 
     await testSingleLineBlocks()
     await testContainers()
+    await testBlockLifecycle()
     result.value = 'Passed'
   } catch (error) {
     result.value = error.message

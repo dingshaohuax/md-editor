@@ -10,6 +10,8 @@ import { createCustomBlockRegistry } from '../src/extensions/custom-block/regist
 import EditorMarkdown from '../src/extensions/editor-markdown.ts'
 import MarkdownParagraph from '../src/extensions/paragraph.ts'
 import { Tab, Tabs } from '../src/extensions/tabs.ts'
+import { taskListExtensions } from '../src/extensions/task-list.ts'
+import { parseMarkdownBlocks } from '../src/markdown.ts'
 
 const issue = {
   name: 'issue', label: '工单',
@@ -22,7 +24,7 @@ const divider = { name: 'divider', label: '分隔线', render: () => null }
 function createEditor(t, content, definitions = [issue, poll]) {
   const extensions = [
     StarterKit.configure({ codeBlock: false, paragraph: false }),
-    MarkdownParagraph, MarkdownCodeBlock, Tabs, Tab, Callout, EditorMarkdown,
+    MarkdownParagraph, MarkdownCodeBlock, Tabs, Tab, Callout, ...taskListExtensions, EditorMarkdown,
   ]
   if (definitions.length) extensions.push(createCustomBlock(createCustomBlockRegistry(definitions)))
   const editor = new Editor({ element: null, contentType: 'markdown', extensions, content })
@@ -40,6 +42,46 @@ function roundTrip(editor) {
 }
 
 const memo = { name: 'memo', label: '便签', content: 'markdown' }
+
+test('source scanning matches the editor across Markdown contexts and discarded link definitions', t => {
+  const definitions = [memo, issue]
+  const source = [
+    '正文\n    :::issue\n---',
+    ':::tip\n:::issue\n:::',
+    ':::tabs\n@tab A\n:::issue\n:::',
+    '> :::issue',
+    '> first\n2) list\n> last\ncontinuation',
+    '- :::issue',
+    '`sample\n:::issue\nend`',
+    '~~~markdown\n:::memo\n内容\n:::\n~~~',
+    '::::memo{#1}\n:::tip\n提示\n:::\n::::',
+    '[link]: x\n[link]: :::issue\n:::issue',
+    ':::issue{#1}\n:::issue{#1}',
+  ].join('\n\n').replaceAll('\n', '\r\n')
+  const editor = createEditor(t, source, definitions)
+  const nodes = editor.getJSON().content.filter(node => ['customBlock', 'customContainer'].includes(node.type))
+  const matches = parseMarkdownBlocks(source, definitions)
+  assert.deepEqual(matches.map(({ name, attrs }) => [name, attrs]),
+    nodes.map(({ attrs }) => [attrs.kind, attrs.attributes]))
+  assert.deepEqual(matches.map(block => block.name), ['memo', 'issue', 'issue', 'issue'])
+  assert.equal(matches[1].from, source.indexOf('\r\n:::issue\r\n\r\n:::issue{#1}') + 2)
+})
+
+test('standalone scanning respects editor list continuations and task boundaries', t => {
+  const definitions = [memo, issue]
+  const source = [
+    'a. first\n:::issue{#inside}\n:::memo\nnested\n:::',
+    'iii) second\n\n  :::issue{#child}',
+    '> quote\niv. item\n> quote\n:::issue{#quoted}',
+    '1. item\n:::issue{#continuation}\n# heading\n:::issue{#after}',
+    '- [ ] todo\n  :::issue{#indented}\n- [x] done\n:::memo{#outside}\nbody\n:::',
+  ].join('\n\n')
+  const editor = createEditor(t, source, definitions)
+  const nodes = editor.getJSON().content.filter(node => ['customBlock', 'customContainer'].includes(node.type))
+  const ids = parseMarkdownBlocks(source, definitions).map(block => block.attrs.id)
+  assert.deepEqual(ids, ['after', 'outside'])
+  assert.deepEqual(ids, nodes.map(node => node.attrs.attributes.id))
+})
 
 test('named attributes round-trip as strings in either opening style and survive body edits', t => {
   const meta = 'id="001233" type="warning" color="red" future-key="新 值" empty=""'

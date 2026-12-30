@@ -23,8 +23,9 @@ import {
     LuHeading1, LuHeading2, LuHeading3, LuHeading4, LuHeading5, LuHeading6, LuImage, LuList, LuListOrdered, LuListTodo,
     LuMessageSquareWarning, LuNotebookTabs, LuPaperclip, LuPilcrow, LuPlus, LuQuote, LuScissors, LuSettings, LuSigma, LuTable, LuTrash2, LuVideo, LuX,
 } from 'react-icons/lu'
+import { cutTransaction, serializeBlockClipboard } from '../../extensions/custom-block/clipboard'
 import { insertCustomBlockAt } from '../../extensions/custom-block/commands'
-import { isCustomBlockType, type CustomBlockDefinition } from '../../extensions/custom-block/registry'
+import { getCustomBlockRegistry, isCustomBlockType, type CustomBlockDefinition } from '../../extensions/custom-block/registry'
 import { customBlockTouch } from '../../extensions/custom-block/touch'
 import { defaultDiagramCode } from '../../extensions/diagram'
 import { canPlaceMath, inlineInsertionRange, type MathRanges } from '../../extensions/math-edit'
@@ -516,14 +517,15 @@ export default function BlockMenu({ editor, customBlocks, portalContainer, onIns
 
         if (browser && clipboard?.write && browser.ClipboardItem) {
             const selection = NodeSelection.create(editor.state.doc, pos)
-            const { dom, text } = view.serializeForClipboard(selection.content())
+            const { html, text, token } = serializeBlockClipboard(view, selection.content(), cut ? getCustomBlockRegistry(editor) : undefined)
             try {
                 await clipboard.write([new browser.ClipboardItem({
-                    'text/html': new Blob([dom.innerHTML], { type: 'text/html' }),
+                    'text/html': new Blob([html], { type: 'text/html' }),
                     'text/plain': new Blob([text], { type: 'text/plain' }),
                 })])
                 if (cut && getBlockMenuNode(editor, pos) === node) {
-                    editor.commands.deleteRange({ from: pos, to: pos + node.nodeSize })
+                    if (token) view.dispatch(cutTransaction(view.state.tr.delete(pos, pos + node.nodeSize), token))
+                    else editor.commands.deleteRange({ from: pos, to: pos + node.nodeSize })
                 }
                 return
             } catch {

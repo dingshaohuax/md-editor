@@ -150,9 +150,15 @@ export function AttachmentEditor() {
 - [只修改标题](../custom-blocks/#只修改标题)时，用 `getTitle({ name, attrs })` 返回纯文本，保留默认布局和样式。
 - [自定义外观和交互](../custom-blocks/#用-react-自定义外观)时，用 `render: props => <MemoCard {...props} />` 接入 React 组件。组件用 `children` 放置正文。
 
-**[单行块](../custom-blocks/#单行块)** 只需注册 `{ name: 'divider', label: '分隔线', render: () => <hr /> }` 即可使用 `:::divider`。单行块没有 Markdown 正文。可以用 `create()` 设置初始属性。仅在自定义标记格式时需要成对提供 `parse` 和 `serialize`。
+**[单行块](../custom-blocks/#单行块)** 只需注册 `{ name: 'divider', label: '分隔线', render: () => <hr /> }` 即可使用 `:::divider`。单行块没有 Markdown 正文。仅在自定义标记格式时需要成对提供 `parse` 和 `serialize`。
 
-从包入口导入 `insertCustomBlock` 后，调用 `insertCustomBlock(editor, name, attrs?)` 插入已注册的块。两类块都支持[传入字符串属性](../custom-blocks/#插入带属性的块)。插入单行块时，显式传入属性对象会跳过 `create()`。函数返回布尔值表示是否插入成功。
+两类块都支持[新建和复制回调](../custom-blocks/#新建和复制)。`create()` 提供初始属性，`onDuplicate(attrs)` 返回副本的完整属性。省略回调时，新建使用空属性，复制保留原属性和正文。
+
+拖拽移动时保留原属性。剪切后在原编辑器首次粘贴时，若剪切标记仍有效，也会保留原属性。撤销剪切后再粘贴则按复制处理，详见[复制和移动的区别](../custom-blocks/#复制和移动的区别)。
+
+从包入口导入 `insertCustomBlock` 后，调用 `insertCustomBlock(editor, name, attrs?)` 插入已注册的块。显式[传入属性对象](../custom-blocks/#插入带属性的块)会跳过 `create()`。函数返回布尔值表示是否插入成功。
+
+需要在编辑器外提取或生成自定义块时，从 [`@dingshaohuax/md-editor/markdown`](../custom-blocks/#独立处理-markdown) 导入 `parseMarkdownBlocks` 和 `serializeMarkdownBlock`。
 
 ## 自定义资源操作
 

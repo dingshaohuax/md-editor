@@ -4,7 +4,8 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import type { Editor } from '@tiptap/react'
 import { blockInsertionRange } from '../../components/block-menu/target.ts'
 import { validBlockAttributes, type CustomBlockAttributes } from './attributes.ts'
-import { blockAttributes, getCustomBlockRegistry, isCustomBlockType } from './registry.ts'
+import { getCustomBlockRegistry, isCustomBlockType } from './registry.ts'
+import { blockAttributes } from './syntax.ts'
 
 function canEdit(editor: Editor) {
     return !editor.isDestroyed && editor.isEditable && !editor.view.composing
@@ -82,19 +83,18 @@ export function insertCustomBlockAt(editor: Editor, name: string, target?: Targe
     if (!range) return false
 
     const { doc, schema } = editor.state
-    const container = registry.containers.has(name)
-    let node: Node
-    if (container) {
-        node = schema.nodes.customContainer.create({ kind: name, attributes: { ...attrs } }, schema.nodes.paragraph.create())
-    } else {
-        const type = registry.get(name)
-        if (!type) return false
-        const attributes = attrs === undefined && type.create ? blockAttributes(type.create()) : { ...attrs }
-        if (!attributes) return false
-        const ref = { kind: name, attributes }
-        if (!registry.serialize(ref) || !canEdit(editor) || editor.state.doc !== doc) return false
-        node = schema.nodes.customBlock.create(ref)
-    }
+    const type = registry.containers.get(name) ?? registry.get(name)
+    if (!type) return false
+    const container = type.content === 'markdown'
+    const attributes = attrs === undefined && type.create ? blockAttributes(type.create()) : { ...attrs }
+    if (!attributes) return false
+    const ref = { kind: name, attributes }
+    if (!container && !registry.serialize(ref)) return false
+    // A callback may change the document or disable editing, invalidating the insertion range.
+    if (!canEdit(editor) || editor.state.doc !== doc) return false
+    const node = container
+        ? schema.nodes.customContainer.create(ref, schema.nodes.paragraph.create())
+        : schema.nodes.customBlock.create(ref)
     const tr = closeHistory(editor.state.tr).replaceWith(range.from, range.to, node)
     tr.setSelection(container ? TextSelection.create(tr.doc, range.from + 2) : NodeSelection.create(tr.doc, range.from))
     editor.view.dispatch(tr.scrollIntoView())

@@ -57,6 +57,53 @@ test('inserting a Markdown container puts the caret inside and keeps undo and re
     assert.equal(insertCustomBlock(editor, 'memo'), false)
 })
 
+test('container factories run once for menu and API creation, never on load, explicit attributes or history', t => {
+    const initial = { id: 'from-menu', color: 'blue' }
+    const create = t.mock.fn(() => initial)
+    const memo = { name: 'memo', label: '便签', content: 'markdown', create }
+    const { editor, registry } = setup(t, ':::memo{#old}\n正文\n:::\n\n尾段', [memo])
+    const { doc } = editor.state
+    assert.equal(create.mock.callCount(), 0)
+    assert.ok(insertCustomBlockAt(editor, 'memo', { editor, pos: 0, node: doc.firstChild }))
+    initial.color = 'red'
+    const saved = editor.getMarkdown()
+    assert.equal(saved, ':::memo{id="old"}\n正文\n:::\n\n:::memo{id="from-menu" color="blue"}\n\n:::\n\n尾段')
+    assert.ok(editor.commands.undo())
+    assert.ok(editor.state.doc.eq(doc))
+    assert.ok(editor.commands.redo())
+    assert.equal(editor.getMarkdown(), saved)
+    assert.ok(insertCustomBlock(editor, 'memo', {}))
+    assert.deepEqual(editor.state.selection.$from.node(1).attrs.attributes, {})
+    assert.ok(insertCustomBlock(editor, 'memo', { title: '指定' }))
+    assert.deepEqual(editor.state.selection.$from.node(1).attrs.attributes, { title: '指定' })
+    assert.equal(create.mock.callCount(), 1)
+
+    const latest = t.mock.fn(() => 'from-api')
+    registry.updateCallbacks([{ ...memo, create: latest }])
+    assert.ok(insertCustomBlock(editor, 'memo'))
+    assert.deepEqual(editor.state.selection.$from.node(1).attrs.attributes, { id: 'from-api' })
+    assert.equal(latest.mock.callCount(), 1)
+})
+
+test('container creation can cancel or become invalid without inserting a stale block', t => {
+    const memo = { name: 'memo', label: '便签', content: 'markdown' }
+    const { editor, registry, onUpdate } = setup(t, 'text', [memo])
+    const { doc } = editor.state
+    for (const value of [null, { id: 1 }, { 'bad key': 'x' }, { title: 'a\nb' }]) {
+        registry.updateCallbacks([{ ...memo, create: () => value }])
+        assert.equal(insertCustomBlock(editor, 'memo'), false)
+    }
+    assert.equal(editor.state.doc, doc)
+    assert.equal(undoDepth(editor.state), 0)
+    assert.equal(onUpdate.mock.callCount(), 0)
+    registry.updateCallbacks([{ ...memo, create: () => {
+        editor.view.dispatch(editor.state.tr.insertText('new '))
+        return { id: 'stale' }
+    } }])
+    assert.equal(insertCustomBlock(editor, 'memo'), false)
+    assert.equal(editor.getMarkdown(), 'new text')
+})
+
 test('programmatic container insertion copies string attributes and rejects invalid metadata before editing', t => {
     const { editor } = setup(t, '前文\n\n后文', [{ name: 'memo', label: '便签', content: 'markdown' }, issue])
     const { doc } = editor.state

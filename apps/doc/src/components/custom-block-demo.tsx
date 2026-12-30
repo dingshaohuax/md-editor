@@ -93,6 +93,11 @@ const blocks: CustomBlockDefinition[] = [
     create: () => ({ id: '17' }),
     render: ({ attrs }) => <Poll id={attrs.id} />,
   },
+  {
+    ...memo,
+    create: () => ({ id: crypto.randomUUID(), color: 'blue' }),
+    onDuplicate: attrs => ({ ...attrs, id: crypto.randomUUID() }),
+  },
 ]
 
 export default function CustomBlockDemo() {

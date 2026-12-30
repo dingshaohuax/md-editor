@@ -1,37 +1,14 @@
 import { Node } from '@tiptap/react'
-import { containerLines, containerStart, containerWidth, type ContainerLine } from './markdown-container.ts'
-
-const opening = /^ {0,3}(:{3,})[ \t]*tabs[ \t]*\n/
+import { containerLines, containerWidth, tabsContainer } from './markdown-container.ts'
 
 function tabTitle(title?: string) {
     return title?.replace(/[\r\n]+/g, ' ').trim() || '选项卡'
 }
 
-function readTabs(source: string) {
-    const container = opening.exec(source)
-    if (!container) return
-
-    const body = source.slice(container[0].length)
-    const headers: ContainerLine[] = []
-    for (const line of containerLines(body)) {
-        if (line.marker[0] === '@') {
-            if (!headers.length && body.slice(0, line.index).trim()) return
-            if (headers.length && line.indent !== headers[0].indent) continue
-            // Leave value suffixes for renderers that support synchronized tab groups.
-            if (/[^\\](?:\\\\)*#\S/.test(line.title)) return
-            headers.push(line)
-            continue
-        }
-        if (line.marker.length < container[1].length) continue
-        if (line.title || !headers.length) return
-        return { body: body.slice(0, line.index), headers, length: container[0].length + line.end }
-    }
-}
-
 // A later block can supply the closing fence of an escaped example.
 export function escapeLiteralTabs(markdown: string, hasNext: boolean) {
     return markdown.replace(/^( {0,3})(:{3,}[ \t]*tabs[ \t]*)$/gm, (line, indent, marker, index) =>
-        hasNext || readTabs(markdown.slice(index)) ? indent + '\\' + marker : line)
+        hasNext || tabsContainer.tokenizer(markdown.slice(index)) ? indent + '\\' + marker : line)
 }
 
 // A literal paragraph starting with "@tab " must not split the panel on reload.
@@ -106,14 +83,14 @@ export const Tabs = Node.create({
     markdownTokenizer: {
         name: 'tabs',
         level: 'block',
-        start: containerStart(opening, source => !!readTabs(source)),
+        start: tabsContainer.start,
         tokenize(source, _tokens, lexer) {
-            const match = readTabs(source)
+            const match = tabsContainer.tokenizer(source)
             if (!match) return
-            const { body, headers, length } = match
+            const { body, headers, raw } = match
             return {
                 type: 'tabs',
-                raw: source.slice(0, length),
+                raw,
                 tokens: headers.map(({ end, title, marker, indent }, index) => {
                     // Only the newline before the next marker belongs to the container.
                     const raw = body.slice(end + 1, headers[index + 1]?.index).replace(/\n$/, '')
