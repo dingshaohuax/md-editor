@@ -13,16 +13,11 @@ import { Tab, Tabs } from '../src/extensions/tabs.ts'
 
 const issue = {
   name: 'issue', label: '工单',
-  parse: line => /^:::issue\{([A-Z]+-\d+)\}$/.exec(line.trim())?.[1] ?? null,
-  serialize: id => `:::issue{${id}}`,
-  create: () => assert.fail('loading must not create a new ID'),
+  create: () => assert.fail('loading must not call the insertion factory'),
   render: () => null,
 }
-const poll = {
-  ...issue, name: 'poll', label: '投票', unique: true,
-  parse: line => /^:::poll\{(\d+)\}$/.exec(line)?.[1] ?? /^@poll\((\d+)\)$/.exec(line)?.[1] ?? null,
-  serialize: id => `:::poll{${id}}`,
-}
+const poll = { ...issue, name: 'poll', label: '投票' }
+const divider = { name: 'divider', label: '分隔线', render: () => null }
 
 function createEditor(t, content, definitions = [issue, poll]) {
   const extensions = [
@@ -101,9 +96,9 @@ test('escaped, malformed and incomplete attributes stay literal without swallowi
   }
 })
 
-test('editable containers keep their Markdown body alongside built-in notes, tabs and references', t => {
+test('editable containers keep their Markdown body alongside built-in notes, tabs and single-line blocks', t => {
   const body = ':::memo\n周五前确认 **发布计划**。\n\n- 更新文档\n- 检查示例\n:::'
-  const source = [':::note\n内置备注\n:::', body, '::: tabs\n@tab A\n正文\n:::', '@poll(17)'].join('\n')
+  const source = [':::note\n内置备注\n:::', body, '::: tabs\n@tab A\n正文\n:::', ':::poll{#17}'].join('\n')
   const editor = createEditor(t, source.replaceAll('\n', '\r\n'), [memo, poll])
   const nodes = editor.getJSON().content
   assert.deepEqual(nodes.map(node => node.type), ['callout', 'customContainer', 'tabs', 'customBlock'])
@@ -115,6 +110,7 @@ test('editable containers keep their Markdown body alongside built-in notes, tab
   roundTrip(editor)
   for (const name of ['note', 'warning', 'caution', 'tip', 'danger', 'info', 'important', 'tabs', 'a.*']) {
     assert.throws(() => createCustomBlockRegistry([{ ...memo, name }]), /name/)
+    assert.throws(() => createCustomBlockRegistry([{ ...issue, name }]), /name/)
   }
   assert.throws(() => createCustomBlockRegistry([issue, { ...memo, name: 'issue' }]), /duplicate/)
   const other = createEditor(t, body, [poll])
@@ -122,16 +118,17 @@ test('editable containers keep their Markdown body alongside built-in notes, tab
   assert.ok(other.state.doc.textContent.includes(':::memo'))
 })
 
-test('containers preserve empty paragraphs, wider fences, code examples and literal references', t => {
+test('containers preserve empty paragraphs, wider fences, code examples and literal single-line markers', t => {
   for (const source of [
     ':::memo\n:::',
     ':::memo{#1233}\n:::',
     ':::memo\n\n\n正文\n\n\n\n下一段\n\n\n:::',
     ':::memo\n```md\n:::\n```\n:::',
     '::::memo\n:::note\n第一段\n:::\n\n另一段\n::::',
-    ':::memo\n@poll(17)\n:::',
+    ':::memo\n:::poll{#17}\n:::',
+    ':::memo\n:::divider\n:::',
   ]) {
-    const editor = createEditor(t, source, [memo, poll])
+    const editor = createEditor(t, source, [memo, poll, divider])
     assert.equal(editor.state.doc.childCount, 1)
     assert.equal(editor.state.doc.firstChild.type.name, 'customContainer')
     assert.ok(editor.state.doc.firstChild.childCount)
@@ -152,41 +149,116 @@ test('unknown, escaped, incomplete and code-fenced containers remain text', t =>
   }
 })
 
-test('root references interrupt paragraphs, keep neighboring marks and canonicalize old syntax', t => {
-  const lines = ['@poll(17)', '**前文**', ':::issue{BUG-42}', ':::issue{BUG-42}', '后文', '@poll(18)']
+test('top-level single-line blocks interrupt paragraphs, keep neighboring marks and canonicalize shorthand', t => {
+  const lines = [':::poll{#17}', '**前文**', ':::issue{#BUG-42 view="compact"}', ':::issue{id="BUG-42"}', '后文', ':::poll{#18}']
   for (const newline of ['\n', '\r\n']) {
     const editor = createEditor(t, lines.join(newline))
     const children = editor.getJSON().content
     assert.deepEqual(children.map(node => node.type), [
       'customBlock', 'paragraph', 'customBlock', 'customBlock', 'paragraph', 'customBlock',
     ])
-    assert.deepEqual({ ...children[0].attrs }, { kind: 'poll', id: '17' })
-    assert.deepEqual({ ...children[2].attrs }, { kind: 'issue', id: 'BUG-42' })
-    assert.equal(editor.getMarkdown(), [':::poll{17}', ...lines.slice(1, -1), ':::poll{18}'].join('\n\n'))
+    assert.deepEqual({ ...children[0].attrs }, { kind: 'poll', attributes: { id: '17' } })
+    assert.deepEqual({ ...children[2].attrs }, { kind: 'issue', attributes: { id: 'BUG-42', view: 'compact' } })
+    assert.equal(editor.getMarkdown(), [
+      ':::poll{id="17"}', '**前文**', ':::issue{id="BUG-42" view="compact"}', ':::issue{id="BUG-42"}', '后文', ':::poll{id="18"}',
+    ].join('\n\n'))
     roundTrip(editor)
   }
 })
 
-test('explicit blank paragraphs around references survive reload', t => {
-  const editor = createEditor(t, '\n\n@poll(17)\n\n\n\n:::issue{BUG-42}\n\n')
+test('single-line blocks and containers share quoted strings, escapes and shorthand in any attribute position', t => {
+  const meta = 'title="a } \\"quote\\" \\\\ { b" #001233 future-key="新 值" empty=""'
+  const canonical = meta.replace('#001233', 'id="001233"')
+  for (const space of ['', ' ', '\t']) {
+    const editor = createEditor(t, [
+      ':::issue' + space + '{' + meta + '}  ',
+      ':::memo' + space + '{' + meta + '}\n正文\n:::',
+      '::: issue {id="工单 42" view="full"}',
+    ].join('\n\n'), [issue, memo])
+    const { doc } = editor.state
+    assert.deepEqual(doc.firstChild.attrs.attributes, doc.child(1).attrs.attributes)
+    assert.deepEqual(doc.lastChild.attrs.attributes, { id: '工单 42', view: 'full' })
+    assert.equal(editor.getMarkdown(), [
+      ':::issue{' + canonical + '}', ':::memo{' + canonical + '}\n正文\n:::', ':::issue{id="工单 42" view="full"}',
+    ].join('\n\n'))
+    roundTrip(editor)
+  }
+})
+
+test('single-line blocks allow no attributes, arbitrary attributes and empty or whitespace IDs', t => {
+  const progress = { name: 'progress', label: '进度', render: () => null }
+  const lines = [':::divider', ':::divider{}', ':::progress{value="80"}', ':::issue{id=""}', ':::issue{id="  "}']
+  const editor = createEditor(t, lines.join('\n'), [divider, progress, issue])
+  const nodes = editor.getJSON().content
+  assert.ok(nodes.every(node => node.type === 'customBlock'))
+  assert.deepEqual(nodes.map(node => node.attrs.attributes), [{}, {}, { value: '80' }, { id: '' }, { id: '  ' }])
+  assert.equal(editor.getMarkdown(), [':::divider', ':::divider', ...lines.slice(2)].join('\n\n'))
+  roundTrip(editor)
+})
+
+test('single-line blocks reject malformed or bare attributes as a whole', t => {
+  const literals = [
+    ':::issue{BUG-42}', '@poll(17)', ':::issue{id=42}', ':::issue{#}', ':::issue{#a #b}', ':::issue{#a id="b"}',
+    ':::issue{view="x" view="y"}', ':::issue{view="x" broken}', ':::issue{view="x";color="red"}',
+    ':::issue{#a view="x" view="y"}', ':::issue{#a;view="x"}', ':::issue{#a broken}', ':::issue{#a view="unfinished}',
+  ].join('\n')
+  const editor = createEditor(t, literals + '\n:::issue{#42}')
+  assert.equal(editor.state.doc.childCount, 2)
+  assert.equal(editor.state.doc.firstChild.textContent, literals)
+  assert.equal(editor.state.doc.lastChild.type.name, 'customBlock')
+  roundTrip(editor)
+})
+
+test('explicit blank paragraphs around single-line blocks survive reload', t => {
+  const editor = createEditor(t, '\n\n:::poll{#17}\n\n\n\n:::issue{#BUG-42}\n\n')
   assert.equal(editor.state.doc.toString(), 'doc(paragraph, customBlock, paragraph, customBlock, paragraph)')
   roundTrip(editor)
 })
 
 test('registration and first match are local to each editor', t => {
-  const other = { ...poll, name: 'other', serialize: id => `@poll(${id})` }
-  const a = createEditor(t, '@poll(17)', [poll, other])
-  const b = createEditor(t, '@poll(17)', [])
-  const c = createEditor(t, '@poll(17)', [other, poll])
+  const line = ':::poll{id="17"}'
+  const other = {
+    ...poll, name: 'other',
+    parse: text => /^:::poll\{id="(\d+)"\}$/.exec(text)?.[1] ?? null,
+    serialize: id => ':::poll{id="' + id + '"}',
+  }
+  const a = createEditor(t, line, [poll, other])
+  const b = createEditor(t, line, [])
+  const c = createEditor(t, line, [other, poll])
   assert.equal(a.state.doc.firstChild.attrs.kind, 'poll')
   assert.equal(b.schema.nodes.customBlock, undefined)
-  assert.equal(b.state.doc.firstChild.textContent, '@poll(17)')
+  assert.equal(b.state.doc.firstChild.textContent, line)
   assert.equal(c.state.doc.firstChild.attrs.kind, 'other')
   for (const editor of [a, b, c]) roundTrip(editor)
 })
 
+test('custom single-line formats can return attributes with or without an ID', t => {
+  const ticket = {
+    ...issue, name: 'ticket',
+    parse(line) {
+      const match = /^@ticket\((\d+),(\w+)\)$/.exec(line)
+      return match ? { id: match[1], view: match[2] } : null
+    },
+    serialize: (id, attrs) => `@ticket(${id},${attrs.view})`,
+  }
+  const progress = {
+    name: 'progress', label: '进度', render: () => null,
+    parse(line) {
+      const match = /^@progress\((\d+)\)$/.exec(line)
+      return match ? { value: match[1] } : null
+    },
+    serialize: (_id, attrs) => `@progress(${attrs.value})`,
+  }
+  const editor = createEditor(t, '@ticket(007,compact)\n@progress(80)\n:::divider', [ticket, progress, divider])
+  assert.deepEqual(editor.state.doc.firstChild.attrs.attributes, { id: '007', view: 'compact' })
+  assert.deepEqual(editor.state.doc.child(1).attrs.attributes, { value: '80' })
+  assert.deepEqual(editor.state.doc.lastChild.attrs.attributes, {})
+  assert.equal(editor.getMarkdown(), '@ticket(007,compact)\n\n@progress(80)\n\n:::divider')
+  roundTrip(editor)
+})
+
 test('code, partial lines and nested examples keep their normal Markdown meaning', t => {
-  const marker = ':::issue{BUG-42}'
+  const marker = ':::issue{#BUG-42 view="compact"}'
   const examples = [
     `before ${marker}`, `${marker} after`, '`' + marker + '`', '`code\n' + marker + '\nhere`',
     '    ' + marker, '\t' + marker, '~~~md\n' + marker + '\n~~~', '````md\n```\n' + marker + '\n````',
@@ -206,8 +278,8 @@ test('escaped and manually typed literal lines stay editable after a reload', t 
     ...issue, name: 'word', parse: line => /^word\((\d+)\)$/.exec(line)?.[1] ?? null,
     serialize: id => `word(${id})`,
   }
-  const input = 'start\n\\:::issue{BUG-42}\n\\@poll(17)\nend'
-  const editor = createEditor(t, input, [issue, poll, word])
+  const input = 'start\n\\:::issue{#BUG-42}\n\\:::poll{id="17"}\n\\:::divider\nend'
+  const editor = createEditor(t, input, [issue, poll, word, divider])
   assert.equal(editor.state.doc.textContent, input.replaceAll('\\', ''))
   assert.equal(editor.getMarkdown(), input)
   roundTrip(editor)
@@ -216,30 +288,31 @@ test('escaped and manually typed literal lines stay editable after a reload', t 
   assert.equal(editor.state.doc.firstChild.textContent, 'word(7)')
 })
 
-test('broken or repeated unique references remain repairable, including after deleting the original', t => {
-  const editor = createEditor(t, '@poll(17)\n@poll(17)\n:::poll{broken}\n:::issue{}\n@poll(18)')
-  assert.equal(editor.state.doc.childCount, 3)
-  assert.equal(editor.state.doc.child(1).textContent, '@poll(17)\n:::poll{broken}\n:::issue{}')
+test('identical markers and repeated IDs remain independent blocks beside malformed text', t => {
+  const editor = createEditor(t, ':::poll{#17}\n:::poll{#17}\n:::poll{broken}\n:::poll{id="17" view="other"}')
+  assert.equal(editor.state.doc.toString(), 'doc(customBlock, customBlock, paragraph(":::poll{broken}"), customBlock)')
+  const saved = ':::poll{id="17"}\n\n:::poll{broken}\n\n:::poll{id="17" view="other"}'
+  assert.equal(editor.getMarkdown(), ':::poll{id="17"}\n\n' + saved)
   roundTrip(editor)
   editor.view.dispatch(editor.state.tr.delete(0, 1))
-  roundTrip(editor)
-  editor.view.dispatch(editor.state.tr.insertText('fix ', 1))
-  assert.equal(editor.getMarkdown(), 'fix @poll(17)\n:::poll{broken}\n:::issue{}\n\n:::poll{18}')
+  assert.equal(editor.getMarkdown(), saved)
   roundTrip(editor)
 })
 
-test('clipboard scanning reports original root line numbers and all conflicts before import recovery', t => {
+test('clipboard scanning reports original root line numbers including repeated IDs', t => {
   const editor = createEditor(t, 'Document')
-  const text = ['@poll(17)', '~~~', '@poll(17)', '~~~', '', '> @poll(17)', '', '\\@poll(17)', ':::poll{17}'].join('\r\n')
-  const ref = { kind: 'poll', id: '17' }
-  assert.deepEqual(scanCustomBlockLines(editor, text), [{ line: 0, ref }, { line: 8, ref }])
-  const duplicateDefinitions = '[link]: x\n[link]: x\n\n@poll(17)\nend'
+  const text = [':::poll{#17}', '~~~', ':::poll{#17}', '~~~', '', '> :::poll{#17}', '', '\\:::poll{#17}', ':::poll{id="17" view="compact"}'].join('\r\n')
+  const ref = { kind: 'poll', attributes: { id: '17' } }
+  assert.deepEqual(scanCustomBlockLines(editor, text), [
+    { line: 0, ref }, { line: 8, ref: { kind: 'poll', attributes: { id: '17', view: 'compact' } } },
+  ])
+  const duplicateDefinitions = '[link]: x\n[link]: x\n\n:::poll{#17}\nend'
   assert.deepEqual(scanCustomBlockLines(editor, duplicateDefinitions), [{ line: 3, ref }])
 })
 
 test('nonmatching paragraphs are checked once per line without scanning nested bodies', t => {
   const inputs = []
-  const definition = { ...issue, parse: line => { inputs.push(line); return null } }
+  const definition = { ...issue, parse: line => { inputs.push(line); return null }, serialize: id => 'word(' + id + ')' }
   const lines = Array.from({ length: 2000 }, (_, index) => `line ${index}`)
   createEditor(t, [...lines, '', '::: tip', 'nested', ':::', '', '~~~', 'code', '~~~', '', '`code`'].join('\n'), [definition])
   assert.deepEqual(inputs, lines)

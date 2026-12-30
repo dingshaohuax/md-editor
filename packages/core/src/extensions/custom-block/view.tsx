@@ -2,8 +2,8 @@ import { DOMSerializer } from '@tiptap/pm/model'
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, useEditorState, type NodeViewProps, type NodeViewRenderer } from '@tiptap/react'
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from 'react'
 import { EditorControlsContext } from '../../components/editor-controls'
-import { serializeContainerAttributes, type CustomBlockAttributes } from './attributes'
-import { removeCustomBlock, updateContainerAttributes } from './commands'
+import { serializeBlockAttributes, type CustomBlockAttributes } from './attributes'
+import { removeCustomBlock, updateCustomBlockAttributes } from './commands'
 import { createCustomBlock } from './node'
 import { createCustomBlockRegistry, type CustomBlockDefinition, type CustomBlockRegistry } from './registry'
 
@@ -13,7 +13,7 @@ function useBlockView({ editor, node, getPos }: NodeViewProps) {
     const definition = useContext(CustomBlocksContext)?.find(block => block.name === node.attrs.kind)
     const controls = useContext(EditorControlsContext)
     // ProseMirror may reuse a view for a new node with equal attrs. Earlier callbacks
-    // must keep their original identity, even for repeated references to the same ID.
+    // must remain bound to the original occurrence, even for identical blocks.
     const current = useEditorState({
         editor,
         selector: () => {
@@ -26,34 +26,33 @@ function useBlockView({ editor, node, getPos }: NodeViewProps) {
         equalityFn: Object.is,
     })
     const remove = useCallback(() => !!current && removeCustomBlock(editor, current, getPos), [editor, current, getPos])
-    const editable = controls?.editable ?? editor.isEditable
-    const theme = controls?.theme ?? 'light'
-    return { definition, current, props: { editable, theme, remove } }
-}
-
-function CustomBlockView(view: NodeViewProps) {
-    const { kind, id } = view.node.attrs
-    const { definition, props } = useBlockView(view)
-    return (
-        <NodeViewWrapper key={JSON.stringify([kind, id])} data-md-editor-custom-block={kind} contentEditable={false}>
-            {definition?.content !== 'markdown' && definition?.render({ ...props, id })}
-        </NodeViewWrapper>
-    )
-}
-
-function ContainerView(view: NodeViewProps) {
-    const { definition, current, props } = useBlockView(view)
-    const { editor, getPos, node } = view
     const updateAttributes = useCallback((patch: CustomBlockAttributes) => {
-        if (!current || !updateContainerAttributes(editor, current, getPos, patch)) return false
+        if (!current || !updateCustomBlockAttributes(editor, current, getPos, patch)) return false
         // Allow keyboard undo after a toolbar click without stealing input focus or opening a touch keyboard.
         const doc = editor.view.dom.ownerDocument
         if (doc.activeElement === doc.body && doc.defaultView?.matchMedia('(pointer: fine)').matches) editor.view.focus()
         return true
     }, [editor, current, getPos])
+    const editable = controls?.editable ?? editor.isEditable
+    const theme = controls?.theme ?? 'light'
+    return { definition, props: { editable, theme, remove, attrs: node.attrs.attributes, updateAttributes } }
+}
+
+function CustomBlockView(view: NodeViewProps) {
+    const { kind } = view.node.attrs
+    const { definition, props } = useBlockView(view)
+    return (
+        <NodeViewWrapper key={kind} data-md-editor-custom-block={kind} contentEditable={false}>
+            {definition?.content !== 'markdown' && definition?.render({ ...props, id: props.attrs.id })}
+        </NodeViewWrapper>
+    )
+}
+
+function ContainerView(view: NodeViewProps) {
+    const { definition, props } = useBlockView(view)
     const children = <NodeViewContent />
     const shell = definition?.content === 'markdown'
-        ? definition.render?.({ ...props, attrs: node.attrs.attributes, children, updateAttributes })
+        ? definition.render?.({ ...props, children })
         : null
     return <NodeViewWrapper>{shell ?? children}</NodeViewWrapper>
 }
@@ -62,7 +61,7 @@ const renderContainer = ReactNodeViewRenderer(ContainerView, {
     className: 'md-editor-custom-container',
     attrs: ({ node }) => ({
         'data-md-editor-container': node.attrs.kind,
-        'data-md-editor-container-attrs': serializeContainerAttributes(node.attrs.attributes),
+        'data-md-editor-container-attrs': serializeBlockAttributes(node.attrs.attributes),
     }),
     update({ oldNode, newNode, updateProps }) {
         if (oldNode.attrs.kind !== newNode.attrs.kind) return false

@@ -1,11 +1,11 @@
 import type { Editor } from '@tiptap/react'
 import type { Lexer, Token, Tokens } from 'marked'
-import { readContainerOpening } from './container.ts'
-import { getCustomBlockRegistry, type CustomBlockRef, type CustomBlockRegistry } from './registry.ts'
+import { readBlockOpening, type CustomBlockRef } from './attributes.ts'
+import { getCustomBlockRegistry, type CustomBlockRegistry } from './registry.ts'
 
 // Look only at root paragraphs after Marked has resolved lists, quotes, code and
 // other containers. A block tokenizer would run again inside every container.
-function* references(paragraph: Tokens.Paragraph, registry: CustomBlockRegistry) {
+function* singleLineBlocks(paragraph: Tokens.Paragraph, registry: CustomBlockRegistry) {
     const lines = paragraph.text.split('\n')
     const inline = paragraph.tokens
     let index = 0
@@ -31,7 +31,6 @@ export function customBlockLexer(Base: typeof Lexer, registry: CustomBlockRegist
         override lex(source: string) {
             const tokens = super.lex(source)
             const result: Token[] = []
-            const seen = new Set<string>()
             const appendParagraph = (text: string) => {
                 if (text) result.push({ type: 'paragraph', raw: text, text, tokens: this.inlineTokens(text) })
             }
@@ -41,13 +40,7 @@ export function customBlockLexer(Base: typeof Lexer, registry: CustomBlockRegist
                     continue
                 }
                 let from = 0
-                for (const { text, offset, ref } of references(token as Tokens.Paragraph, registry)) {
-                    // On import leave duplicate unique references in editable text.
-                    if (registry.get(ref.kind)?.unique) {
-                        const key = ref.kind + '\0' + ref.id
-                        if (seen.has(key)) continue
-                        seen.add(key)
-                    }
+                for (const { text, offset, ref } of singleLineBlocks(token as Tokens.Paragraph, registry)) {
                     if (from < offset) appendParagraph(token.text.slice(from, offset - 1))
                     result.push({ type: 'customBlock', raw: text, attrs: ref })
                     from = offset + text.length + 1
@@ -60,8 +53,7 @@ export function customBlockLexer(Base: typeof Lexer, registry: CustomBlockRegist
     }
 }
 
-// Pasting must reject the entire conflicting slice, including duplicates *within*
-// the clipboard. Scan the original tokens before the import recovery above.
+// Scan the original tokens so plain-text paste can keep non-block lines literal.
 export function scanCustomBlockLines(editor: Editor, text: string, registry = getCustomBlockRegistry(editor)) {
     const result: ({ line: number, ref: CustomBlockRef } | { line: number, container: string })[] = []
     if (!registry || !editor.markdown) return result
@@ -79,7 +71,7 @@ export function scanCustomBlockLines(editor: Editor, text: string, registry = ge
         if (token.type === 'customContainer') {
             result.push({ line: start, container: token.raw.trimEnd() })
         } else if (token.type === 'paragraph') {
-            for (const { line, text, ref } of references(token as Tokens.Paragraph, registry)) {
+            for (const { line, text, ref } of singleLineBlocks(token as Tokens.Paragraph, registry)) {
                 if (lines[start + line] === text) result.push({ line: start + line, ref })
             }
         }
@@ -91,7 +83,7 @@ export function scanCustomBlockLines(editor: Editor, text: string, registry = ge
 
 export function escapeCustomBlockLiterals(markdown: string, registry: CustomBlockRegistry) {
     return markdown.replace(/^( {0,3})(\S).*$/gmu, (line, indent, first) => {
-        if (!readContainerOpening(line, registry.containers) && !registry.parse(line)) return line
+        if (!readBlockOpening(line, registry.containers) && !registry.parse(line)) return line
         // Markdown only unescapes ASCII punctuation after a backslash.
         const escaped = /[!-/:-@[-`{-~]/.test(first) ? '\\' + first : `&#${first.codePointAt(0)};`
         return indent + escaped + line.slice(indent.length + first.length)

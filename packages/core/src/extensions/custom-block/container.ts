@@ -1,24 +1,14 @@
 import { Node } from '@tiptap/react'
 import type { TokenizerExtension } from 'marked'
 import { containerLines, containerStart, containerWidth } from '../markdown-container.ts'
-import { parseContainerAttributes, serializeContainerAttributes } from './attributes.ts'
+import { blockOpening, readBlockOpening, serializeBlockOpening, serializeBlockAttributes } from './attributes.ts'
 import type { CustomBlockRegistry } from './registry.ts'
 
 type Containers = CustomBlockRegistry['containers']
 
-const opening = /^ {0,3}(:{3,})[ \t]*([\w-]+)[ \t]*(?:\{([^\r\n]*)\}[ \t]*)?(?:\n|$)/
-
-export function readContainerOpening(source: string, containers: Containers) {
-    const match = opening.exec(source)
-    if (!match || !containers.has(match[2])) return
-    const attributes = parseContainerAttributes(match[3] ?? '')
-    if (!attributes) return
-    return { length: match[0].length, width: match[1].length, attrs: { kind: match[2], attributes } }
-}
-
 export function containerTokenizer(containers: Containers): TokenizerExtension {
     function read(source: string) {
-        const header = readContainerOpening(source, containers)
+        const header = readBlockOpening(source, containers)
         if (!header) return
         const rest = source.slice(header.length)
         for (const line of containerLines(rest)) {
@@ -31,7 +21,7 @@ export function containerTokenizer(containers: Containers): TokenizerExtension {
     return {
         name: 'customContainer',
         level: 'block',
-        start: containerStart(opening, source => !!read(source)),
+        start: containerStart(blockOpening, source => !!read(source)),
         tokenizer(source, tokens) {
             // Nested blockTokens calls (e.g. quotes, tabs, lists) have their own token array.
             if (tokens !== this.lexer.tokens) return
@@ -79,7 +69,7 @@ export function createCustomContainer(containers: Containers) {
             return ['div', {
                 class: 'md-editor-custom-container',
                 'data-md-editor-container': kind,
-                'data-md-editor-container-attrs': serializeContainerAttributes(attributes) || null,
+                'data-md-editor-container-attrs': serializeBlockAttributes(attributes) || null,
             },
                 ['div', { class: 'md-editor-custom-container-header', contenteditable: 'false' }, title],
                 ['div', { class: 'md-editor-custom-container-body' }, 0]]
@@ -91,9 +81,8 @@ export function createCustomContainer(containers: Containers) {
         renderMarkdown(node, helpers) {
             const body = helpers.renderChildren(node.content ?? [], '\n\n')
             const fence = ':'.repeat(containerWidth(body))
-            const attributes = serializeContainerAttributes(node.attrs?.attributes ?? {})
-            const suffix = attributes ? `{${attributes}}` : ''
-            return `${fence}${node.attrs?.kind}${suffix}\n${body}\n${fence}`
+            const opening = serializeBlockOpening(node.attrs?.kind, node.attrs?.attributes ?? {}, fence)
+            return `${opening}\n${body}\n${fence}`
         },
     })
 }

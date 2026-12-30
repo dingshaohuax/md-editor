@@ -7,23 +7,23 @@ import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { createVizelTableExtensions } from '@vizel/core'
 import Callout from '../src/extensions/callout.ts'
-import { insertCustomBlock, insertCustomBlockAt, removeCustomBlock, updateContainerAttributes } from '../src/extensions/custom-block/commands.ts'
+import { insertCustomBlock, insertCustomBlockAt, removeCustomBlock, updateCustomBlockAttributes } from '../src/extensions/custom-block/commands.ts'
 import { createCustomBlock } from '../src/extensions/custom-block/node.ts'
 import { createCustomBlockRegistry } from '../src/extensions/custom-block/registry.ts'
 import EditorMarkdown from '../src/extensions/editor-markdown.ts'
 import { Tab, Tabs } from '../src/extensions/tabs.ts'
 
-function definition(name, unique = false) {
+function definition(name) {
     const pattern = new RegExp('^@' + name + '[(]([0-9]+)[)]$')
     return {
-        name, label: name, unique, render: () => null,
+        name, label: name, render: () => null,
         parse: line => pattern.exec(line)?.[1] ?? null,
         serialize: id => `@${name}(${id})`,
         create: () => '17',
     }
 }
 
-const poll = definition('poll', true)
+const poll = definition('poll')
 const issue = definition('issue')
 
 function setup(t, content, definitions = [issue, poll]) {
@@ -63,7 +63,7 @@ test('programmatic container insertion copies string attributes and rejects inva
     for (const bad of [null, ['bad'], { id: 12 }, { title: 'bad\nline' }, { 'not valid': 'a' }]) {
         assert.equal(insertCustomBlock(editor, 'memo', bad), false)
     }
-    assert.equal(insertCustomBlock(editor, 'issue', { id: '123' }), false)
+    assert.equal(insertCustomBlock(editor, 'issue', { id: '123', view: 'lost' }), false)
     assert.equal(editor.state.doc, doc)
     assert.equal(undoDepth(editor.state), 0)
     const attrs = { id: '00123', title: '标题 "A"' }
@@ -77,6 +77,76 @@ test('programmatic container insertion copies string attributes and rejects inva
     assert.equal(editor.getMarkdown(), saved)
 })
 
+test('single-line blocks need no factory or ID and identical siblings can be edited independently', t => {
+    const divider = { name: 'divider', label: '分隔线', render: () => null }
+    const { editor } = setup(t, 'first\n\nlast', [divider])
+    assert.ok(insertCustomBlock(editor, 'divider'))
+    assert.ok(insertCustomBlock(editor, 'divider'))
+    const saved = 'first\n\n:::divider\n\n:::divider\n\nlast'
+    assert.equal(editor.getMarkdown(), saved)
+    const { doc, selection } = editor.state
+    assert.ok(selection instanceof NodeSelection)
+    assert.equal(selection.node, doc.child(2))
+    assert.deepEqual(selection.node.attrs.attributes, {})
+    assert.ok(updateCustomBlockAttributes(editor, selection.node, () => selection.from, { color: 'red' }))
+    assert.equal(editor.getMarkdown(), 'first\n\n:::divider\n\n:::divider{color="red"}\n\nlast')
+    assert.ok(editor.commands.undo())
+    assert.equal(editor.getMarkdown(), saved)
+    assert.ok(editor.commands.undo())
+    assert.equal(editor.getMarkdown(), 'first\n\n:::divider\n\nlast')
+    assert.ok(editor.commands.redo())
+    assert.equal(editor.getMarkdown(), saved)
+})
+
+test('explicit attributes skip the optional factory, including when no ID is supplied', t => {
+    const create = t.mock.fn(() => ({ view: 'full', title: '标题' }))
+    const card = { name: 'card', label: '卡片', create, render: () => null }
+    const { editor } = setup(t, 'first\n\nlast', [card])
+    const { doc } = editor.state
+    for (const bad of [null, { id: 17 }, { view: 'bad\nline' }]) {
+        assert.equal(insertCustomBlock(editor, 'card', bad), false)
+    }
+    assert.equal(editor.state.doc, doc)
+    const attrs = { view: 'compact' }
+    assert.ok(insertCustomBlock(editor, 'card', attrs))
+    attrs.view = 'changed'
+    assert.ok(insertCustomBlock(editor, 'card', { id: '' }))
+    assert.ok(insertCustomBlock(editor, 'card', {}))
+    assert.equal(create.mock.callCount(), 0)
+    const saved = 'first\n\n:::card{view="compact"}\n\n:::card{id=""}\n\n:::card'
+    assert.equal(editor.getMarkdown(), saved + '\n\nlast')
+    assert.ok(insertCustomBlock(editor, 'card'))
+    assert.equal(editor.getMarkdown(), saved + '\n\n:::card{view="full" title="标题"}\n\nlast')
+    assert.ok(editor.commands.undo())
+    assert.equal(editor.getMarkdown(), saved + '\n\nlast')
+    assert.ok(editor.commands.redo())
+    assert.equal(create.mock.callCount(), 1)
+})
+
+test('single-line edits permit repeated or empty IDs and still reject stale callbacks', t => {
+    const definition = { name: 'card', label: '卡片', render: () => null }
+    const { editor, onUpdate } = setup(t, ':::card{#1 view="full" extra="保留"}\n\n:::card{#2}\n\nlast', [definition])
+    const { doc } = editor.state
+    const patch = attrs => updateCustomBlockAttributes(editor, doc.firstChild, () => 0, attrs)
+    for (const attrs of [{ id: 'bad\nline' }, { view: 'full' }, { view: 2 }]) {
+        assert.equal(patch(attrs), false)
+    }
+    assert.equal(undoDepth(editor.state), 0)
+    assert.equal(onUpdate.mock.callCount(), 0)
+    assert.ok(patch({ id: '2', view: 'compact' }))
+    assert.equal(editor.getMarkdown(), ':::card{id="2" view="compact" extra="保留"}\n\n:::card{id="2"}\n\nlast')
+    assert.equal(patch({ id: '3' }), false)
+    assert.ok(editor.commands.undo())
+    assert.ok(editor.state.doc.eq(doc))
+    assert.ok(editor.commands.redo())
+    assert.equal(editor.state.doc.firstChild.attrs.attributes.view, 'compact')
+    const edited = editor.state.doc.firstChild
+    assert.ok(updateCustomBlockAttributes(editor, edited, () => 0, { id: '' }))
+    assert.equal(editor.state.doc.firstChild.attrs.attributes.id, '')
+    editor.setEditable(false, false)
+    assert.equal(updateCustomBlockAttributes(editor, editor.state.doc.firstChild, () => 0, { id: '4' }), false)
+})
+
 test('container actions patch one occurrence without replacing its body, selection or unrelated attributes', t => {
     const memo = { name: 'memo', label: '便签', content: 'markdown', render: () => assert.fail('headless render') }
     const text = ':::memo{id="001" color="red" future-key="保留"}\n**内容**\n:::'
@@ -85,7 +155,7 @@ test('container actions patch one occurrence without replacing its body, selecti
     const pos = doc.firstChild.nodeSize
     editor.commands.setTextSelection(pos + 3)
     const target = doc.child(1)
-    const patch = attrs => updateContainerAttributes(editor, target, () => pos, attrs)
+    const patch = attrs => updateCustomBlockAttributes(editor, target, () => pos, attrs)
     for (const attrs of [{}, { color: 'red' }, { id: 1 }, { 'bad key': 'x' }, { title: 'two\nlines' }, null]) {
         assert.equal(patch(attrs), false)
     }
@@ -103,22 +173,24 @@ test('container actions patch one occurrence without replacing its body, selecti
     assert.ok(editor.state.doc.eq(doc))
     assert.ok(editor.commands.redo())
     const updated = editor.state.doc.child(1)
-    assert.equal(updateContainerAttributes(editor, updated, () => 0, { id: 'wrong' }), false)
+    assert.equal(updateCustomBlockAttributes(editor, updated, () => 0, { id: 'wrong' }), false)
     editor.setEditable(false, false)
-    assert.equal(updateContainerAttributes(editor, updated, () => pos, { id: 'wrong' }), false)
+    assert.equal(updateCustomBlockAttributes(editor, updated, () => pos, { id: 'wrong' }), false)
     assert.equal(removeCustomBlock(editor, updated, () => pos), false)
 })
 
-test('reject invalid names, ambiguous output, incomplete references and multiline IDs', () => {
+test('reject invalid names, ambiguous output and attributes a custom format cannot round-trip', () => {
     assert.throws(() => createCustomBlockRegistry([issue, issue]), /issue/)
     assert.throws(() => createCustomBlockRegistry([{ ...issue, name: '  ' }]), /name/)
+    assert.throws(() => createCustomBlockRegistry([{ ...issue, serialize: undefined }]), /parse and serialize/)
+    assert.throws(() => createCustomBlockRegistry([{ ...issue, parse: undefined }]), /parse and serialize/)
     for (const serialize of [() => '', () => 'bad', () => '@issue(17)', () => '@poll(18)', () => '@poll(17)\n']) {
         const registry = createCustomBlockRegistry([issue, { ...poll, serialize }])
-        assert.equal(registry.serialize({ kind: 'poll', id: '17' }), null)
+        assert.equal(registry.serialize({ kind: 'poll', attributes: { id: '17' } }), null)
         assert.equal(registry.parse('@poll(17)'), null)
     }
     const registry = createCustomBlockRegistry([issue])
-    for (const id of ['', ' ', 0, null, '1\n2']) assert.equal(registry.serialize({ kind: 'issue', id }), null)
+    for (const id of ['', ' ', 0, null, '1\n2']) assert.equal(registry.serialize({ kind: 'issue', attributes: { id } }), null)
 })
 
 test('toolbar never replaces selected text and keeps ID, selection and history across repeated references', t => {
@@ -131,14 +203,13 @@ test('toolbar never replaces selected text and keeps ID, selection and history a
     assert.equal(insertCustomBlock(editor, 'issue'), true)
     assert.equal(insertCustomBlock(editor, 'poll'), true)
     assert.equal(undoDepth(editor.state), 3)
-    const { doc, selection } = editor.state
-    assert.equal(insertCustomBlock(editor, 'poll'), false)
-    assert.equal(editor.state.doc, doc)
-    assert.equal(editor.state.selection, selection)
-    assert.equal(onUpdate.mock.callCount(), 3)
-    assert.equal(undoDepth(editor.state), 3)
+    assert.ok(insertCustomBlock(editor, 'poll'))
+    const { doc } = editor.state
+    assert.equal(onUpdate.mock.callCount(), 4)
+    assert.equal(undoDepth(editor.state), 4)
+    assert.equal(editor.getMarkdown(), 'first\n\n@issue(17)\n\n@issue(17)\n\n@poll(17)\n\n@poll(17)\n\nlast')
     assert.ok(editor.commands.undo())
-    assert.equal(editor.getMarkdown(), 'first\n\n@issue(17)\n\n@issue(17)\n\nlast')
+    assert.equal(editor.getMarkdown(), 'first\n\n@issue(17)\n\n@issue(17)\n\n@poll(17)\n\nlast')
     assert.ok(editor.commands.redo())
     assert.ok(editor.state.doc.eq(doc))
     assert.equal(create.mock.callCount(), 2)
@@ -191,7 +262,7 @@ test('invalid, cancelled, composing and stale attempts have no effect and use th
     assert.equal(onUpdate.mock.callCount(), 0)
     registry.updateCallbacks([{ ...issue, create: () => '25' }])
     assert.equal(insertCustomBlockAt(editor, 'issue', target), true)
-    assert.equal(editor.state.selection.node.attrs.id, '25')
+    assert.equal(editor.state.selection.node.attrs.attributes.id, '25')
     t.mock.getter(editor, 'isDestroyed', () => true)
     assert.equal(insertCustomBlock(editor, 'issue'), false)
 })
@@ -201,10 +272,10 @@ test('reject a whole invalid transaction, allow moves, preserve undo and redo', 
     const { doc, schema } = editor.state
     const node = doc.firstChild
     for (const tr of [
-        editor.state.tr.insert(0, node),
-        editor.state.tr.insert(1, node),
+        editor.state.tr.insert(0, schema.nodes.customBlock.create({ kind: 'unknown', attributes: {} })),
+        editor.state.tr.insert(1, schema.nodes.customBlock.create({ kind: 'poll', attributes: { id: 17 } })),
         editor.state.tr.delete(0, 1).insert(1, node),
-        editor.state.tr.setNodeAttribute(0, 'id', 'not-a-number'),
+        editor.state.tr.setNodeAttribute(0, 'attributes', { id: 'not-a-number' }),
         editor.state.tr.replaceWith(0, 1, schema.nodes.blockquote.create(null, node)),
     ]) {
         assert.ok(tr.docChanged)
@@ -217,9 +288,9 @@ test('reject a whole invalid transaction, allow moves, preserve undo and redo', 
     assert.equal(editor.state.doc.child(2), node)
     assert.ok(editor.commands.undo())
     assert.equal(redoDepth(editor.state), 1)
-    assert.equal(insertCustomBlock(editor, 'poll'), false)
+    assert.equal(insertCustomBlock(editor, 'poll', { id: 'bad' }), false)
     assert.ok(editor.commands.redo())
-    assert.equal(editor.state.doc.child(2).attrs.id, '17')
+    assert.equal(editor.state.doc.child(2).attrs.attributes.id, '17')
 })
 
 test('delayed removal tracks the occurrence, ignores stale replacements and respects read-only mode', t => {

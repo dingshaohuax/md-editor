@@ -3,8 +3,8 @@ import type { Node } from '@tiptap/pm/model'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import type { Editor } from '@tiptap/react'
 import { blockInsertionRange } from '../../components/block-menu/target.ts'
-import { validContainerAttributes, type CustomBlockAttributes } from './attributes.ts'
-import { getCustomBlockRegistry } from './registry.ts'
+import { validBlockAttributes, type CustomBlockAttributes } from './attributes.ts'
+import { blockAttributes, getCustomBlockRegistry, isCustomBlockType } from './registry.ts'
 
 function canEdit(editor: Editor) {
     return !editor.isDestroyed && editor.isEditable && !editor.view.composing
@@ -25,11 +25,11 @@ export function removeCustomBlock(editor: Editor, node: Node, getPos: () => numb
     return editor.state.doc !== doc
 }
 
-export function updateContainerAttributes(
+export function updateCustomBlockAttributes(
     editor: Editor, node: Node, getPos: () => number | undefined, patch: CustomBlockAttributes,
 ): boolean {
     const pos = editablePosition(editor, node, getPos)
-    if (pos === undefined || node.type.name !== 'customContainer' || !validContainerAttributes(patch)) return false
+    if (pos === undefined || !isCustomBlockType(node.type.name) || !validBlockAttributes(patch)) return false
     const { attributes } = node.attrs
     if (Object.entries(patch).every(([key, value]) => attributes[key] === value)) return false
     const { doc, tr } = editor.state
@@ -77,7 +77,7 @@ function insertionRange(editor: Editor, target?: Target) {
 export function insertCustomBlockAt(editor: Editor, name: string, target?: Target, attrs?: CustomBlockAttributes): boolean {
     if (!editor || !canEdit(editor)) return false
     const registry = getCustomBlockRegistry(editor)
-    if (!registry) return false
+    if (!registry || (attrs !== undefined && !validBlockAttributes(attrs))) return false
     const range = insertionRange(editor, target)
     if (!range) return false
 
@@ -85,24 +85,26 @@ export function insertCustomBlockAt(editor: Editor, name: string, target?: Targe
     const container = registry.containers.has(name)
     let node: Node
     if (container) {
-        if (attrs !== undefined && !validContainerAttributes(attrs)) return false
         node = schema.nodes.customContainer.create({ kind: name, attributes: { ...attrs } }, schema.nodes.paragraph.create())
     } else {
-        if (attrs !== undefined) return false
-        const id = registry.get(name)?.create()
-        if (!id || !registry.serialize({ kind: name, id }) || !canEdit(editor) || editor.state.doc !== doc) return false
-        node = schema.nodes.customBlock.create({ kind: name, id })
+        const type = registry.get(name)
+        if (!type) return false
+        const attributes = attrs === undefined && type.create ? blockAttributes(type.create()) : { ...attrs }
+        if (!attributes) return false
+        const ref = { kind: name, attributes }
+        if (!registry.serialize(ref) || !canEdit(editor) || editor.state.doc !== doc) return false
+        node = schema.nodes.customBlock.create(ref)
     }
     const tr = closeHistory(editor.state.tr).replaceWith(range.from, range.to, node)
     tr.setSelection(container ? TextSelection.create(tr.doc, range.from + 2) : NodeSelection.create(tr.doc, range.from))
     editor.view.dispatch(tr.scrollIntoView())
-    // The transaction filter can reject a duplicate or an invalid destination.
+    // A transaction filter can still reject the insertion.
     if (editor.state.doc === doc) return false
     if (canEdit(editor)) focusInsertedBlock(editor, node)
     return true
 }
 
-/** Insert a registered block. Optional string attributes apply to Markdown containers only. */
+/** Insert a registered block. Passing attributes skips the optional create callback. */
 export function insertCustomBlock(editor: Editor, name: string, attrs?: CustomBlockAttributes): boolean {
     return insertCustomBlockAt(editor, name, undefined, attrs)
 }

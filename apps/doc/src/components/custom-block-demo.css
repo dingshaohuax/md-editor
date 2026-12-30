@@ -39,11 +39,6 @@
     & button:last-child { margin-inline-start: auto; }
   }
 
-  & [role='status'] {
-    padding: 0.5rem 1rem;
-    font-size: 0.875rem;
-  }
-
   & .reference-card {
     padding: 0.75rem;
     border-radius: 0.5rem;
@@ -51,6 +46,7 @@
     color: #313f85;
 
     & span { flex: 1; }
+    & progress { flex: 1; min-width: 0; accent-color: currentColor; }
     & svg { flex: none; font-size: 1.25rem; }
   }
 

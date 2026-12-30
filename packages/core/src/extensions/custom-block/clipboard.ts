@@ -3,7 +3,7 @@ import { DOMParser, Fragment, type Node, type ResolvedPos, Slice, type TagParseR
 import { Plugin } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { type Editor, getText, getTextSerializersFromSchema } from '@tiptap/react'
-import { parseContainerAttributes } from './attributes.ts'
+import { parseBlockAttributes } from './attributes.ts'
 import { scanCustomBlockLines } from './markdown.ts'
 import type { CustomBlockRegistry } from './registry.ts'
 
@@ -16,10 +16,10 @@ function customBlockHTML(registry: CustomBlockRegistry): TagParseRule[] {
             if (element.childElementCount) return false
             const ref = registry.parse(element.textContent ?? '')
             return ref && ref.kind === element.getAttribute('data-md-editor-custom-block')
-                && ref.id === element.getAttribute('data-id') ? ref : false
+                && (ref.attributes.id ?? null) === element.getAttribute('data-id') ? ref : false
         },
     }, {
-        // An unknown or inconsistent reference stays text. Never parse its child elements.
+        // An unknown or inconsistent marker stays text. Never parse its child elements.
         tag,
         node: 'paragraph',
         getContent(element, schema) {
@@ -30,7 +30,7 @@ function customBlockHTML(registry: CustomBlockRegistry): TagParseRule[] {
         getAttrs(element) {
             const kind = element.getAttribute('data-md-editor-container')
             if (!kind || !registry.containers.has(kind) || !element.querySelector(body)) return false
-            const attributes = parseContainerAttributes(element.getAttribute('data-md-editor-container-attrs') ?? '')
+            const attributes = parseBlockAttributes(element.getAttribute('data-md-editor-container-attrs') ?? '')
             return attributes ? { kind, attributes } : false
         },
     }, {
@@ -162,8 +162,8 @@ export function customBlockClipboard(editor: Editor, registry: CustomBlockRegist
         view: watchDragHandle,
         props: {
             handleDOMEvents: { copy: copyOrCut, cut: copyOrCut },
-            // Only the clipboard may reconstruct an HTML reference. Raw HTML
-            // in Markdown must not bypass the top-level lexer and duplicate checks.
+            // Only the clipboard may reconstruct a block from HTML. Raw HTML
+            // in Markdown must not bypass the top-level lexer.
             clipboardParser: new DOMParser(editor.schema, [
                 ...customBlockHTML(registry),
                 ...DOMParser.fromSchema(editor.schema).rules,

@@ -16,14 +16,14 @@
   const frame = () => new Promise(requestAnimationFrame)
   const check = (ok, message) => { if (!ok) throw Error(message) }
   const Votes = createContext(0)
-  const original = 'Before\n\n@poll(17)\n\nAfter'
-  const marker = ':::poll{17}'
+  const original = 'Before\n\n:::poll{#17 view="compact"}\n\nAfter'
+  const marker = ':::poll{id="17" view="compact"}'
   const secret = 'VIEW_ONLY_42'
-  const canonical = original.replace('@poll(17)', marker)
-  let outer, inner, plain, remove, updates = 0, focusCount = 0, clicks = 0, uploads = 0, innerUploads = 0
+  const canonical = original.replace('#17', 'id="17"')
+  let outer, inner, plain, poll, updates = 0, focusCount = 0, clicks = 0, uploads = 0, innerUploads = 0
 
-  function Poll({ theme, editable }) {
-    return h('section', { 'data-theme': theme },
+  function Poll({ attrs, theme, editable }) {
+    return h('section', { 'data-theme': theme, 'data-view': attrs.view },
       h('button', { onClick: () => clicks++ }, 'Votes ' + useContext(Votes)),
       h(Editor, {
         defaultValue: secret, editable, theme,
@@ -35,15 +35,12 @@
   function render(editable, theme, votes) {
     const customBlocks = [
       {
-        name: 'poll', label: 'Poll', unique: true,
-        parse: line => /^:::poll\{(\d+)\}$/.exec(line)?.[1] ?? /^@poll\((\d+)\)$/.exec(line)?.[1] ?? null,
-        serialize: id => ':::poll{' + id + '}', create: () => '17',
-        render: props => { remove = props.remove; return h(Poll, props) },
+        name: 'poll', label: 'Poll',
+        render: props => { poll = props; return h(Poll, props) },
       },
       {
-        name: 'note', label: 'Note', parse: line => /^@note\((\d+)\)$/.exec(line)?.[1] ?? null,
-        serialize: id => '@note(' + id + ')', create: () => String(votes),
-        render: ({ id }) => editable ? h('input', { defaultValue: id }) : null,
+        name: 'entry', label: 'Entry', create: () => ({ value: String(votes) }),
+        render: ({ attrs }) => editable ? h('input', { defaultValue: attrs.value }) : null,
         focusOnInsert(element) { focusCount++; element.querySelector('input').focus() },
       },
     ]
@@ -62,6 +59,32 @@
     const data = new DataTransfer()
     editor.view.dom.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }))
     return data
+  }
+
+  async function testSingleLineBlocks() {
+    const customBlocks = [{
+      name: 'divider', label: 'Divider',
+      render: ({ attrs, updateAttributes }) => h('button', {
+        onClick: () => updateAttributes({ color: 'red' }),
+      }, attrs.color ?? 'default'),
+    }]
+    const editor = await new Promise(resolve => root.render(h(Editor, {
+      key: 'single-line', customBlocks, defaultValue: 'Before\n\nAfter', onCreate: ({ editor }) => resolve(editor),
+    })))
+    check(insertCustomBlock(editor, 'divider'), 'Insertion without create failed')
+    await frame()
+    const data = copyBlock(editor, editor.state.selection.from)
+    const html = data.getData('text/html')
+    check(data.getData('text/plain') === ':::divider' && !html.includes('data-id'), 'Copy invented an ID')
+    editor.commands.setTextSelection(1)
+    editor.view.pasteHTML(html)
+    await frame()
+    const buttons = editor.view.dom.querySelectorAll('[data-md-editor-custom-block="divider"] button')
+    check(buttons.length === 2, 'HTML paste lost a block without an ID')
+    buttons[1].click()
+    await frame()
+    check(buttons[0].textContent === 'default' && buttons[1].textContent === 'red' &&
+      editor.getMarkdown() === ':::divider\n\nBefore\n\n:::divider{color="red"}\n\nAfter', 'Edit affected the wrong block')
   }
 
   async function testContainers() {
@@ -146,7 +169,8 @@
     const firstInner = inner
     check(!plain.schema.nodes.customBlock && plain.getMarkdown() === original, 'Registry leaked')
     check(outer.getMarkdown() === canonical && focusCount === 0, 'Loading a reference')
-    check(!insertCustomBlock(outer, 'poll') && !updates, 'Duplicate changed document')
+    check(poll.id === '17' && poll.attrs.id === '17' && dom.querySelector('section[data-view="compact"]'),
+      'Reference ID or attributes missing')
     inner.view.focus()
     inner.commands.insertContent('中文')
     const files = new DataTransfer()
@@ -166,9 +190,6 @@
     check(![html, JSON.stringify(outer.getJSON()), outer.getMarkdown()].join('').includes(secret), 'View leaked')
     const raw = outer.markdown.parse('> ' + html + '\n\n' + html)
     check(!JSON.stringify(raw).includes('"type":"customBlock"'), 'Raw HTML bypassed Markdown recognition')
-    outer.commands.setTextSelection({ from: 1, to: 4 })
-    outer.view.pasteHTML(html)
-    check(outer.getMarkdown() === canonical && !updates, 'Duplicate paste lost selection')
     const drag = new DataTransfer()
     drag.setData('text/plain', 'inside')
     const dragEvent = type => new DragEvent(type, { dataTransfer: drag, bubbles: true, cancelable: true })
@@ -178,25 +199,39 @@
     source.dispatchEvent(dragEvent('dragend'))
     await new Promise(resolve => setTimeout(resolve, 30))
     check(outer.getMarkdown() === canonical && !updates, 'Inner drag deleted outer text')
-    const stale = remove
-    check(remove() && !stale() && outer.commands.undo(), 'Removal / undo')
+    const previous = poll
+    check(poll.updateAttributes({ view: 'full' }), 'Reference attribute update failed')
+    await frame()
+    check(dom.querySelector('section[data-view="full"]') && inner === firstInner &&
+      outer.getMarkdown() === canonical.replace('compact', 'full'), 'Updated reference lost its ID, view, or nested editor')
+    check(!previous.remove() && !previous.updateAttributes({ view: 'stale' }), 'Stale reference action')
+    check(outer.commands.undo() && outer.getMarkdown() === canonical, 'Reference attribute undo')
+    await frame()
+    const stale = poll.remove
+    check(poll.remove() && !stale() && outer.commands.undo(), 'Removal / undo')
     await frame()
     check(outer.getMarkdown() === canonical && !stale(), 'Stale action removed a replacement')
-    check(insertCustomBlock(outer, 'note'), 'Insert failed')
+    outer.commands.setTextSelection({ from: 1, to: 4 })
+    outer.view.pasteHTML(html)
+    check(outer.getMarkdown().split(marker).length === 3, 'Duplicate ID paste lost a block')
+    check(outer.commands.undo() && outer.getMarkdown() === canonical, 'Duplicate paste undo')
+    check(insertCustomBlock(outer, 'entry'), 'Insert failed')
     await frame()
     await frame()
-    const input = dom.querySelector('[data-md-editor-custom-block="note"] input')
+    const input = dom.querySelector('[data-md-editor-custom-block="entry"] input')
     check(input?.value === '2' && document.activeElement === input && focusCount === 1, 'Latest factory/focus')
     const saved = outer.getMarkdown()
     render(false, 'light', 3)
     await frame()
     await frame()
     dom.querySelector('section button').click()
-    check(clicks === 1 && !remove() && !insertCustomBlock(outer, 'note'), 'Read-only interaction')
-    check(!input.isConnected && !dom.querySelector('[data-md-editor-custom-block="note"]').parentElement.offsetHeight,
+    check(clicks === 1 && !poll.remove() && !poll.updateAttributes({ view: 'full' }) &&
+      !insertCustomBlock(outer, 'entry'), 'Read-only interaction')
+    check(!input.isConnected && !dom.querySelector('[data-md-editor-custom-block="entry"]').parentElement.offsetHeight,
       'Empty read-only view added space')
     check(outer.getMarkdown() === saved && focusCount === 1, 'Unexpected document edit or focus')
 
+    await testSingleLineBlocks()
     await testContainers()
     result.value = 'Passed'
   } catch (error) {

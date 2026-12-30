@@ -12,15 +12,13 @@ import EditorMarkdown from '../src/extensions/editor-markdown.ts'
 import { Tab, Tabs } from '../src/extensions/tabs.ts'
 
 const poll = {
-  name: 'poll', label: 'Poll', unique: true,
-  parse: line => /^:::poll\{(\d+)\}$/.exec(line)?.[1] ?? /^@poll\((\d+)\)$/.exec(line)?.[1] ?? null,
-  serialize: id => `:::poll{${id}}`,
-  create: () => assert.fail('clipboard operations must keep the original ID'),
+  name: 'poll', label: 'Poll',
+  create: () => assert.fail('clipboard operations must keep the original attributes'),
   render: () => 'VIEW_ONLY_42',
 }
 const memo = { name: 'memo', label: '便签', content: 'markdown' }
 
-function setup(t, content = 'before\n\n@poll(17)\n\nafter', definitions = [poll]) {
+function setup(t, content = 'before\n\n:::poll{#17}\n\nafter', definitions = [poll]) {
   const registry = createCustomBlockRegistry(definitions)
   const editor = new Editor({
     element: null, content, contentType: 'markdown',
@@ -54,17 +52,17 @@ test('menu serialization uses the requested slice, independent of the current se
   const selection = NodeSelection.create(doc, doc.firstChild.nodeSize)
   const node = selection.node
   assert.equal(editor.state.selection.empty, true)
-  assert.equal(props.clipboardTextSerializer(selection.content()), ':::poll{17}')
-  assert.equal(props.clipboardTextSerializer(doc.slice(0, doc.content.size)), 'before\n\n:::poll{17}\n\nafter')
+  assert.equal(props.clipboardTextSerializer(selection.content()), ':::poll{id="17"}')
+  assert.equal(props.clipboardTextSerializer(doc.slice(0, doc.content.size)), 'before\n\n:::poll{id="17"}\n\nafter')
   assert.equal(props.clipboardTextSerializer(doc.slice(1, 4)), '')
   assert.deepEqual(node.type.spec.toDOM(node), [
-    'div', { 'data-md-editor-custom-block': 'poll', 'data-id': '17' }, ':::poll{17}',
+    'div', { 'data-md-editor-custom-block': 'poll', 'data-id': '17' }, ':::poll{id="17"}',
   ])
   assert.doesNotMatch(JSON.stringify(editor.getJSON()) + editor.getMarkdown(), /VIEW_ONLY_42/)
 })
 
 test('HTML validates the identifier, type and visible line against the receiving registry', t => {
-  const { editor, props } = setup(t, '@poll(17)')
+  const { editor, props } = setup(t, ':::poll{#17}')
   const node = editor.state.doc.firstChild
   const [, attrs, line] = node.type.spec.toDOM(node)
   const parsed = parseHTML(props, { ...attrs, kind: 'foreign', id: '999' }, line)
@@ -72,24 +70,60 @@ test('HTML validates the identifier, type and visible line against the receiving
   const other = setup(t, 'doc', [{ ...poll, name: 'alias' }])
   for (const fallback of [
     parseHTML(other.props, attrs, line),
+    parseHTML(props, { ...attrs, 'data-id': null }, line),
     parseHTML(props, { ...attrs, 'data-id': '19' }, line),
     parseHTML(props, { ...attrs, 'data-id': '' }, line),
     parseHTML(props, attrs, line, 1),
     parseHTML(props, attrs, ':::poll{invalid}'),
   ]) {
     assert.equal(fallback.type.name, 'paragraph')
-    assert.match(fallback.textContent, /^:::poll\{(17|invalid)\}$/)
+    assert.match(fallback.textContent, /^:::poll\{(id="17"|invalid)\}$/)
+  }
+})
+
+test('HTML and text distinguish missing IDs from empty strings, even for blocks with no attributes', t => {
+  const divider = { name: 'divider', label: 'Divider', render: () => null }
+  const markers = [':::divider', ':::poll{view="compact"}', ':::poll{id=""}']
+  const { editor, props, parse } = setup(t, markers.join('\n\n'), [divider, poll])
+  for (const [i, marker] of markers.entries()) {
+    const block = NodeSelection.create(editor.state.doc, i)
+    const [, attrs, text] = block.node.type.spec.toDOM(block.node)
+    assert.equal(attrs['data-id'] ?? null, i === 2 ? '' : null)
+    assert.equal(text, marker)
+    assert.equal(props.clipboardTextSerializer(block.content()), marker)
+    assert.ok(parse(marker).content.firstChild.eq(block.node))
+    assert.ok(parseHTML(props, attrs, text).eq(block.node))
+    assert.equal(parseHTML(props, { ...attrs, 'data-id': 'extra' }, text).type.name, 'paragraph')
+  }
+})
+
+test('both clipboard formats preserve single-line attributes without turning them into HTML attributes', t => {
+  const source = ':::poll{#0017 view="compact" title="新 \\"值\\"" onclick="ignore"}'
+  const marker = source.replace('#0017', 'id="0017"')
+  const { editor } = setup(t, source)
+  const { node } = NodeSelection.create(editor.state.doc, 0)
+  const [, attrs, text] = node.type.spec.toDOM(node)
+  assert.deepEqual(attrs, { 'data-md-editor-custom-block': 'poll', 'data-id': '0017' })
+  assert.equal(text, marker)
+  const target = setup(t, 'target')
+  for (const pasted of [
+    target.parse(source).content.firstChild,
+    target.parse(text).content.firstChild,
+    parseHTML(target.props, attrs, text),
+  ]) {
+    assert.deepEqual(pasted.attrs.attributes, { id: '0017', view: 'compact', title: '新 "值"', onclick: 'ignore' })
+    assert.equal(target.props.clipboardTextSerializer(new Slice(Fragment.from(pasted), 0, 0)), marker)
   }
 })
 
 test('a complete container copies as Markdown while a text selection keeps native copy', t => {
   const markdown = ':::memo\n**hello**\n:::'
-  const { editor, props, view } = setup(t, markdown + '\n\n@poll(17)', [memo, poll])
+  const { editor, props, view } = setup(t, markdown + '\n\n:::poll{#17}', [memo, poll])
   const { doc } = editor.state
   const { clipboardTextSerializer: serialize } = props
   assert.equal(serialize(NodeSelection.create(doc, 0).content()), markdown)
-  assert.equal(serialize(doc.slice(0, doc.content.size)), markdown + '\n\n:::poll{17}')
-  assert.equal(serialize(doc.slice(3, doc.content.size, true)), 'ello\n\n:::poll{17}')
+  assert.equal(serialize(doc.slice(0, doc.content.size)), markdown + '\n\n:::poll{id="17"}')
+  assert.equal(serialize(doc.slice(3, doc.content.size, true)), 'ello\n\n:::poll{id="17"}')
   view.dispatch(editor.state.tr.setSelection(TextSelection.create(doc, 2, 5)))
   assert.equal(serialize(editor.state.selection.content()), '')
   assert.equal(props.handleDOMEvents.copy(view, new Event('copy')), false)
@@ -162,8 +196,8 @@ test('plain-text paste parses only complete top-level containers, alongside refe
     ':::memo\nunfinished', ':::unknown\nhello\n:::', '\\:::memo\nhello\n:::',
     '~~~\n:::memo\nhello\n:::\n~~~', '    :::memo\n    hello\n    :::', '> :::memo\n> hello\n> :::',
   ]) assert.equal(parse(literal), null, literal)
-  const mixed = parse(['# literal', ':::memo', '**bold**', '', '@poll(17)', ':::', ':::memo', ':::', '@poll(17)'].join('\r\n'))
-  assert.equal(mixed.content.toString(), '<paragraph("# literal"), customContainer(paragraph(bold("bold")), paragraph("@poll(17)")), customContainer(paragraph), customBlock>')
+  const mixed = parse(['# literal', ':::memo', '**bold**', '', ':::poll{#17}', ':::', ':::memo', ':::', ':::poll{#17}'].join('\r\n'))
+  assert.equal(mixed.content.toString(), '<paragraph("# literal"), customContainer(paragraph(bold("bold")), paragraph(":::poll{#17}")), customContainer(paragraph), customBlock>')
   const whole = parse(':::memo\n**body**\n:::')
   assert.equal(whole.openStart, 0)
   assert.equal(whole.openEnd, 0)
@@ -172,43 +206,44 @@ test('plain-text paste parses only complete top-level containers, alongside refe
   const { doc } = editor.state
   view.dispatch(editor.state.tr.setSelection(TextSelection.create(doc, 2)))
   assert.equal(props.handlePaste(view, {}, whole), true)
-  assert.equal(props.handlePaste(view, {}, parse('@poll(17)')), true)
+  assert.equal(props.handlePaste(view, {}, parse(':::poll{#17}')), true)
 })
 
 test('plain text recognizes only top-level references and keeps unrelated lines literal', t => {
   const { editor, props, view, parse } = setup(t, 'X')
   view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 1, 2)))
   for (const literal of [
-    ':::other{17}', 'partial @poll(17)', '\\@poll(17)', '`@poll(17)`', '    @poll(17)',
-    '~~~\n@poll(17)\n~~~', '::: tip\n@poll(17)\n:::', '::: tabs\n@tab A\n@poll(17)\n:::',
-    '> @poll(17)', '- @poll(17)',
+    ':::poll{17}', '@poll(17)', ':::poll{#17 id="18"}',
+    ':::other{#17}', 'partial :::poll{#17}', '\\:::poll{#17}', '`:::poll{#17}`', '    :::poll{#17}',
+    '~~~\n:::poll{#17}\n~~~', '::: tip\n:::poll{#17}\n:::', '::: tabs\n@tab A\n:::poll{#17}\n:::',
+    '> :::poll{#17}', '- :::poll{#17}',
   ]) assert.equal(parse(literal), null, literal)
-  const mixed = parse('# literal\r\n\r\n@poll(17)\r\n:::unknown{42}\r\n:::poll{18}')
+  const mixed = parse('# literal\r\n\r\n:::poll{#17 view="compact"}\r\n:::unknown{#42}\r\n:::poll{id="18"}')
   assert.equal(props.handlePaste(view, {}, mixed), false)
   view.dispatch(editor.state.tr.replaceSelection(mixed))
-  assert.equal(editor.state.doc.toString(), 'doc(paragraph("# literal"), customBlock, paragraph(":::unknown{42}"), customBlock)')
-  assert.equal(editor.state.doc.child(1).attrs.id, '17')
-  assert.equal(editor.state.doc.child(3).attrs.id, '18')
+  assert.equal(editor.state.doc.toString(), 'doc(paragraph("# literal"), customBlock, paragraph(":::unknown{#42}"), customBlock)')
+  assert.deepEqual(editor.state.doc.child(1).attrs.attributes, { id: '17', view: 'compact' })
+  assert.deepEqual(editor.state.doc.child(3).attrs.attributes, { id: '18' })
   const code = setup(t, '~~~\ncode\n~~~')
-  assert.equal(code.parse('@poll(17)'), null)
+  assert.equal(code.parse(':::poll{#17}'), null)
 })
 
-test('a duplicate in the document or inside one paste leaves the selected text and history intact', t => {
+test('pasting repeated IDs preserves every occurrence and is undone as one edit', t => {
   const { editor, parse, view } = setup(t)
-  view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 1, 5)))
-  const { doc, selection } = editor.state
-  for (const text of ['@poll(17)', 'first\n@poll(18)\n:::poll{18}\nlast']) {
-    view.dispatch(editor.state.tr.replaceSelection(parse(text)).setMeta('uiEvent', 'paste'))
-    assert.equal(editor.state.doc, doc)
-    assert.equal(editor.state.selection, selection)
-    assert.equal(undoDepth(editor.state), 0)
-  }
+  view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 1, 7)))
+  const { doc } = editor.state
+  const slice = parse('first\n:::poll{#17}\n:::poll{id="17" view="full"}\nlast')
+  view.dispatch(editor.state.tr.replaceSelection(slice).setMeta('uiEvent', 'paste'))
+  assert.equal(editor.getMarkdown(), 'first\n\n:::poll{id="17"}\n\n:::poll{id="17" view="full"}\n\nlast\n\n:::poll{id="17"}\n\nafter')
+  assert.equal(undoDepth(editor.state), 1)
+  assert.ok(editor.commands.undo())
+  assert.ok(editor.state.doc.eq(doc))
 })
 
 test('nested paste and drop are rejected before ProseMirror can lift or remove the source', t => {
-  const { editor, view, props, parse } = setup(t, '> target\n\n@poll(17)')
+  const { editor, view, props, parse } = setup(t, '> target\n\n:::poll{#17}')
   const { doc } = editor.state
-  const slice = parse('@poll(18)')
+  const slice = parse(':::poll{#18}')
   assert.equal(props.handlePaste(view, {}, slice), true)
   view.posAtCoords = () => ({ pos: 2 })
   assert.equal(props.handleDrop(view, {}, slice, true), true)
@@ -231,7 +266,7 @@ function transfer() {
 }
 
 test('native copy and cut write both formats, failed or read-only cuts keep the original block', t => {
-  const { editor, view, props } = setup(t, '@poll(17)')
+  const { editor, view, props } = setup(t, ':::poll{#17}')
   const { doc } = editor.state
   view.dispatch(editor.state.tr.setSelection(NodeSelection.create(doc, 0)))
   view.serializeForClipboard = slice => ({ text: props.clipboardTextSerializer(slice), dom: { innerHTML: '<div>ref</div>' } })
@@ -242,7 +277,7 @@ test('native copy and cut write both formats, failed or read-only cuts keep the 
   }
   const data = transfer()
   run('copy', data)
-  assert.equal(data.getData('text/plain'), ':::poll{17}')
+  assert.equal(data.getData('text/plain'), ':::poll{id="17"}')
   assert.equal(data.getData('text/html'), '<div>ref</div>')
   run('cut', null)
   run('cut', { ...transfer(), setData() {} })
@@ -260,7 +295,7 @@ test('native copy and cut write both formats, failed or read-only cuts keep the 
 })
 
 test('only the outer drag handle publishes the reference and unregisters its handlers', t => {
-  const { editor, view, props, clipboard } = setup(t, '@poll(17)')
+  const { editor, view, props, clipboard } = setup(t, ':::poll{#17}')
   const parent = new EventTarget()
   parent.closest = () => parent
   let inner = true
@@ -274,7 +309,7 @@ test('only the outer drag handle publishes the reference and unregisters its han
   assert.equal(dataTransfer.types.length, 0)
   inner = false
   drag()
-  assert.equal(dataTransfer.getData('text/plain'), ':::poll{17}')
+  assert.equal(dataTransfer.getData('text/plain'), ':::poll{id="17"}')
   assert.equal(dataTransfer.getData('text/html'), '<div>ref</div>')
   observer.destroy()
   dataTransfer.clearData()
@@ -283,7 +318,7 @@ test('only the outer drag handle publishes the reference and unregisters its han
 })
 
 test('a native text selection inside one view keeps its own copy behavior', t => {
-  const { editor, view, props } = setup(t, '@poll(17)')
+  const { editor, view, props } = setup(t, ':::poll{#17}')
   view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, 0)))
   const text = { nodeType: 3, parentElement: { closest: () => card } }
   const card = { contains: node => node === text }

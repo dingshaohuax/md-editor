@@ -142,15 +142,17 @@ export function AttachmentEditor() {
 
 用 `customBlocks?: readonly CustomBlockDefinition[]` 为当前编辑器注册顶层块。注册项按数组顺序追加到六点菜单的「插入」列表。省略这个参数时，编辑器按普通 Markdown 读取这些标记。
 
-**[带正文的块](../custom-blocks/#带正文的块)** 只需注册 `{ name: 'memo', label: '便签', content: 'markdown' }`。正文和属性随文档保存，`getTitle` 和 `render` 都可选。
+两类块使用相同的[属性写法](../custom-blocks/#属性写法)。所有属性都可省略，多个块可以完全相同。`id` 是可选的字符串属性，输入时支持 `#id` 简写，导出时写为 `id="…"`。两种 `render` 都可以通过 `attrs` 读取属性，通过 `updateAttributes(patch)` 更新当前块。
+
+**[容器块](../custom-blocks/#容器块)** 只需注册 `{ name: 'memo', label: '便签', content: 'markdown' }`。正文和属性随文档保存，`getTitle` 和 `render` 都可选。
 
 - 省略两者时，编辑器显示[默认外观](../custom-blocks/#注册便签)，用 `label` 作标题，下方是可编辑的 Markdown 正文。
 - [只修改标题](../custom-blocks/#只修改标题)时，用 `getTitle({ name, attrs })` 返回纯文本，保留默认布局和样式。
-- [自定义外观和交互](../custom-blocks/#用-react-自定义外观)时，用 `render: props => <MemoCard {...props} />` 接入 React 组件。组件用 `children` 放置正文，用 `updateAttributes` 更新属性。
+- [自定义外观和交互](../custom-blocks/#用-react-自定义外观)时，用 `render: props => <MemoCard {...props} />` 接入 React 组件。组件用 `children` 放置正文。
 
-**[单行引用块](../custom-blocks/#单行引用块)** 需要提供 `render` 渲染 React 组件，并用 `parse` 和 `serialize` 定义标记格式。文档只保存引用。
+**[单行块](../custom-blocks/#单行块)** 只需注册 `{ name: 'divider', label: '分隔线', render: () => <hr /> }` 即可使用 `:::divider`。单行块没有 Markdown 正文。可以用 `create()` 设置初始属性。仅在自定义标记格式时需要成对提供 `parse` 和 `serialize`。
 
-从包入口导入 `insertCustomBlock` 后，调用 `insertCustomBlock(editor, name)` 即可插入已注册的块。只有带正文的块支持第三个参数 `attrs`，例如 `insertCustomBlock(editor, 'memo', { id: '001233', color: 'blue' })`。属性值均为字符串。函数返回布尔值表示是否插入成功。
+从包入口导入 `insertCustomBlock` 后，调用 `insertCustomBlock(editor, name, attrs?)` 插入已注册的块。两类块都支持[传入字符串属性](../custom-blocks/#插入带属性的块)。插入单行块时，显式传入属性对象会跳过 `create()`。函数返回布尔值表示是否插入成功。
 
 ## 自定义资源操作
 
@@ -190,7 +192,7 @@ export function AttachmentEditor() {
 
 ## TypeScript 类型
 
-包直接导出 `EditorTheme`、`EditorOutlineItem`、`FileUploadHandler`、`FileUploadResult` 和 `EditorAsset`。自定义块相关类型包括 `CustomBlockDefinition`、`CustomBlockAttributes`、带正文的 `CustomContainerRenderProps` 和单行引用的 `CustomBlockRenderProps`。需要完整的组件参数类型或单个回调的签名时，可以从 `Editor` 推导。
+包直接导出 `EditorTheme`、`EditorOutlineItem`、`FileUploadHandler`、`FileUploadResult` 和 `EditorAsset`。自定义块相关类型包括 `CustomBlockDefinition`、`CustomBlockAttributes`、容器块的 `CustomContainerRenderProps` 和单行块的 `CustomBlockRenderProps`。需要完整的组件参数类型或单个回调的签名时，可以从 `Editor` 推导。
 
 ```ts
 import type { ComponentProps } from 'react'
