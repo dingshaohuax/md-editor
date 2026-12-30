@@ -20,6 +20,19 @@
   }
 }
 
+.md-editor .md-editor-block-handle[data-md-editor-custom-target] {
+  touch-action: none;
+}
+
+.md-editor > .md-editor-block-drop-line {
+  position: absolute;
+  inset-inline: 1rem;
+  z-index: 10;
+  height: 2px;
+  background-color: var(--vizel-primary);
+  pointer-events: none;
+}
+
 /* 四点手柄。可见底框和按钮的点击范围分别设置。 */
 .md-editor button.vizel-drag-handle {
   --md-editor-drag-handle-gap: 4px;
@@ -168,7 +181,7 @@
   /* 打开块菜单后编辑器失焦，此时只高亮菜单的目标块。 */
   & .md-editor-content .md-editor-block-highlight,
   & .md-editor-content[contenteditable='true'].ProseMirror-focused
-    :is(blockquote, .md-editor-callout, .md-editor-code-block, .md-editor-tabs).ProseMirror-selectednode {
+    :is(blockquote, .md-editor-callout, .md-editor-custom-container, .md-editor-code-block, .md-editor-tabs, .node-customBlock).ProseMirror-selectednode {
     background-color: var(--vizel-primary-bg);
     border-radius: 0.25rem;
     box-shadow: 0 0 0 2px var(--vizel-primary-bg);

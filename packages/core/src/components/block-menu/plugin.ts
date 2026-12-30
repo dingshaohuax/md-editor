@@ -4,7 +4,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import type { TableRect } from '@tiptap/pm/tables'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Editor } from '@tiptap/react'
-import { selectBlockOnPadding } from '../editor/block-selection.ts'
+import { customBlockPosition, selectBlockOnPadding } from '../editor/block-selection.ts'
 import { installTouchHandle, isCalloutHeaderGap } from './touch-handle.ts'
 
 type HighlightTarget = { pos: number; node: Node; tableTarget: TableRect | null }
@@ -64,8 +64,20 @@ export function createBlockMenuPlugin(
                     else if (selection.$from.parent.inlineContent) controller.updateTarget(view, selection.$from.before())
                     return true
                 },
-                mousemove: (_, event) => {
+                mousemove: (view, event) => {
                     if (element.hasAttribute('data-md-editor-touch') || isCalloutHeaderGap(event)) return true
+                    if (view.state.schema.nodes.customBlock || view.state.schema.nodes.customContainer) {
+                        const target = event.target as Element
+                        if (target.closest('.md-editor-content') !== view.dom) {
+                            controller.clearTarget()
+                            return true
+                        }
+                        const position = customBlockPosition(view, target)
+                        if (position !== undefined) {
+                            controller.updateTarget(view, position)
+                            return true
+                        }
+                    }
                     setPointerX(event.clientX)
                     return false
                 },

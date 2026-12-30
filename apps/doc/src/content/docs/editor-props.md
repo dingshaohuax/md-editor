@@ -138,6 +138,15 @@ export function AttachmentEditor() {
 
 在线演示使用[文档 API](../backend/worker/#接口)直接发送文件内容，按文档 ID 存入 R2。ZIP 导入的附件则按导入批次存放。
 
+## 自定义块
+
+用 `customBlocks?: readonly CustomBlockDefinition[]` 为当前编辑器注册顶层块。注册项按数组顺序追加到六点菜单的「插入」列表。省略这个参数时，编辑器按普通 Markdown 读取这些标记。
+
+- [带正文的块](../custom-blocks/#带正文的块)设置 `content: 'markdown'`，正文、标题等属性随文档保存。编辑器会把 `:::memo{#001233}` 里的简写读为 `id="001233"`。
+- [单行引用块](../custom-blocks/#单行引用块)用 `parse` 和 `serialize` 定义标记格式，用 `render` 渲染 React 组件。文档只保存引用。
+
+从包入口导入 `insertCustomBlock` 后，调用 `insertCustomBlock(editor, name)` 即可插入已注册的块。只有带正文的块支持第三个参数 `attrs`，例如 `insertCustomBlock(editor, 'memo', { id: '001233', color: 'blue' })`。属性值均为字符串。函数返回布尔值表示是否插入成功。
+
 ## 自定义资源操作
 
 `renderAssetActions(asset: EditorAsset)` 在编辑模式下为图片、音频、视频的浮动菜单和附件卡片添加操作。返回 `null` 可跳过当前资源。回调收到资源类型 `kind`（`image`、`audio`、`video` 或 `attachment`）、地址 `url`、原始 ProseMirror 节点 `node` 和 `replace` 方法。
@@ -176,7 +185,7 @@ export function AttachmentEditor() {
 
 ## TypeScript 类型
 
-包直接导出 `EditorTheme`、`EditorOutlineItem`、`FileUploadHandler`、`FileUploadResult` 和 `EditorAsset`。需要完整的组件参数类型或单个回调的签名时，可以从 `Editor` 推导。
+包直接导出 `EditorTheme`、`EditorOutlineItem`、`FileUploadHandler`、`FileUploadResult`、`EditorAsset`、`CustomBlockDefinition`、`CustomBlockAttributes` 和 `CustomBlockRenderProps`。需要完整的组件参数类型或单个回调的签名时，可以从 `Editor` 推导。
 
 ```ts
 import type { ComponentProps } from 'react'

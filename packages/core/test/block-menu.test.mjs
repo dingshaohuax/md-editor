@@ -7,8 +7,11 @@ import StarterKit from '@tiptap/starter-kit'
 import { createVizelTableExtensions, vizelDefaultNodeTypes } from '@vizel/core'
 import { firstRowHandleOffset, isInContainerGutter } from '../src/components/block-menu/handle-position.ts'
 import { createBlockMenuPlugin, setBlockMenuHighlight } from '../src/components/block-menu/plugin.ts'
-import { insertBlock, insertTabs, turnIntoBlock } from '../src/components/block-menu/target.ts'
+import { blockInsertionRange, insertBlock, insertTabs, turnIntoBlock } from '../src/components/block-menu/target.ts'
 import { Attachment } from '../src/extensions/attachment.ts'
+import { createCustomBlock } from '../src/extensions/custom-block/node.ts'
+import { createCustomBlockRegistry } from '../src/extensions/custom-block/registry.ts'
+import { customBlockTouch } from '../src/extensions/custom-block/touch.ts'
 import { insertUploadedBatch } from '../src/extensions/file-insert.ts'
 import { Tab, Tabs } from '../src/extensions/tabs.ts'
 
@@ -129,6 +132,8 @@ test('the panel menu inserts a code block in place and a new tabs group after th
         return { editor, pos: $from.before(), node: $from.parent }
     }
 
+    const end = target.pos + editor.state.doc.child(1).nodeSize
+    assert.deepEqual(blockInsertionRange(selectedBlock(), 'customBlock'), { from: end, to: end })
     insertBlock(selectedBlock(), { type: 'codeBlock' }, 1)
     const group = editor.state.doc.child(1)
     assert.equal(group.toString(), 'tabs(tab(codeBlock), tab(paragraph))')
@@ -138,6 +143,75 @@ test('the panel menu inserts a code block in place and a new tabs group after th
     assert.equal(editor.state.doc.child(1), group)
     assert.equal(editor.state.doc.child(2).type.name, 'tabs')
     assert.equal(editor.state.doc.child(3).textContent, 'after')
+})
+
+function checkTouchSorting(t, block) {
+    const registry = createCustomBlockRegistry([{
+        name: 'poll', unique: true,
+        parse: line => /^@poll\((\d+)\)$/.exec(line)?.[1] ?? null,
+        serialize: id => `@poll(${id})`,
+    }, { name: 'memo', label: '便签', content: 'markdown' }])
+    const editor = new Editor({
+        element: null,
+        extensions: [StarterKit, createCustomBlock(registry)],
+        content: { type: 'doc', content: [
+            block,
+            { type: 'blockquote', content: [paragraph('quoted')] },
+            paragraph('last'),
+        ] },
+    })
+    t.after(() => editor.destroy())
+    editor.registerPlugin(history())
+    const { doc } = editor.state
+    const target = { editor, pos: 0, node: doc.firstChild }
+    t.mock.getter(editor, 'isDestroyed', () => false)
+    assertSkipped(target)
+
+    const handle = new EventTarget()
+    handle.setPointerCapture = () => {}
+    const view = {
+        editable: true,
+        root: { elementFromPoint: () => null },
+        get state() { return editor.state },
+        dispatch: tr => editor.view.dispatch(tr),
+        dom: {
+            ownerDocument: { createElement: () => ({ style: {}, remove() {} }) },
+            parentElement: { append() {}, getBoundingClientRect: () => ({ top: 0 }) },
+        },
+        posAtCoords: ({ top }) => ({ pos: top < 60 ? target.node.nodeSize + 2 : doc.content.size - 1 }),
+        nodeDOM: () => ({ getBoundingClientRect: () => ({ top: 60, bottom: 100 }) }),
+        coordsAtPos: () => ({ top: 100 }),
+    }
+    const plugin = customBlockTouch(handle, () => target).spec.view(view)
+    t.after(() => plugin.destroy())
+    function drag(y, onMove) {
+        const fire = (type, clientY) => handle.dispatchEvent(Object.assign(new Event(type), {
+            pointerType: 'touch', pointerId: 1, isPrimary: true, clientY,
+        }))
+        fire('pointerdown', 0)
+        fire('pointermove', y)
+        onMove?.()
+        fire('pointerup', y)
+    }
+    drag(40)
+    drag(95, () => { view.editable = false })
+    assert.equal(editor.state.doc, doc)
+    view.editable = true
+    drag(95)
+    assert.equal(editor.state.doc.lastChild, target.node)
+    assert.equal(editor.state.selection.node, target.node)
+    assert.ok(editor.commands.undo())
+    assert.ok(editor.state.doc.eq(doc))
+    assert.ok(editor.commands.redo())
+    assert.ok(editor.state.doc.lastChild.eq(target.node))
+}
+
+test('touch sorting moves one reference, rejects nested drops and preserves undo', t => {
+    checkTouchSorting(t, { type: 'customBlock', attrs: { kind: 'poll', id: '17' } })
+})
+
+test('touch sorting moves the entire editable container and its body', t => {
+    checkTouchSorting(t, { type: 'customContainer', attrs: { kind: 'memo' }, content: [paragraph('text')] })
 })
 
 test('an attachment upload shifts the menu target and undo restores it', t => {

@@ -5,20 +5,32 @@ import type { Mappable } from '@tiptap/pm/transform'
 import type { EditorView } from '@tiptap/pm/view'
 import { lineStarts } from '../../extensions/code-block/diff.ts'
 
-const blocks = 'blockquote, .md-editor-callout, .md-editor-code-block, .md-editor-tabs'
-const caretBlocks = new Set(['codeBlock', 'tabs', 'table', 'blockquote', 'callout', 'blockMath', 'diagram'])
-const caretContainers = new Set(['blockquote', 'callout', 'tab'])
+const blocks = 'blockquote, .md-editor-callout, .md-editor-custom-container, .md-editor-code-block, .md-editor-tabs'
+const caretBlocks = new Set(['codeBlock', 'tabs', 'table', 'blockquote', 'callout', 'blockMath', 'diagram', 'customBlock', 'customContainer'])
+const customBlockFrame = '.node-customBlock, [data-md-editor-custom-block]'
+const caretContainers = new Set(['blockquote', 'callout', 'customContainer', 'tab'])
 const codePadding = '.md-editor-code-toolbar, .md-editor-code-body, .md-editor-code-body > pre'
 const blockPadding = [
     blocks,
+    customBlockFrame,
     codePadding,
     '.md-editor-callout-header',
     '.md-editor-callout-body',
+    '.md-editor-custom-container-body',
     '.md-editor-tab',
 ].join(', ')
 
 export function isBlockPadding(target: Element) {
-    return target.matches(blockPadding) || !!target.closest('.md-editor-callout-title')
+    return target.matches(blockPadding) || !!target.closest('.md-editor-callout-title, .md-editor-custom-container-header')
+}
+
+// posAtCoords can return an adjacent node for an atom, or the first paragraph for a container header.
+export function customBlockPosition(view: EditorView, target: Element) {
+    const header = target.closest('.md-editor-custom-container-header')
+    const frame = header ? header.closest('.md-editor-custom-container') : target.closest('.node-customBlock')
+    if (!frame || (!header && frame.parentElement !== view.dom)) return
+    const pos = view.posAtDOM(frame, 0) - (header ? 1 : 0)
+    if (pos >= 0 && view.nodeDOM(pos) === frame) return pos
 }
 
 // 整块选中时浏览器会把块当作拖动目标，触屏再点文字可能回到块首。
@@ -99,6 +111,11 @@ export function handleBlockKeyDown(view: EditorView, event: KeyboardEvent): bool
     }
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return false
     const side = event.key === 'ArrowUp' ? 'before' : 'after'
+    if (selection instanceof NodeSelection && selection.node.type.name === 'customBlock') {
+        const caret = caretOutsideBlock(side === 'before' ? selection.$from : selection.$to, side)
+        view.dispatch(view.state.tr.setSelection(caret).scrollIntoView())
+        return true
+    }
     const edge = side === 'before' ? 'start' : 'end'
     const $cursor = selection instanceof TextSelection && selection.$cursor
     if (!$cursor || $cursor.pos !== $cursor[edge]()) return false
@@ -150,12 +167,13 @@ function caretOnOuterPadding(view: EditorView, event: MouseEvent) {
     if (y >= content.bottom) return caretOutsideBlock(doc.resolve(to), 'after')
 }
 
-// 引用和提示块的左边线保留整块选择。提示块的外层内边距也属于正文。
+// 容器左边线保留整块选择，外层内边距属于正文。
 function containerBodyAt(target: Element, event: MouseEvent) {
-    if (target.matches('.md-editor-tab, .md-editor-callout-body')) return target
+    if (target.matches('.md-editor-tab, .md-editor-callout-body, .md-editor-custom-container-body')) return target
     if (target.matches(codePadding)) return target.closest('.md-editor-code-block')
-    if (!target.matches('blockquote, .md-editor-callout')) return
+    if (!target.matches('blockquote, .md-editor-callout, .md-editor-custom-container')) return
     if (event.clientX < target.getBoundingClientRect().left + target.clientLeft) return
+    if (target.matches('.md-editor-custom-container')) return target.querySelector(':scope > .md-editor-custom-container-body')
     return target.matches('blockquote') ? target : target.querySelector(':scope > .md-editor-callout-body')
 }
 
@@ -235,6 +253,10 @@ export function selectBlockOnPadding(view: EditorView, event: MouseEvent, target
     if (event.button !== 0 || !plainInteraction(view, event)) return false
 
     if (target?.nodeType !== 1) return false
+    if (view.state.schema.nodes.customBlock && target !== view.dom && target.matches(customBlockFrame)) {
+        const pos = customBlockPosition(view, target)
+        return pos !== undefined && selectWithPointer(view, event, NodeSelection.create(view.state.doc, pos))
+    }
     // 滚动条仍由浏览器处理。
     if (target !== view.dom && (target.tagName === 'PRE' || target.matches('.tableWrapper')) &&
         isHorizontalScrollbar(target, event.clientY)) return false

@@ -8,6 +8,8 @@ import { createVizelTableExtensions } from '@vizel/core'
 import { useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { EditableAttachment } from '../../extensions/attachment-view'
 import MarkdownCodeBlock from '../../extensions/code-block'
+import type { CustomBlockDefinition } from '../../extensions/custom-block/registry'
+import { CustomBlocksContext, useCustomBlocks } from '../../extensions/custom-block/view'
 import EditableCallout from '../../extensions/editable-callout'
 import EditableDiagram from '../../extensions/editable-diagram'
 import { EditableTab, EditableTabs } from '../../extensions/editable-tabs'
@@ -106,6 +108,8 @@ type SourceDraft = {
 type EditorProps = Pick<UseEditorOptions, 'onCreate' | 'onUpdate'> & {
     /** Markdown loaded when the editor is created. */
     defaultValue?: string
+    /** Register reference blocks and editable Markdown containers at creation. */
+    customBlocks?: readonly CustomBlockDefinition[]
     /** Enables document editing and editing menus. Defaults to true. */
     editable?: boolean
     /** Sets the theme for this editor. Defaults to light. */
@@ -132,6 +136,7 @@ type EditorProps = Pick<UseEditorOptions, 'onCreate' | 'onUpdate'> & {
 
 function Editor({
     defaultValue = 'Hello World!',
+    customBlocks,
     editable = true,
     theme = 'light',
     scrollMode = 'editor',
@@ -146,6 +151,7 @@ function Editor({
     onInsertImage,
     onReplaceImage,
 }: EditorProps): ReactElement | null {
+    const custom = useCustomBlocks(customBlocks)
     const [dragHandle] = useState(createBlockMenuDragHandle)
     const editorRef = useRef<TiptapEditor | null>(null)
     const [sourceDialog, setSourceDialog] = useState<SourceDraft | null>(null)
@@ -207,7 +213,7 @@ function Editor({
     }
 
     const editor = useEditor({
-        extensions: [starterKit, ...textColorExtensions, MarkdownParagraph, MarkdownHeading, MarkdownCodeBlock, MarkdownLink, EditableAttachment, EditableDiagram, ...mathExtensions, MarkdownImage, UploadPlaceholder, ...mediaExtensions, EditableCallout, EditableTabs, EditableTab, ...markdownTables, ...taskListExtensions, EditorMarkdown, dragHandle],
+        extensions: [starterKit, ...textColorExtensions, MarkdownParagraph, MarkdownHeading, MarkdownCodeBlock, MarkdownLink, EditableAttachment, EditableDiagram, ...mathExtensions, MarkdownImage, UploadPlaceholder, ...mediaExtensions, EditableCallout, EditableTabs, EditableTab, ...markdownTables, ...taskListExtensions, ...custom.extensions, EditorMarkdown, dragHandle],
         content: defaultValue,
         contentType: 'markdown',
         editable,
@@ -405,11 +411,14 @@ function Editor({
             <div ref={portalContainer} className="md-editor-theme" data-vizel-theme={theme}>
                 <AssetActionsContext.Provider value={renderAssetActions}>
                     <EditorControlsContext.Provider value={editorControls}>
-                        <Tiptap.Content className="md-editor" />
+                        <CustomBlocksContext.Provider value={custom.blocks}>
+                            <Tiptap.Content className="md-editor" />
+                        </CustomBlocksContext.Provider>
                     </EditorControlsContext.Provider>
                     {editable && (
                         <>
                             <BlockMenu
+                                customBlocks={custom.blocks}
                                 editor={editor}
                                 portalContainer={portalContainer}
                                 onInsertImage={onInsertImage ?? (position => openInsertSourceDialog('image', position))}

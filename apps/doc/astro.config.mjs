@@ -57,7 +57,7 @@ export default defineConfig({
 					label: '产品介绍',
 					items: ['product', 'playground-guide'],
 				},
-				{ label: '使用说明', items: ['getting-started', 'editor-props', 'media'] },
+				{ label: '使用说明', items: ['getting-started', 'editor-props', 'custom-blocks', 'media'] },
 				{
 					label: '项目基建',
 					items: [

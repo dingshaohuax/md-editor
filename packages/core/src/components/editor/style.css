@@ -115,8 +115,8 @@
 .md-editor-content[contenteditable='true'].ProseMirror-focused.md-editor-before-block .ProseMirror-gapcursor + *,
 :is(
   .md-editor-content[contenteditable='true'].ProseMirror-focused:not(.md-editor-before-block),
-  .md-editor-content[contenteditable='true'].ProseMirror-focused:not(.md-editor-before-block) :is(blockquote, .md-editor-callout-body, .md-editor-tab)
-) > :is(.md-editor-code-block, .md-editor-tabs, .md-editor-table-block, blockquote, .md-editor-callout, [data-type='block-math'], .vizel-diagram):has(+ .ProseMirror-gapcursor) {
+  .md-editor-content[contenteditable='true'].ProseMirror-focused:not(.md-editor-before-block) :is(blockquote, .md-editor-callout-body, .md-editor-custom-container-body, .md-editor-tab)
+) > :is(.md-editor-code-block, .md-editor-tabs, .md-editor-table-block, blockquote, .md-editor-callout, .md-editor-custom-container, [data-type='block-math'], .vizel-diagram, .node-customBlock):has(+ .ProseMirror-gapcursor) {
   position: relative;
 
   &::after {
@@ -154,6 +154,28 @@
   display: none;
 }
 
+.md-editor-content[contenteditable='true'] > .node-customBlock {
+  padding-block: 0.375rem;
+  min-height: 1lh;
+}
+
+.md-editor-content[contenteditable='false'] > .node-customBlock:has(> [data-md-editor-custom-block]:empty) {
+  display: none;
+}
+
+.md-editor-content .md-editor-custom-container {
+  margin-block: 1rem;
+  padding: 0.75rem 1rem;
+  padding-inline-start: var(--md-editor-child-inset, 1rem);
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 0.5rem;
+}
+
+.md-editor-custom-container-header {
+  margin-block-end: 0.375rem;
+  font-weight: 600;
+}
+
 /* 编辑时在容器内给子块手柄留出一列，窄屏使用小号手柄。 */
 .md-editor-content[contenteditable='true'] {
   --md-editor-child-inset: 2.375rem;
@@ -181,7 +203,7 @@
 }
 
 /* 间隙光标是临时插入的兄弟元素，不能改变正文首尾块的边距。 */
-.md-editor-content :is(blockquote, .md-editor-callout-body, .md-editor-tab) {
+.md-editor-content :is(blockquote, .md-editor-callout-body, .md-editor-custom-container-body, .md-editor-tab) {
   & > :nth-child(1 of :not(.ProseMirror-gapcursor)) {
     margin-block-start: 0;
   }

@@ -17,6 +17,10 @@ const labels = {
 
 export type CalloutKind = keyof typeof labels
 
+export function isCalloutKind(kind: string): boolean {
+    return Object.hasOwn(labels, kind)
+}
+
 const githubKinds: CalloutKind[] = ['note', 'tip', 'important', 'warning', 'caution']
 const commonContainerKinds: CalloutKind[] = ['tip', 'info', 'warning', 'danger']
 const githubKindAliases: Partial<Record<CalloutKind, CalloutKind>> = { info: 'note', danger: 'caution' }
@@ -32,7 +36,7 @@ export function getKindOptions({ kind, syntax, opening }: Attrs): CalloutKind[] 
     if (suffix.startsWith('[')) options = ['note', ...commonContainerKinds]
     if (/^\\?\{\s*title\s*=/.test(suffix)) options = [...githubKinds, 'info', 'danger']
 
-    return options.includes(kind) || !Object.hasOwn(labels, kind) ? options : [...options, kind]
+    return options.includes(kind) || !isCalloutKind(kind) ? options : [...options, kind]
 }
 
 export function convertCalloutToGithub(transaction: Transaction, pos: number): boolean {
@@ -126,7 +130,7 @@ const Callout = Node.create({
             contentElement: '.md-editor-callout-body',
             getAttrs: ({ dataset }) => {
                 const { mdEditorCallout: kind, syntax, opening, closing } = dataset
-                if (!kind || !Object.hasOwn(labels, kind)) return false
+                if (!kind || !isCalloutKind(kind)) return false
                 if (syntax === 'github') {
                     const marker = githubOpening.exec(opening ?? '')
                     if (marker && marker[0] === opening && marker[1].toLowerCase() === kind) {

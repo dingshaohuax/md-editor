@@ -1,0 +1,154 @@
+---
+title: 自定义块
+description: 通过 customBlocks 注册带正文的便签或单行引用的 React 组件，试用 ID 简写、便签换色和 Markdown 导出。
+---
+
+import CustomBlockDemo, { MemoDemo } from '../../components/custom-block-demo'
+
+用 `customBlocks` 注册自定义块后，编辑器会按注册顺序把它们加到六点菜单的「插入」列表。正文随文档保存时，选[带正文的块](#带正文的块)。工单、投票等数据由应用管理时，选[单行引用块](#单行引用块)。
+
+## 带正文的块
+
+下面的便签用 `:::memo{#001233 title="发布提醒" color="red"}` 开头。对照下方导出的 Markdown，可以看到 `#001233` 展开为 `id="001233"`。
+
+点击标题旁的色点或直接改写正文，下方的 Markdown 会同步更新。打开段落旁的六点菜单，选「插入」→「便签」，即可再写一张。每张便签都能单独换色。
+
+<MemoDemo client:only="react" />
+
+### 注册便签
+
+将 `content` 设为 `'markdown'`，就能在 `defaultValue` 中写入带正文的块。块名 `memo` 对应注册项的 `name`，起始行和结束行各占一行。
+
+```tsx
+import Editor from '@dingshaohuax/md-editor'
+
+const markdown = `:::memo{#001233 title="发布提醒" color="red"}
+周五前确认 **发布计划**。
+
+- 更新文档
+- 检查示例
+:::`
+
+export function Example() {
+  return <Editor
+    customBlocks={[{
+      name: 'memo',
+      label: '便签',
+      content: 'markdown',
+      getTitle: ({ attrs }) => attrs.title || '便签',
+    }]}
+    defaultValue={markdown}
+  />
+}
+```
+
+编辑器负责解析属性、编辑正文和导出 Markdown。`getTitle({ name, attrs })` 返回纯文本标题。这里用 `attrs.title` 显示「发布提醒」，省略 `getTitle` 时显示菜单名称 `label`。
+
+复制上面的代码即可编辑便签正文。本页和[在线演示](../playground/)还在 `onCreate` 中注册了便签专用的 ProseMirror 插件来显示换色按钮，并用 CSS 根据 `color` 调整底色、边框和标题。
+
+示例支持 `red`、`orange`、`yellow`、`green`、`blue`、`purple` 和 `pink`。省略 `color` 或填写其他值时显示黄色。自定义样式时，可以用 `[data-md-editor-container="memo"]` 选中便签。
+
+### 容器属性
+
+所有注册了 `content: 'markdown'` 的块都支持 `#id` 简写，无需自己写解析函数。块名必须保留。下面列出同一类便签的几种起始行，正文后都要另起一行写 `:::`。
+
+| 写入的起始行 | `editor.getMarkdown()` 导出的起始行 |
+| --- | --- |
+| `:::memo` | `:::memo` |
+| `:::memo{#001233}` | `:::memo{id="001233"}` |
+| `:::memo {#task-2 color="blue"}` | `:::memo{id="task-2" color="blue"}` |
+| `:::memo{id="任务 2"}` | `:::memo{id="任务 2"}` |
+
+- **编号**　`#` 后可用英文字母、数字、下划线和连字符。包含空格或中文时，写成 `id="任务 2"`。同一个块只能声明一次 `id`，不同容器可以共用同一编号。
+- **其他属性**　用空格分隔键值对。属性名以英文字母开头，后续可用英文字母、数字、下划线和连字符。值是双引号包裹的字符串，保留前导零、空格和空字符串。值里的双引号写成 `\"`，反斜杠写成 `\\`。
+- **无效写法**　省略块名、重复声明属性或用分号分隔属性时，编辑器按普通 Markdown 处理。例如 `::: {#1233}`、`:::memo{#1 id="2"}`、`:::memo{type="tip";id="1"}`。要展示标记原文，可以写成 `\:::memo{#1233}` 或放进代码块。
+
+属性保存在节点的 `attrs.attributes` 中，未使用的属性也会保留。编辑器不会把它们逐个写成 HTML 属性。
+
+### 插入带属性的块
+
+从六点菜单插入便签时，正文和属性初始为空。要预设编号或标题，调用 `insertCustomBlock` 并传入字符串属性。这里直接传 `id` 的值，无需加 `#`。
+
+```ts
+import { insertCustomBlock } from '@dingshaohuax/md-editor'
+
+// editor 是 onCreate 回调中取得的编辑器实例。
+insertCustomBlock(editor, 'memo', { id: '001233', title: '发布提醒', color: 'red' })
+```
+
+### 命名和嵌套
+
+`name` 以英文字母开头，可包含字母、数字、下划线和连字符。请避开内置的 `note`、`tip`、`important`、`warning`、`caution`、`info`、`danger` 和 `tabs`。这些名称已保留，重复注册时会报错。
+
+自定义块放在文档顶层。正文里有内置提示块或选项卡时，外层的冒号要比内层多。例如内层用 `:::` 结束，外层可用 `::::memo` 和 `::::` 包围。导出时编辑器会自动调整冒号数量。
+
+## 单行引用块
+
+文档只保存一行引用。注册时通过 `parse` 和 `serialize` 定义这一行的格式。比如投票示例可以识别 `:::poll{17}`，容器的 `#id` 简写规则不会自动应用到这里。
+
+试着点击「赞成」，票数会变，下面的 Markdown 会保持不变。再插入一张工单，或用正文旁的六点手柄拖动卡片，观察引用的位置。
+
+<CustomBlockDemo client:only="react" />
+
+示例只使用本地数据。工单可以重复插入，投票只允许出现一次。切到只读预览后，应用仍然可以让读者投票。刷新页面会重置演示内容。
+
+### 注册与插入
+
+从包入口导入组件、类型和插入函数。程序插入使用当前选区，六点菜单里的「插入」使用打开菜单的块。空的顶层段落会被替换。在列表、引用、表格、提示块或选项卡里插入时，新块会放在整个容器之后。
+
+```tsx
+import { useState } from 'react'
+import Editor, {
+  insertCustomBlock, type CustomBlockDefinition,
+} from '@dingshaohuax/md-editor'
+
+const issue: CustomBlockDefinition = {
+  name: 'issue',
+  label: '工单卡片',
+  parse: line => /^:::issue\{([A-Z]+-\d+)\}$/.exec(line)?.[1] ?? null,
+  serialize: id => `:::issue{${id}}`,
+  create: () => 'BUG-42',
+  render: ({ id, editable, remove }) => (
+    <article>
+      <a href={`/issues/${id}`}>{id}</a>
+      {editable && <button type="button" onClick={() => remove()}>移除</button>}
+    </article>
+  ),
+}
+
+export function Report() {
+  const [editor, setEditor] = useState<Parameters<typeof insertCustomBlock>[0] | null>(null)
+  return (
+    <>
+      <button type="button" disabled={!editor}
+        onClick={() => editor && insertCustomBlock(editor, 'issue')}>插入工单</button>
+      <Editor customBlocks={[issue]} defaultValue={'周报\n\n:::issue{BUG-42}'}
+        onCreate={({ editor }) => setEditor(editor)}
+        onUpdate={({ editor }) => console.log(editor.getMarkdown())} />
+    </>
+  )
+}
+```
+
+### 定义一个引用块
+
+| `CustomBlockDefinition` 字段 | 约定 |
+| --- | --- |
+| `name` | 实例内唯一的非空类型名。 |
+| `label`、`icon?` | 菜单名称和可选的 React 图标。菜单顺序与注册顺序一致。 |
+| `parse(line)` | 匹配一整行，返回非空字符串 ID 或 `null`。可兼容旧语法，多个定义匹配时优先用第一个。 |
+| `serialize(id)` | 输出一行规范标记，必须能解析回相同的类型和 ID。例如把 `@poll(17)` 统一写成 `:::poll{17}`。 |
+| `create()` | 仅主动插入时调用的同步工厂。返回 ID，或用 `null` 取消。建议插入成功后再保存业务数据。 |
+| `unique?` | 默认关闭。开启后同一类型、同一 ID 在当前文档中只能出现一次。 |
+| `render(props)` | 返回 React 节点。可返回使用 Hooks 和 Context 的组件，也可在只读时返回 `null`。 |
+| `focusOnInsert?(root)` | 插入后的下一帧，如果编辑器仍可编辑、持有焦点且选中该块，则调用一次。可以在 `root` 内查找并聚焦输入框。 |
+
+`insertCustomBlock(editor, name)` 成功返回 `true`。只读、输入法组合中、实例已销毁、类型未知、取消、标记无效或 ID 冲突时返回 `false`，不写入历史。删除、移动、粘贴和撤销重做会保留原 ID。
+
+### 内容与交互
+
+- 只识别文档顶层的完整标记行。请避开现有 Markdown 语法，使用带边界的标记。展示字面量时可写成 `\:::issue{BUG-42}` 或放进代码块。打开含重复唯一引用的旧文档时，后续重复项保留为普通文字，便于修复。
+- `CustomBlockRenderProps` 提供 `id`、`theme`、`editable` 和 `remove()`。确认弹窗可以稍后再调用 `remove()`。如果节点已经失效或切为只读，它会返回 `false`。
+- 组件内可放置独立的编辑器。外层应用若在捕获阶段监听粘贴等事件，可用 `target.closest('[data-md-editor-custom-block]')` 跳过块内交互。
+- 外层 JSON、Markdown 和整块复制只传递引用。内容、权限和保存策略由应用管理。需要在撤销后恢复的数据，应按 ID 保存在组件之外。
+- 每个编辑器独立注册。省略配置或传空数组时，引用按普通 Markdown 加载。块类型、语法和容器的 `getTitle` 在创建时确定。重新渲染可以更新引用块的视图和操作回调。变更类型集合时，先保存再用新的 React `key` 重建实例。

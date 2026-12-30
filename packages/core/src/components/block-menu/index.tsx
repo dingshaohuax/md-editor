@@ -16,13 +16,16 @@ import {
     type VizelNodeTypeOption,
 } from '@vizel/core'
 import { VizelIcon, useVizelIconContext, type VizelIconProps } from '@vizel/react'
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactElement, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from 'react'
 import type { IconType } from 'react-icons'
 import {
     LuArrowDown, LuArrowLeft, LuArrowRight, LuArrowRightLeft, LuArrowUp, LuAudioLines, LuClipboard, LuCode, LuGitGraph,
     LuHeading1, LuHeading2, LuHeading3, LuHeading4, LuHeading5, LuHeading6, LuImage, LuList, LuListOrdered, LuListTodo,
     LuMessageSquareWarning, LuNotebookTabs, LuPaperclip, LuPilcrow, LuPlus, LuQuote, LuScissors, LuSettings, LuSigma, LuTable, LuTrash2, LuVideo, LuX,
 } from 'react-icons/lu'
+import { insertCustomBlockAt } from '../../extensions/custom-block/commands'
+import { isCustomBlockType, type CustomBlockDefinition } from '../../extensions/custom-block/registry'
+import { customBlockTouch } from '../../extensions/custom-block/touch'
 import { defaultDiagramCode } from '../../extensions/diagram'
 import { canPlaceMath, inlineInsertionRange, type MathRanges } from '../../extensions/math-edit'
 import { findMediaInsertionPosition, type MediaInsertionKind } from '../../extensions/media-insert'
@@ -32,6 +35,7 @@ import { blockInsertionRange, getBlockMenuNode, insertBlock, insertTabs, turnInt
 
 interface Props {
     editor: Editor
+    customBlocks?: readonly CustomBlockDefinition[]
     portalContainer: RefObject<HTMLDivElement | null>
     onInsertImage: (position: number) => void
     onInsertMedia: (kind: MediaInsertionKind, position: number) => void
@@ -130,7 +134,11 @@ export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHa
                 dragImageProperties: options.dragImageProperties,
             })
 
-            return [createBlockMenuPlugin(element, controller, x => { pointerX = x }), controller.plugin]
+            return [
+                createBlockMenuPlugin(element, controller, x => { pointerX = x }),
+                controller.plugin,
+                ...(this.editor.schema.nodes.customBlock ? [customBlockTouch(element, () => currentTarget)] : []),
+            ]
         },
     }).configure({
         render() {
@@ -170,6 +178,7 @@ export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHa
             currentTarget = change
             const role = change.node?.type.spec.tableRole
             const name = change.node?.type.name
+            handle?.toggleAttribute('data-md-editor-custom-target', isCustomBlockType(name))
             targetsCell = role === 'cell' || role === 'header_cell'
             if (role === 'table' || targetsCell) handle?.setAttribute('data-md-editor-table-target', targetsCell ? 'cell' : 'table')
             else handle?.removeAttribute('data-md-editor-table-target')
@@ -268,10 +277,11 @@ function getTableTarget({ editor, pos }: BlockMenuOpenDetail): TableTarget | nul
 
 type MenuItemProps = Omit<ComponentProps<'button'>, 'onClick'> & {
     icon: VizelIconProps['name']
+    iconNode?: ReactNode
     label: string
     shortcut?: string
     iconOnly?: boolean
-    onClick?: () => void
+    onClick?: (event: MouseEvent<HTMLElement> & { preventBaseUIHandler?: () => void }) => void
 }
 
 const blockMenuIcons: Partial<Record<VizelIconProps['name'], IconType>> = {
@@ -308,7 +318,7 @@ const blockMenuIcons: Partial<Record<VizelIconProps['name'], IconType>> = {
     video: LuVideo,
 }
 
-function MenuButton({ icon, label, shortcut, iconOnly, className = '', ...props }: MenuItemProps): ReactElement {
+function MenuButton({ icon, iconNode, label, shortcut, iconOnly, className = '', ...props }: MenuItemProps): ReactElement {
     const { customIcons } = useVizelIconContext()
     const Icon = blockMenuIcons[icon]
     return (
@@ -320,7 +330,7 @@ function MenuButton({ icon, label, shortcut, iconOnly, className = '', ...props 
             className={`vizel-block-menu-item ${className}`}
         >
             <span className="vizel-block-menu-item-icon" aria-hidden="true">
-                {Icon && !customIcons?.[icon] ? <Icon /> : <VizelIcon name={icon} />}
+                {iconNode ?? (Icon && !customIcons?.[icon] ? <Icon /> : <VizelIcon name={icon} />)}
             </span>
             {!iconOnly && <span className="vizel-block-menu-item-label">{label}</span>}
             {shortcut && <span className="vizel-block-menu-item-shortcut">{shortcut}</span>}
@@ -332,7 +342,7 @@ function DesktopMenuItem({ label, disabled, onClick, ...props }: MenuItemProps) 
     return <Menu.Item nativeButton closeOnClick={false} label={label} disabled={disabled} onClick={onClick} render={<MenuButton label={label} {...props} />} />
 }
 
-export default function BlockMenu({ editor, portalContainer, onInsertImage, onInsertMedia, onInsertMath }: Props): ReactElement | null {
+export default function BlockMenu({ editor, customBlocks, portalContainer, onInsertImage, onInsertMedia, onInsertMath }: Props): ReactElement | null {
     const [opened, setOpened] = useState<OpenedBlock | null>(null)
     const [submenu, setSubmenu] = useState<Submenu | null>(null)
     const menuRef = useRef<HTMLDivElement>(null)
@@ -370,7 +380,7 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
                 target = tableHitAt(event.clientX + borderTolerance) ?? tableHitAt(event.clientX - borderTolerance) ?? target
             }
             const tableBlock = target?.closest('.md-editor-table-block')
-            const table = tableBlock && dom.contains(tableBlock) ? tableBlock.querySelector('table') : null
+            const table = tableBlock?.closest('.md-editor-content') === dom ? tableBlock.querySelector('table') : null
             if (!table) {
                 clearTableHover()
                 return
@@ -407,6 +417,7 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
 
                 function openMenu() {
                     if (getBlockMenuNode(editor, detail.pos) !== detail.node) return
+                    if (detail.node.type.name === 'customBlock' && !editorView.composing) editor.commands.setNodeSelection(detail.pos)
 
                     returnFocusTo.current = null
                     setSubmenu(null)
@@ -471,6 +482,7 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
     if (!opened || opened.editor !== editor || editor.isDestroyed) return null
     const { pos, node, tableTarget, sheet, insertionSelection, anchor } = opened
     const wholeTable = node.type.spec.tableRole === 'table'
+    const customBlock = isCustomBlockType(node.type.name)
     const MenuItem = sheet ? MenuButton : DesktopMenuItem
     const turnIntoOptions = blockMenuNonHeadingTypes.filter((nodeType) => {
         if (nodeType.name === 'taskList') return node.type.name !== 'taskItem' && node.type.name !== 'taskList'
@@ -728,6 +740,14 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
             <MenuItem icon="audio" label="音频" onClick={() => startMediaInsertion('audio')} />
             <MenuItem icon="video" label="视频" onClick={() => startMediaInsertion('video')} />
             <MenuItem icon="attachment" label="附件" onClick={() => startMediaInsertion('attachment')} />
+            {customBlocks?.map(({ name, label, icon }) => (
+                <MenuItem key={name} icon="plus" iconNode={icon} label={label} onClick={event => {
+                    // Base UI otherwise focuses the closing item after the command sets focus.
+                    event.preventBaseUIHandler?.()
+                    closeMenu()
+                    insertCustomBlockAt(editor, name, opened)
+                }} />
+            ))}
         </>
     )
 
@@ -809,7 +829,7 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
                             disabled={action.isEnabled ? !action.isEnabled(editor, node) : undefined}
                             onClick={() => {
                                 if (getBlockMenuNode(editor, pos) === node) {
-                                    if (action.id === 'copy' || (wholeTable && action.id === 'cut')) {
+                                    if (action.id === 'copy' || ((wholeTable || customBlock) && action.id === 'cut')) {
                                         void writeBlockToClipboard(action.id === 'cut')
                                     } else {
                                         action.run(editor, pos, node)
@@ -822,7 +842,7 @@ export default function BlockMenu({ editor, portalContainer, onInsertImage, onIn
                 </div>
             ))}
             <div className="vizel-block-menu-divider" />
-            {!wholeTable && renderSubmenu('transform', spec.submenuTrigger.iconName, spec.submenuTrigger.label, transformItems)}
+            {!wholeTable && !customBlock && renderSubmenu('transform', spec.submenuTrigger.iconName, spec.submenuTrigger.label, transformItems)}
             {renderSubmenu('insert', 'plus', '插入', insertItems)}
             {tableTarget && renderSubmenu('table', 'settings', tableMenuLabel, tableItems)}
             {opened.touch && tableTarget && (

@@ -1,0 +1,93 @@
+.md-editor-content .md-editor-custom-container[data-md-editor-container='memo'] {
+  /* Attribute pairs are space-separated. Match a complete pair regardless of its position. */
+  &[data-md-editor-container-attrs~='color="red"'] {
+    --memo-paper: light-dark(#fff1f0, #382326);
+    --memo-border: light-dark(#ffbcb6, #794146);
+    --memo-ink: light-dark(#b42318, #ffaaa5);
+  }
+
+  &[data-md-editor-container-attrs~='color="orange"'] {
+    --memo-paper: light-dark(#fff4e7, #392a20);
+    --memo-border: light-dark(#ffcb90, #80512e);
+    --memo-ink: light-dark(#a44108, #ffbb7a);
+  }
+
+  &[data-md-editor-container-attrs~='color="green"'] {
+    --memo-paper: light-dark(#eaf9ef, #1c3127);
+    --memo-border: light-dark(#a5dfb9, #39664b);
+    --memo-ink: light-dark(#13683d, #85dfaa);
+  }
+
+  &[data-md-editor-container-attrs~='color="blue"'] {
+    --memo-paper: light-dark(#edf5ff, #1b2b41);
+    --memo-border: light-dark(#accdf9, #3b5d86);
+    --memo-ink: light-dark(#1559bf, #9dc8ff);
+  }
+
+  &[data-md-editor-container-attrs~='color="purple"'] {
+    --memo-paper: light-dark(#f4f0ff, #2e2541);
+    --memo-border: light-dark(#cfbcff, #624c89);
+    --memo-ink: light-dark(#6736ad, #ccadff);
+  }
+
+  &[data-md-editor-container-attrs~='color="pink"'] {
+    --memo-paper: light-dark(#fff0f6, #392231);
+    --memo-border: light-dark(#f9bad7, #7a3f60);
+    --memo-ink: light-dark(#a52b65, #ffa7d0);
+  }
+
+  background: var(--memo-paper, light-dark(#fff9df, #332d20));
+  border-color: var(--memo-border, light-dark(#f1da8d, #665537));
+
+  & .md-editor-custom-container-header {
+    color: var(--memo-ink, light-dark(#865500, #ffda7b));
+    overflow-wrap: anywhere;
+  }
+
+  & .memo-colors {
+    display: none;
+    margin-inline-start: auto;
+    flex-wrap: wrap;
+    user-select: none;
+  }
+}
+
+.md-editor-content[contenteditable='true'] [data-md-editor-container='memo'] .md-editor-custom-container-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+
+  & .memo-colors {
+    display: flex;
+  }
+
+  & .memo-colors button {
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+
+    &::before {
+      content: '';
+      width: 1rem;
+      height: 1rem;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    &:hover, &:focus-visible {
+      background: color-mix(in srgb, currentColor 16%, transparent);
+    }
+
+    &[aria-pressed='true']::before {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+    }
+  }
+}

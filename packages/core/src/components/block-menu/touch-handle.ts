@@ -1,6 +1,6 @@
 import type { DragHandlePlugin } from '@tiptap/extension-drag-handle'
 import type { EditorView } from '@tiptap/pm/view'
-import { isBlockPadding, selectBlockOnPadding } from '../editor/block-selection.ts'
+import { customBlockPosition, isBlockPadding, selectBlockOnPadding } from '../editor/block-selection.ts'
 
 type DragHandle = ReturnType<typeof DragHandlePlugin>
 
@@ -32,11 +32,15 @@ export function installTouchHandle(view: EditorView, handle: HTMLButtonElement, 
         tap = null
         outsideToolbarId = null
         if (!dom.contains(target)) return
+        // This listener runs before NodeView.stopEvent, including touches in a nested editor.
+        if (view.state.schema.nodes.customBlock && target.closest('.md-editor-content') !== dom) return
         // Chrome 会把工具栏附近的触点吸附到栏内，并改写后续 mousedown 的坐标。
         const outsideToolbar = view.editable && !view.composing && !!target.closest('.md-editor-code-toolbar, .md-editor-tab-bar') &&
             view.root.elementFromPoint(event.clientX, event.clientY) === dom
         // 等 mousedown 定位光标或选中整块后再显示手柄，避免手柄抢走这次点击。
         if (!outsideToolbar && (isBlockPadding(target) || target.closest('button, input, textarea, select'))) return
+        if (view.state.schema.nodes.customBlock && target.closest('[data-md-editor-custom-block]') &&
+            (target.closest('a, label, [role="button"]') || target.closest('[contenteditable="true"]') !== dom)) return
         if (outsideToolbar) {
             event.preventDefault()
             event.stopPropagation()
@@ -73,7 +77,8 @@ export function installTouchHandle(view: EditorView, handle: HTMLButtonElement, 
             if ($from.depth) dragHandle.updateTarget(view, $from.before())
             return
         }
-        dragHandle.updateTarget(view, { x, y })
+        const target = view.state.schema.nodes.customBlock && view.root.elementFromPoint(x, y)
+        dragHandle.updateTarget(view, (target && customBlockPosition(view, target)) ?? { x, y })
     }
 
     function onPointerCancel(event: PointerEvent) {

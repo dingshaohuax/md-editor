@@ -1,0 +1,89 @@
+import { closeHistory } from '@tiptap/pm/history'
+import type { Node } from '@tiptap/pm/model'
+import { NodeSelection, TextSelection } from '@tiptap/pm/state'
+import type { Editor } from '@tiptap/react'
+import { blockInsertionRange } from '../../components/block-menu/target.ts'
+import { validContainerAttributes, type CustomBlockAttributes } from './attributes.ts'
+import { getCustomBlockRegistry } from './registry.ts'
+
+function canEdit(editor: Editor) {
+    return !editor.isDestroyed && editor.isEditable && !editor.view.composing
+}
+
+export function removeCustomBlock(editor: Editor, node: Node, getPos: () => number | undefined): boolean {
+    if (!canEdit(editor)) return false
+    const pos = getPos()
+    const { doc, tr } = editor.state
+    if (pos === undefined || pos < 0 || pos >= doc.content.size || doc.nodeAt(pos) !== node) return false
+    editor.view.dispatch(closeHistory(tr).delete(pos, pos + node.nodeSize))
+    return editor.state.doc !== doc
+}
+
+// This runs only for a successful explicit insertion, never for a remounted view or undo.
+function focusInsertedBlock(editor: Editor, node: Node) {
+    const { view } = editor
+    if (!('dom' in view)) return
+    const { ownerDocument } = view.dom
+    view.focus()
+    if (!getCustomBlockRegistry(editor)?.get(node.attrs.kind)?.focusOnInsert) return
+    const browser = ownerDocument.defaultView!
+    const frame = browser.requestAnimationFrame(() => {
+        editor.off('selectionUpdate', cancel)
+        if (!canEdit(editor) || !view.hasFocus()) return
+        const { selection } = editor.state
+        if (!(selection instanceof NodeSelection) || selection.node !== node) return
+        const root = (view.nodeDOM(selection.from) as HTMLElement | null)?.querySelector<HTMLElement>('[data-md-editor-custom-block]')
+        if (root) getCustomBlockRegistry(editor)?.get(node.attrs.kind)?.focusOnInsert?.(root)
+    })
+    function cancel() {
+        editor.off('selectionUpdate', cancel)
+        browser.cancelAnimationFrame(frame)
+    }
+    editor.on('selectionUpdate', cancel)
+}
+
+type Target = { editor: Editor; pos: number; node: Node }
+
+function insertionRange(editor: Editor, target?: Target) {
+    if (target) return target.editor === editor && target.node.isBlock && blockInsertionRange(target, 'customBlock')
+
+    const { $from, empty } = editor.state.selection
+    // A gap cursor already identifies an exact boundary between top-level blocks.
+    if (!$from.depth && empty) return { from: $from.pos, to: $from.pos }
+    const pos = $from.depth ? $from.before(1) : $from.pos
+    const node = editor.state.doc.nodeAt(pos)
+    return node && blockInsertionRange({ editor, pos, node }, 'customBlock')
+}
+
+export function insertCustomBlockAt(editor: Editor, name: string, target?: Target, attrs?: CustomBlockAttributes): boolean {
+    if (!editor || !canEdit(editor)) return false
+    const registry = getCustomBlockRegistry(editor)
+    if (!registry) return false
+    const range = insertionRange(editor, target)
+    if (!range) return false
+
+    const { doc, schema } = editor.state
+    const container = registry.containers.has(name)
+    let node: Node
+    if (container) {
+        if (attrs !== undefined && !validContainerAttributes(attrs)) return false
+        node = schema.nodes.customContainer.create({ kind: name, attributes: { ...attrs } }, schema.nodes.paragraph.create())
+    } else {
+        if (attrs !== undefined) return false
+        const id = registry.get(name)?.create()
+        if (!id || !registry.serialize({ kind: name, id }) || !canEdit(editor) || editor.state.doc !== doc) return false
+        node = schema.nodes.customBlock.create({ kind: name, id })
+    }
+    const tr = closeHistory(editor.state.tr).replaceWith(range.from, range.to, node)
+    tr.setSelection(container ? TextSelection.create(tr.doc, range.from + 2) : NodeSelection.create(tr.doc, range.from))
+    editor.view.dispatch(tr.scrollIntoView())
+    // The transaction filter can reject a duplicate or an invalid destination.
+    if (editor.state.doc === doc) return false
+    if (canEdit(editor)) focusInsertedBlock(editor, node)
+    return true
+}
+
+/** Insert a registered block. Optional string attributes apply to Markdown containers only. */
+export function insertCustomBlock(editor: Editor, name: string, attrs?: CustomBlockAttributes): boolean {
+    return insertCustomBlockAt(editor, name, undefined, attrs)
+}

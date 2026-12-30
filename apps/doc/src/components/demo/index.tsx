@@ -39,12 +39,14 @@ import DocumentNavigation from '../document-navigation'
 import DocumentSidebar from '../document-sidebar'
 import OutlineMenu, { OutlineProgress, withOutlineFragments, type PlaygroundOutlineItem } from '../outline-menu'
 import { replaceRichDocument, richDraft } from './editor-markdown'
+import { memo, memoColors } from './memo'
 import SaveStatus from './save-status'
 import type { SourceEditorHandle } from './source-editor'
 import './style.css'
 
 const DocumentExportDialog = lazy(() => import('../document-dialogs/document-export-dialog'))
 const SourceEditor = lazy(() => import('./source-editor'))
+const customBlocks = [memo]
 
 type EditorCreate = NonNullable<ComponentProps<typeof Editor>['onCreate']>
 type EditorInstance = Parameters<EditorCreate>[0]['editor']
@@ -1072,11 +1074,13 @@ export default function Demo() {
                 )}
                 <Editor
                   defaultValue={entry.markdown}
+                  customBlocks={customBlocks}
                   scrollMode="page"
                   theme={theme.appearance}
                   editable={editable && active && !sourceVisible}
                   onCreate={({ editor }) => {
                     if (currentSelection.current === entry.selection && !editor.isDestroyed && editor.view.dom.isConnected) {
+                      editor.registerPlugin(memoColors)
                       const initial = { text: entry.markdown, richMarkdown: editor.getMarkdown() }
                       setPreparedEditor({ article: entry, instance: editor, initial })
                     }

@@ -6,7 +6,7 @@ const textRows = 'p, h1, h2, h3, h4, h5, h6, .md-editor-callout-title'
 // 其余空间仍可命中子块，包括列表标记和任务复选框。
 export function isInContainerGutter({ depth, view, pos }: RuleContext, x: number): boolean {
     if (depth === 1) return false
-    const container = view.nodeDOM(pos)?.parentElement?.closest('blockquote, .md-editor-callout, .md-editor-tabs')
+    const container = view.nodeDOM(pos)?.parentElement?.closest('blockquote, .md-editor-callout, .md-editor-custom-container, .md-editor-tabs')
     return !!container && x < container.getBoundingClientRect().left + 8
 }
 
@@ -19,7 +19,7 @@ function firstRow(block: Element): Element | null {
 
     return block.querySelector(
         ':scope > .md-editor-code-toolbar, :scope > .md-editor-diagram-toolbar, ' +
-        ':scope > .md-editor-callout-header > .md-editor-callout-title, :scope > * > .md-editor-tab-bar',
+        ':scope > .md-editor-callout-header > .md-editor-callout-title, :scope > .md-editor-custom-container-header, :scope > * > .md-editor-tab-bar',
     )
 }
 

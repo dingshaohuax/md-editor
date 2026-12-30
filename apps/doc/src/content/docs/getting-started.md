@@ -25,5 +25,6 @@ export function MarkdownEditor() {
 
 - [在线演示](../playground/)
 - [使用指南](../playground-guide/)
+- [自定义块](../custom-blocks/)（便签、工单和投票示例）
 - <a id="插入和调整媒体" href="../media/">媒体操作</a>
 - [本地运行模板](../foundation/)

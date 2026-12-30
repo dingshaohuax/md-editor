@@ -1,0 +1,207 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { GapCursor } from '@tiptap/pm/gapcursor'
+import { redoDepth, undoDepth } from '@tiptap/pm/history'
+import { NodeSelection } from '@tiptap/pm/state'
+import { Editor } from '@tiptap/react'
+import StarterKit from '@tiptap/starter-kit'
+import { createVizelTableExtensions } from '@vizel/core'
+import Callout from '../src/extensions/callout.ts'
+import { insertCustomBlock, insertCustomBlockAt, removeCustomBlock } from '../src/extensions/custom-block/commands.ts'
+import { createCustomBlock } from '../src/extensions/custom-block/node.ts'
+import { createCustomBlockRegistry } from '../src/extensions/custom-block/registry.ts'
+import EditorMarkdown from '../src/extensions/editor-markdown.ts'
+import { Tab, Tabs } from '../src/extensions/tabs.ts'
+
+function definition(name, unique = false) {
+    const pattern = new RegExp('^@' + name + '[(]([0-9]+)[)]$')
+    return {
+        name, label: name, unique, render: () => null,
+        parse: line => pattern.exec(line)?.[1] ?? null,
+        serialize: id => `@${name}(${id})`,
+        create: () => '17',
+    }
+}
+
+const poll = definition('poll', true)
+const issue = definition('issue')
+
+function setup(t, content, definitions = [issue, poll]) {
+    const registry = createCustomBlockRegistry(definitions)
+    const onUpdate = t.mock.fn()
+    const editor = new Editor({
+        element: null, content, contentType: 'markdown', onUpdate,
+        extensions: [StarterKit, Callout, Tabs, Tab, ...createVizelTableExtensions(), createCustomBlock(registry), EditorMarkdown],
+    })
+    editor.view.updateState(editor.state.reconfigure({ plugins: editor.extensionManager.plugins }))
+    // An unmounted Tiptap editor can dispatch but reports itself as destroyed.
+    t.mock.getter(editor, 'isDestroyed', () => false)
+    t.after(() => editor.destroy())
+    return { editor, registry, onUpdate }
+}
+
+test('inserting a Markdown container puts the caret inside and keeps undo and read-only behavior', t => {
+    const memo = { name: 'memo', label: '便签', content: 'markdown' }
+    const { editor } = setup(t, '\n\n尾段', [memo, issue])
+    assert.ok(insertCustomBlock(editor, 'memo'))
+    assert.equal(editor.state.doc.toString(), 'doc(customContainer(paragraph), paragraph("尾段"))')
+    assert.equal(editor.state.selection.from, 2)
+    assert.equal(editor.getMarkdown(), ':::memo\n\n:::\n\n尾段')
+    editor.view.dispatch(editor.state.tr.insertText('正文'))
+    assert.equal(editor.getMarkdown(), ':::memo\n正文\n:::\n\n尾段')
+    assert.ok(insertCustomBlock(editor, 'issue'))
+    assert.equal(editor.getMarkdown(), ':::memo\n正文\n:::\n\n@issue(17)\n\n尾段')
+    assert.ok(editor.commands.undo())
+    assert.equal(editor.getMarkdown(), ':::memo\n正文\n:::\n\n尾段')
+    editor.setEditable(false, false)
+    assert.equal(insertCustomBlock(editor, 'memo'), false)
+})
+
+test('programmatic container insertion copies string attributes and rejects invalid metadata before editing', t => {
+    const { editor } = setup(t, '前文\n\n后文', [{ name: 'memo', label: '便签', content: 'markdown' }, issue])
+    const { doc } = editor.state
+    for (const bad of [null, ['bad'], { id: 12 }, { title: 'bad\nline' }, { 'not valid': 'a' }]) {
+        assert.equal(insertCustomBlock(editor, 'memo', bad), false)
+    }
+    assert.equal(insertCustomBlock(editor, 'issue', { id: '123' }), false)
+    assert.equal(editor.state.doc, doc)
+    assert.equal(undoDepth(editor.state), 0)
+    const attrs = { id: '00123', title: '标题 "A"' }
+    assert.ok(insertCustomBlock(editor, 'memo', attrs))
+    attrs.id = 'changed'
+    const saved = '前文\n\n:::memo{id="00123" title="标题 \\"A\\""}\n\n:::\n\n后文'
+    assert.equal(editor.getMarkdown(), saved)
+    assert.ok(editor.commands.undo())
+    assert.ok(editor.state.doc.eq(doc))
+    assert.ok(editor.commands.redo())
+    assert.equal(editor.getMarkdown(), saved)
+})
+
+test('reject invalid names, ambiguous output, incomplete references and multiline IDs', () => {
+    assert.throws(() => createCustomBlockRegistry([issue, issue]), /issue/)
+    assert.throws(() => createCustomBlockRegistry([{ ...issue, name: '  ' }]), /name/)
+    for (const serialize of [() => '', () => 'bad', () => '@issue(17)', () => '@poll(18)', () => '@poll(17)\n']) {
+        const registry = createCustomBlockRegistry([issue, { ...poll, serialize }])
+        assert.equal(registry.serialize({ kind: 'poll', id: '17' }), null)
+        assert.equal(registry.parse('@poll(17)'), null)
+    }
+    const registry = createCustomBlockRegistry([issue])
+    for (const id of ['', ' ', 0, null, '1\n2']) assert.equal(registry.serialize({ kind: 'issue', id }), null)
+})
+
+test('toolbar never replaces selected text and keeps ID, selection and history across repeated references', t => {
+    const create = t.mock.fn(issue.create)
+    const { editor, onUpdate } = setup(t, 'first\n\nlast', [{ ...issue, create }, poll])
+    editor.commands.setTextSelection({ from: 2, to: 4 })
+    assert.equal(insertCustomBlock(editor, 'issue'), true)
+    assert.ok(editor.state.selection instanceof NodeSelection)
+    assert.equal(editor.getMarkdown(), 'first\n\n@issue(17)\n\nlast')
+    assert.equal(insertCustomBlock(editor, 'issue'), true)
+    assert.equal(insertCustomBlock(editor, 'poll'), true)
+    assert.equal(undoDepth(editor.state), 3)
+    const { doc, selection } = editor.state
+    assert.equal(insertCustomBlock(editor, 'poll'), false)
+    assert.equal(editor.state.doc, doc)
+    assert.equal(editor.state.selection, selection)
+    assert.equal(onUpdate.mock.callCount(), 3)
+    assert.equal(undoDepth(editor.state), 3)
+    assert.ok(editor.commands.undo())
+    assert.equal(editor.getMarkdown(), 'first\n\n@issue(17)\n\n@issue(17)\n\nlast')
+    assert.ok(editor.commands.redo())
+    assert.ok(editor.state.doc.eq(doc))
+    assert.equal(create.mock.callCount(), 2)
+})
+
+test('inserting at a gap between references keeps the exact cursor boundary', t => {
+    const { editor } = setup(t, '@issue(1)\n\n@issue(2)\n\nlast')
+    editor.view.dispatch(editor.state.tr.setSelection(new GapCursor(editor.state.doc.resolve(1))))
+    assert.equal(insertCustomBlock(editor, 'poll'), true)
+    assert.equal(editor.getMarkdown(), '@issue(1)\n\n@poll(17)\n\n@issue(2)\n\nlast')
+})
+
+test('empty paragraph is replaced and nested selections insert after the top-level container', t => {
+    const { editor } = setup(t, { type: 'doc', content: [{ type: 'paragraph' }, { type: 'paragraph' }] })
+    assert.ok(insertCustomBlock(editor, 'issue'))
+    assert.equal(editor.state.doc.toString(), 'doc(customBlock, paragraph)')
+    for (const md of ['> quoted', '- item', '::: tip\ninside\n:::', '::: tabs\n@tab first\ninside\n:::', '| a |\n| --- |\n| b |']) {
+        const { editor } = setup(t, md + '\n\nafter')
+        const original = editor.state.doc.firstChild
+        assert.ok(editor.state.selection.$from.depth > 1)
+        assert.ok(insertCustomBlock(editor, 'issue'))
+        assert.equal(editor.state.doc.firstChild, original)
+        assert.equal(editor.state.doc.child(1).type.name, 'customBlock')
+        assert.equal(editor.state.doc.child(2).textContent, 'after')
+    }
+})
+
+test('invalid, cancelled, composing and stale attempts have no effect and use the latest factory', t => {
+    const create = t.mock.fn(() => null)
+    const { editor, registry, onUpdate } = setup(t, 'text', [{ ...issue, create }])
+    const { doc } = editor.state
+    const target = { editor, pos: 0, node: doc.firstChild }
+    assert.equal(insertCustomBlockAt(editor, 'issue', { ...target, node: doc.firstChild.copy() }), false)
+    assert.equal(insertCustomBlockAt(editor, 'issue', { editor, pos: 1, node: doc.nodeAt(1) }), false)
+    assert.equal(insertCustomBlock(editor, 'other'), false)
+    editor.setEditable(false, false)
+    assert.equal(insertCustomBlock(editor, 'issue'), false)
+    editor.setEditable(true, false)
+    const originalView = editor.view
+    const mock = t.mock.getter(editor, 'view', () => ({ ...originalView, composing: true }))
+    assert.equal(insertCustomBlock(editor, 'issue'), false)
+    mock.mock.restore()
+    assert.equal(create.mock.callCount(), 0)
+    assert.equal(insertCustomBlock(editor, 'issue'), false)
+    assert.equal(create.mock.callCount(), 1)
+    registry.updateCallbacks([{ ...issue, create: () => 'abc' }])
+    assert.equal(insertCustomBlock(editor, 'issue'), false)
+    assert.equal(editor.state.doc, doc)
+    assert.equal(undoDepth(editor.state), 0)
+    assert.equal(onUpdate.mock.callCount(), 0)
+    registry.updateCallbacks([{ ...issue, create: () => '25' }])
+    assert.equal(insertCustomBlockAt(editor, 'issue', target), true)
+    assert.equal(editor.state.selection.node.attrs.id, '25')
+    t.mock.getter(editor, 'isDestroyed', () => true)
+    assert.equal(insertCustomBlock(editor, 'issue'), false)
+})
+
+test('reject a whole invalid transaction, allow moves, preserve undo and redo', t => {
+    const { editor, onUpdate } = setup(t, '@poll(17)\n\n> quoted\n\nlast')
+    const { doc, schema } = editor.state
+    const node = doc.firstChild
+    for (const tr of [
+        editor.state.tr.insert(0, node),
+        editor.state.tr.insert(1, node),
+        editor.state.tr.delete(0, 1).insert(1, node),
+        editor.state.tr.setNodeAttribute(0, 'id', 'not-a-number'),
+        editor.state.tr.replaceWith(0, 1, schema.nodes.blockquote.create(null, node)),
+    ]) {
+        assert.ok(tr.docChanged)
+        editor.view.dispatch(tr)
+        assert.equal(editor.state.doc, doc)
+    }
+    assert.equal(onUpdate.mock.callCount(), 0)
+    const move = editor.state.tr.insert(doc.content.size, node).delete(0, 1)
+    editor.view.dispatch(move)
+    assert.equal(editor.state.doc.child(2), node)
+    assert.ok(editor.commands.undo())
+    assert.equal(redoDepth(editor.state), 1)
+    assert.equal(insertCustomBlock(editor, 'poll'), false)
+    assert.ok(editor.commands.redo())
+    assert.equal(editor.state.doc.child(2).attrs.id, '17')
+})
+
+test('delayed removal tracks the occurrence, ignores stale replacements and respects read-only mode', t => {
+    const { editor } = setup(t, 'first\n\n@issue(17)\n\n@issue(17)\n\nlast')
+    const { doc } = editor.state
+    const target = doc.child(1)
+    const pos = () => editor.state.doc.firstChild.nodeSize
+    editor.view.dispatch(editor.state.tr.insertText('more ', 1))
+    editor.setEditable(false, false)
+    assert.equal(removeCustomBlock(editor, target, pos), false)
+    editor.setEditable(true, false)
+    assert.equal(removeCustomBlock(editor, target, pos), true)
+    assert.equal(removeCustomBlock(editor, target, pos), false)
+    assert.equal(editor.state.doc.child(1), doc.child(2))
+    assert.ok(editor.commands.undo())
+    assert.equal(editor.getMarkdown(), 'more first\n\n@issue(17)\n\n@issue(17)\n\nlast')
+})

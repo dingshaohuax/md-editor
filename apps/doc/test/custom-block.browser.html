@@ -1,0 +1,143 @@
+<!doctype html>
+<!-- After building the library, serve apps/doc with Vite and open /test/custom-block.browser.html. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Custom block integration test</title>
+<output>Running…</output>
+<div id="root"></div>
+<script type="module">
+  import { createContext, createElement as h, useContext } from 'react'
+  import { createRoot } from 'react-dom/client'
+  import Editor, { insertCustomBlock } from '@dingshaohuax/md-editor'
+  import { memo, memoColors } from '../src/components/demo/memo'
+
+  const root = createRoot(document.querySelector('#root'))
+  const result = document.querySelector('output')
+  const frame = () => new Promise(requestAnimationFrame)
+  const check = (ok, message) => { if (!ok) throw Error(message) }
+  const Votes = createContext(0)
+  const original = 'Before\n\n@poll(17)\n\nAfter'
+  const marker = ':::poll{17}'
+  const secret = 'VIEW_ONLY_42'
+  const canonical = original.replace('@poll(17)', marker)
+  let outer, inner, plain, remove, updates = 0, focusCount = 0, clicks = 0, uploads = 0, innerUploads = 0
+
+  function Poll({ theme, editable }) {
+    return h('section', { 'data-theme': theme },
+      h('button', { onClick: () => clicks++ }, 'Votes ' + useContext(Votes)),
+      h(Editor, {
+        defaultValue: secret, editable, theme,
+        onCreate: ({ editor }) => { inner = editor },
+        onImageFiles: () => innerUploads++,
+      }))
+  }
+
+  function render(editable, theme, votes) {
+    const customBlocks = [
+      {
+        name: 'poll', label: 'Poll', unique: true,
+        parse: line => /^:::poll\{(\d+)\}$/.exec(line)?.[1] ?? /^@poll\((\d+)\)$/.exec(line)?.[1] ?? null,
+        serialize: id => ':::poll{' + id + '}', create: () => '17',
+        render: props => { remove = props.remove; return h(Poll, props) },
+      },
+      {
+        name: 'note', label: 'Note', parse: line => /^@note\((\d+)\)$/.exec(line)?.[1] ?? null,
+        serialize: id => '@note(' + id + ')', create: () => String(votes),
+        render: ({ id }) => editable ? h('input', { defaultValue: id }) : null,
+        focusOnInsert(element) { focusCount++; element.querySelector('input').focus() },
+      },
+    ]
+    root.render(h(Votes.Provider, { value: votes },
+      h(Editor, {
+        customBlocks, theme, editable, defaultValue: original,
+        onCreate: ({ editor }) => { outer = editor },
+        onUpdate: () => updates++, onImageFiles: () => uploads++,
+      }),
+      h(Editor, { defaultValue: original, onCreate: ({ editor }) => { plain = editor } })))
+  }
+
+  try {
+    render(true, 'light', 1)
+    for (let i = 0; i < 120 && !(inner && plain && outer); i++) await frame()
+    check(inner && plain && outer, 'Editors did not mount')
+    const { dom } = outer.view
+    const firstInner = inner
+    check(!plain.schema.nodes.customBlock && plain.getMarkdown() === original, 'Registry leaked')
+    check(outer.getMarkdown() === canonical && focusCount === 0, 'Loading a reference')
+    check(!insertCustomBlock(outer, 'poll') && !updates, 'Duplicate changed document')
+    inner.view.focus()
+    inner.commands.insertContent('中文')
+    const files = new DataTransfer()
+    files.items.add(new File(['sample'], 'photo.png', { type: 'image/png' }))
+    inner.view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: files, bubbles: true, cancelable: true }))
+    check(innerUploads === 1 && uploads === 0, 'Nested image paste reached outer editor')
+    render(true, 'dark', 2)
+    await frame()
+    await frame()
+    check(inner === firstInner && inner.getMarkdown().includes('中文'), 'Nested input or view reset')
+    check(dom.querySelector('section[data-theme=dark] button').textContent === 'Votes 2', 'Theme or context stale')
+    check(inner.commands.undo() && !updates && inner.state.doc.textContent === secret, 'Nested history leaked')
+    const pos = outer.state.doc.firstChild.nodeSize
+    outer.commands.setNodeSelection(pos)
+    outer.view.focus()
+    const data = new DataTransfer()
+    dom.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }))
+    const html = data.getData('text/html')
+    check(data.getData('text/plain') === marker && html.includes(marker), 'Copy lost reference')
+    check(![html, JSON.stringify(outer.getJSON()), outer.getMarkdown()].join('').includes(secret), 'View leaked')
+    const raw = outer.markdown.parse('> ' + html + '\n\n' + html)
+    check(!JSON.stringify(raw).includes('"type":"customBlock"'), 'Raw HTML bypassed Markdown recognition')
+    outer.commands.setTextSelection({ from: 1, to: 4 })
+    outer.view.pasteHTML(html)
+    check(outer.getMarkdown() === canonical && !updates, 'Duplicate paste lost selection')
+    const drag = new DataTransfer()
+    drag.setData('text/plain', 'inside')
+    const dragEvent = type => new DragEvent(type, { dataTransfer: drag, bubbles: true, cancelable: true })
+    const source = dom.querySelector('section button')
+    source.dispatchEvent(dragEvent('dragstart'))
+    plain.view.dom.dispatchEvent(dragEvent('drop'))
+    source.dispatchEvent(dragEvent('dragend'))
+    await new Promise(resolve => setTimeout(resolve, 30))
+    check(outer.getMarkdown() === canonical && !updates, 'Inner drag deleted outer text')
+    const stale = remove
+    check(remove() && !stale() && outer.commands.undo(), 'Removal / undo')
+    await frame()
+    check(outer.getMarkdown() === canonical && !stale(), 'Stale action removed a replacement')
+    check(insertCustomBlock(outer, 'note'), 'Insert failed')
+    await frame()
+    await frame()
+    const input = dom.querySelector('[data-md-editor-custom-block="note"] input')
+    check(input?.value === '2' && document.activeElement === input && focusCount === 1, 'Latest factory/focus')
+    const saved = outer.getMarkdown()
+    render(false, 'light', 3)
+    await frame()
+    await frame()
+    dom.querySelector('section button').click()
+    check(clicks === 1 && !remove() && !insertCustomBlock(outer, 'note'), 'Read-only interaction')
+    check(!input.isConnected && !dom.querySelector('[data-md-editor-custom-block="note"]').parentElement.offsetHeight,
+      'Empty read-only view added space')
+    check(outer.getMarkdown() === saved && focusCount === 1, 'Unexpected document edit or focus')
+
+    const notes = await new Promise(resolve => root.render(h(Editor, {
+      customBlocks: [memo],
+      defaultValue: ':::memo\nFirst\n:::\n\n:::memo{id="001" title="Test" color="red"}\n**Second**\n:::',
+      onCreate: ({ editor }) => {
+        editor.registerPlugin(memoColors)
+        resolve(editor)
+      },
+    })))
+    const before = notes.getMarkdown()
+    const second = () => notes.view.dom.querySelectorAll('.memo-colors')[1]
+    second().querySelector('[aria-label="蓝色"]').click()
+    check(notes.getMarkdown() === before.replace('color="red"', 'color="blue"'), 'Recolor changed other content')
+    check(second().querySelector('[aria-label="蓝色"]').ariaPressed === 'true', 'Selected color out of sync')
+    check(notes.commands.undo() && notes.getMarkdown() === before, 'Recolor undo')
+    notes.setEditable(false)
+    second().querySelector('[aria-label="蓝色"]').click()
+    check(!second().offsetHeight && notes.getMarkdown() === before, 'Read-only palette')
+    result.value = 'Passed'
+  } catch (error) {
+    result.value = error.message
+    throw error
+  }
+</script>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { getSchema } from '@tiptap/core'
+import { getSchema, Node } from '@tiptap/core'
 import { createParagraphNear } from '@tiptap/pm/commands'
 import { GapCursor } from '@tiptap/pm/gapcursor'
 import { history, undo } from '@tiptap/pm/history'
@@ -11,9 +11,12 @@ import { createBlockMenuPlugin } from '../src/components/block-menu/plugin.ts'
 import { handleBlockKeyDown, isBeforeBlock, selectBlockOnPadding } from '../src/components/editor/block-selection.ts'
 import Callout from '../src/extensions/callout.ts'
 import MarkdownCodeBlock from '../src/extensions/code-block/markdown.ts'
+import { createCustomBlock } from '../src/extensions/custom-block/node.ts'
+import { createCustomBlockRegistry } from '../src/extensions/custom-block/registry.ts'
 import { Tab, Tabs } from '../src/extensions/tabs.ts'
 
-const schema = getSchema([StarterKit.configure({ codeBlock: false }), MarkdownCodeBlock, Callout, Tabs, Tab, ...createVizelTableExtensions()])
+const CustomContainer = Node.create({ name: 'customContainer', group: 'block', content: 'block+' })
+const schema = getSchema([StarterKit.configure({ codeBlock: false }), MarkdownCodeBlock, Callout, CustomContainer, Tabs, Tab, ...createVizelTableExtensions()])
 const paragraph = text => schema.node('paragraph', null, schema.text(text))
 const quote = schema.node('blockquote', null, [paragraph('first'), paragraph('last')])
 const callout = schema.node('callout', null, paragraph('next'))
@@ -90,6 +93,34 @@ test('the tabs frame selects the entire group', () => {
     assert.equal(view.state.selection.node, tabs)
 })
 
+test('custom block frames select an atom, keep controls interactive and allow text at either edge', () => {
+    const schema = getSchema([StarterKit, createCustomBlock(createCustomBlockRegistry([]))])
+    const block = schema.node('customBlock', { kind: 'issue', id: '42' })
+    const frame = element('.node-customBlock')
+    const body = element('[data-md-editor-custom-block]', frame)
+    const inner = element('input', body)
+    for (const nodes of [[block], [block, block]]) {
+        const doc = schema.node('doc', null, nodes)
+        const view = mount(doc, frame)
+        frame.parentElement = view.dom = element('.md-editor-content')
+        view.posAtDOM = target => target === frame ? 0 : -1
+        const initial = view.state
+        assert.equal(press(view, inner), false)
+        assert.equal(view.state, initial)
+        for (const [target, key, index] of [[frame, 'ArrowUp', 0], [body, 'ArrowDown', 1]]) {
+            assert.ok(press(view, target))
+            assert.equal(view.state.selection.node, block)
+            assert.ok(handleBlockKeyDown(view, { key }))
+            assert.ok(view.state.selection instanceof GapCursor)
+            assert.equal(view.state.selection.from, index)
+            const typed = view.state.tr.insertText('正文').doc
+            assert.equal(typed.child(index).textContent, '正文')
+            assert.equal(typed.childCount, nodes.length + 1)
+            assert.deepEqual(typed.children.filter(node => node.type.name === 'customBlock'), nodes)
+        }
+    }
+})
+
 function mountContainer(kind, children) {
     const container = schema.node(kind, null, children)
     let root = container
@@ -100,13 +131,16 @@ function mountContainer(kind, children) {
         root = schema.node('tabs', null, [tabs.firstChild, container])
         target = body = element('.md-editor-tab', element('.md-editor-tabs'))
         start = 2 + tabs.firstChild.nodeSize
-    } else if (kind === 'callout') {
-        root = schema.node('blockquote', null, container)
-        target = bordered('.md-editor-callout', target)
-        start = 2
-        body = element('.md-editor-callout-body', target)
+    } else if (kind === 'callout' || kind === 'customContainer') {
+        const frame = kind === 'callout' ? '.md-editor-callout' : '.md-editor-custom-container'
+        if (kind === 'callout') {
+            root = schema.node('blockquote', null, container)
+            start = 2
+        }
+        target = bordered(frame, kind === 'callout' ? target : undefined)
+        body = element(frame + '-body', target)
         body.getBoundingClientRect = () => ({ left: 30, right: 480, top: 50, bottom: 210 })
-        const header = element('.md-editor-callout-header', target)
+        const header = element(frame + '-header', target)
         header.getBoundingClientRect = () => ({ left: 30, right: 480, top: 10, bottom: 38 })
         target.querySelector = selector => [header, body].find(el => el.matches(selector.replace(':scope > ', '')))
     }
@@ -128,7 +162,7 @@ function mountContainer(kind, children) {
     return { doc, view, target, body, container, start, end: start + container.content.size }
 }
 
-for (const kind of ['tab', 'blockquote', 'callout']) {
+for (const kind of ['tab', 'blockquote', 'callout', 'customContainer']) {
     test(`${kind} padding places the caret inside the content, including an empty first line`, () => {
         const children = [schema.node('paragraph'), code, paragraph('after')]
         const { doc, view, target, body, start, end } = mountContainer(kind, children)
@@ -203,6 +237,26 @@ for (const kind of ['tab', 'blockquote', 'callout']) {
         }
     })
 }
+
+test('a custom container header targets the whole block while its body remains editable', () => {
+    const { view, target, container, start } = mountContainer('customContainer', [paragraph('inside')])
+    const header = target.querySelector(':scope > .md-editor-custom-container-header')
+    let handlePos
+    const plugin = createBlockMenuPlugin({ hasAttribute: () => false }, {
+        clearTarget() {},
+        updateTarget(_, pos) { handlePos = pos },
+    })
+    assert.ok(plugin.props.handleDOMEvents.mousemove(view, { target: header }))
+    assert.equal(handlePos, start - 1)
+    for (const frame of [target, header, element('span', header)]) {
+        assert.ok(press(view, frame, { clientX: 12, clientY: 20 }))
+        assert.equal(view.state.selection.node, container)
+    }
+    assert.ok(press(view, target, { clientX: 25, clientY: 45 }))
+    assert.equal(view.state.selection.$cursor.pos, start + 1)
+    assert.ok(handleBlockKeyDown(view, { key: 'ArrowUp' }))
+    assert.ok(isBeforeBlock(view.state.selection))
+})
 
 test('the nested callout border and title select the callout, leaving header buttons alone', () => {
     const { view, target, container } = mountContainer('callout', [paragraph('inside')])

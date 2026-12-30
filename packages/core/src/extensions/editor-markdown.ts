@@ -2,6 +2,9 @@ import { Markdown, type MarkdownExtensionOptions } from '@tiptap/markdown'
 import { InputRule } from '@tiptap/react'
 import { Marked, Tokenizer } from 'marked'
 import { attachmentTitle } from './attachment-markdown.ts'
+import { containerTokenizer } from './custom-block/container.ts'
+import { customBlockLexer, escapeCustomBlockLiterals } from './custom-block/markdown.ts'
+import { getCustomBlockRegistry } from './custom-block/registry.ts'
 import { tokenizeEmphasis } from './emphasis-markdown.ts'
 import { tokenizeSizedImage } from './image-markdown.ts'
 import { inlineCaret } from './inline-caret.ts'
@@ -103,14 +106,22 @@ const EditorMarkdown = Markdown.extend<MarkdownExtensionOptions>({
         const { audio, video, attachment, codeBlock, tabs } = this.editor.schema.nodes
         const normalizeLists = audio || video || attachment || codeBlock
         const { marked } = this.options
+        const customBlocks = getCustomBlockRegistry(this.editor)
         if (normalizeLists && marked instanceof Marked) marked.Lexer = MediaListLexer
+        if (customBlocks && marked instanceof Marked) {
+            if (customBlocks.containers.size) marked.use({ extensions: [containerTokenizer(customBlocks.containers)] })
+            marked.Lexer = customBlockLexer(marked.Lexer, customBlocks)
+        }
 
         this.parent?.(props)
         const { manager } = this.storage
-        if (normalizeLists || tabs) {
+        if (normalizeLists || tabs || customBlocks) {
             const render = manager.renderNodeToMarkdown.bind(manager)
             manager.renderNodeToMarkdown = (node, parent, index = 0, level, meta) => {
-                const markdown = render(node, parent, index, level, meta)
+                let markdown = render(node, parent, index, level, meta)
+                if (customBlocks && node.type === 'paragraph' && parent?.type === 'doc') {
+                    markdown = escapeCustomBlockLiterals(markdown, customBlocks)
+                }
                 if (tabs && node.type === 'paragraph' && markdown.includes(':::')) {
                     return escapeLiteralTabs(markdown, !!parent?.content?.[index + 1])
                 }
