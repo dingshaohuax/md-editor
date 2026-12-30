@@ -10,12 +10,31 @@ function canEdit(editor: Editor) {
     return !editor.isDestroyed && editor.isEditable && !editor.view.composing
 }
 
-export function removeCustomBlock(editor: Editor, node: Node, getPos: () => number | undefined): boolean {
-    if (!canEdit(editor)) return false
+function editablePosition(editor: Editor, node: Node, getPos: () => number | undefined) {
+    if (!canEdit(editor)) return
     const pos = getPos()
+    const { doc } = editor.state
+    if (pos !== undefined && pos >= 0 && pos < doc.content.size && doc.nodeAt(pos) === node) return pos
+}
+
+export function removeCustomBlock(editor: Editor, node: Node, getPos: () => number | undefined): boolean {
+    const pos = editablePosition(editor, node, getPos)
+    if (pos === undefined) return false
     const { doc, tr } = editor.state
-    if (pos === undefined || pos < 0 || pos >= doc.content.size || doc.nodeAt(pos) !== node) return false
     editor.view.dispatch(closeHistory(tr).delete(pos, pos + node.nodeSize))
+    return editor.state.doc !== doc
+}
+
+export function updateContainerAttributes(
+    editor: Editor, node: Node, getPos: () => number | undefined, patch: CustomBlockAttributes,
+): boolean {
+    const pos = editablePosition(editor, node, getPos)
+    if (pos === undefined || node.type.name !== 'customContainer' || !validContainerAttributes(patch)) return false
+    const { attributes } = node.attrs
+    if (Object.entries(patch).every(([key, value]) => attributes[key] === value)) return false
+    const { doc, tr } = editor.state
+    // An attribute step preserves the body, selection and any mapped positions inside it.
+    editor.view.dispatch(closeHistory(tr).setNodeAttribute(pos, 'attributes', { ...attributes, ...patch }))
     return editor.state.doc !== doc
 }
 

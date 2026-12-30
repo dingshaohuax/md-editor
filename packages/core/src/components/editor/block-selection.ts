@@ -20,13 +20,20 @@ const blockPadding = [
     '.md-editor-tab',
 ].join(', ')
 
+// A custom React shell can wrap the body at any depth. Its controls handle their
+// own events, while a press on the surrounding frame selects the whole block.
+function containerFrame(target: Element) {
+    const part = target.closest('.md-editor-custom-container-header, .node-customContainer, .md-editor-custom-container-body')
+    return part?.matches('.md-editor-custom-container-body') ? null : part
+}
+
 export function isBlockPadding(target: Element) {
-    return target.matches(blockPadding) || !!target.closest('.md-editor-callout-title, .md-editor-custom-container-header')
+    return target.matches(blockPadding) || !!target.closest('.md-editor-callout-title') || !!containerFrame(target)
 }
 
 // posAtCoords can return an adjacent node for an atom, or the first paragraph for a container header.
 export function customBlockPosition(view: EditorView, target: Element) {
-    const header = target.closest('.md-editor-custom-container-header')
+    const header = containerFrame(target)
     const frame = header ? header.closest('.md-editor-custom-container') : target.closest('.node-customBlock')
     if (!frame || (!header && frame.parentElement !== view.dom)) return
     const pos = view.posAtDOM(frame, 0) - (header ? 1 : 0)
@@ -173,7 +180,7 @@ function containerBodyAt(target: Element, event: MouseEvent) {
     if (target.matches(codePadding)) return target.closest('.md-editor-code-block')
     if (!target.matches('blockquote, .md-editor-callout, .md-editor-custom-container')) return
     if (event.clientX < target.getBoundingClientRect().left + target.clientLeft) return
-    if (target.matches('.md-editor-custom-container')) return target.querySelector(':scope > .md-editor-custom-container-body')
+    if (target.matches('.md-editor-custom-container')) return target.querySelector('.md-editor-custom-container-body')
     return target.matches('blockquote') ? target : target.querySelector(':scope > .md-editor-callout-body')
 }
 

@@ -165,6 +165,9 @@
 
 .md-editor-content .md-editor-custom-container {
   margin-block: 1rem;
+}
+
+:where(.md-editor-content) .md-editor-custom-container:not(.node-customContainer) {
   padding: 0.75rem 1rem;
   padding-inline-start: var(--md-editor-child-inset, 1rem);
   border: 1px solid color-mix(in srgb, currentColor 20%, transparent);

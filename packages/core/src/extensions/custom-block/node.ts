@@ -1,6 +1,6 @@
 import { closeHistory, isHistoryTransaction } from '@tiptap/pm/history'
 import { NodeSelection, Plugin, type Transaction } from '@tiptap/pm/state'
-import { Node } from '@tiptap/react'
+import { Node, type NodeViewRenderer } from '@tiptap/react'
 import { validContainerAttributes } from './attributes.ts'
 import { customBlockClipboard } from './clipboard.ts'
 import { createCustomContainer } from './container.ts'
@@ -38,7 +38,7 @@ function validChange({ before, doc }: Transaction, registry: CustomBlockRegistry
     return valid
 }
 
-export function createCustomBlock(registry: CustomBlockRegistry) {
+export function createCustomBlock(registry: CustomBlockRegistry, containerView?: NodeViewRenderer) {
     const attribute = { default: null, rendered: false }
     const marker = (attrs: Record<string, any>) => registry.serialize({ kind: attrs.kind, id: attrs.id }) ?? ''
 
@@ -47,7 +47,11 @@ export function createCustomBlock(registry: CustomBlockRegistry) {
         group: 'block',
         atom: true,
         isolating: true,
-        addExtensions: () => registry.containers.size ? [createCustomContainer(registry.containers)] : [],
+        addExtensions() {
+            if (!registry.containers.size) return []
+            const container = createCustomContainer(registry.containers)
+            return [containerView ? container.extend({ addNodeView: () => containerView }) : container]
+        },
         addStorage: () => ({ registry }),
         addAttributes: () => ({ kind: attribute, id: attribute }),
         renderHTML: ({ node }) => ['div', {

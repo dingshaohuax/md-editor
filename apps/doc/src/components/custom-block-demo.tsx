@@ -1,7 +1,7 @@
 import { createContext, useContext, useState } from 'react'
 import { LuChartNoAxesColumn, LuTicketCheck } from 'react-icons/lu'
 import Editor, { insertCustomBlock, type CustomBlockDefinition } from '@dingshaohuax/md-editor'
-import { memo, memoColors } from './demo/memo'
+import { memo } from './demo/memo'
 import './custom-block-demo.css'
 
 type Instance = Parameters<typeof insertCustomBlock>[0]
@@ -14,15 +14,14 @@ const memoExample = `:::memo{#001233 title="发布提醒" color="red"}
 - 检查示例
 :::`
 
-export function MemoDemo() {
+const defaultMemo: CustomBlockDefinition = { name: 'memo', label: '便签', content: 'markdown' }
+
+export function MemoDemo({ appearance }: { appearance: 'default' | 'custom' }) {
   const [markdown, setMarkdown] = useState('')
   return (
     <div className="not-content reference-demo">
-      <Editor customBlocks={[memo]} defaultValue={memoExample}
-        onCreate={({ editor }) => {
-          editor.registerPlugin(memoColors)
-          setMarkdown(editor.getMarkdown())
-        }}
+      <Editor customBlocks={[appearance === 'default' ? defaultMemo : memo]} defaultValue={memoExample}
+        onCreate={({ editor }) => setMarkdown(editor.getMarkdown())}
         onUpdate={({ editor }) => setMarkdown(editor.getMarkdown())} />
       <div className="reference-output">
         <strong>导出的 Markdown</strong>

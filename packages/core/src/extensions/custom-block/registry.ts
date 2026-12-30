@@ -1,15 +1,24 @@
 import type { Editor } from '@tiptap/react'
-import type { ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import type { EditorTheme } from '../../components/editor'
 import { isCalloutKind } from '../callout.ts'
 import type { CustomBlockAttributes } from './attributes.ts'
 
-export type CustomBlockRenderProps = {
-    id: string
+type BlockControls = {
     editable: boolean
     theme: EditorTheme
     /** Removes this occurrence only, even when called after a confirmation dialog. */
     remove: () => boolean
+}
+
+export type CustomBlockRenderProps = BlockControls & { id: string }
+
+export type CustomContainerRenderProps = BlockControls & {
+    attrs: CustomBlockAttributes
+    /** Render exactly once. The editor owns this element's editable Markdown body. */
+    children: ReactElement
+    /** Merge string attributes into this occurrence in one undoable edit. */
+    updateAttributes: (patch: CustomBlockAttributes) => boolean
 }
 
 type BlockMenuItem = {
@@ -35,6 +44,8 @@ type ReferenceBlock = BlockMenuItem & {
 /** The editor owns the body and saves it between :::name{...} and ::: lines. */
 type MarkdownContainer = BlockMenuItem & {
     content: 'markdown'
+    /** Optional React shell. Keep controls outside children and set contentEditable={false} on them. */
+    render?: (props: CustomContainerRenderProps) => ReactNode
     /** Optional plain-text heading. The menu always uses label. */
     getTitle?: (block: { name: string; attrs: CustomBlockAttributes }) => string
 }

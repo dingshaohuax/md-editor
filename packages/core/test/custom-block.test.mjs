@@ -7,7 +7,7 @@ import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { createVizelTableExtensions } from '@vizel/core'
 import Callout from '../src/extensions/callout.ts'
-import { insertCustomBlock, insertCustomBlockAt, removeCustomBlock } from '../src/extensions/custom-block/commands.ts'
+import { insertCustomBlock, insertCustomBlockAt, removeCustomBlock, updateContainerAttributes } from '../src/extensions/custom-block/commands.ts'
 import { createCustomBlock } from '../src/extensions/custom-block/node.ts'
 import { createCustomBlockRegistry } from '../src/extensions/custom-block/registry.ts'
 import EditorMarkdown from '../src/extensions/editor-markdown.ts'
@@ -75,6 +75,38 @@ test('programmatic container insertion copies string attributes and rejects inva
     assert.ok(editor.state.doc.eq(doc))
     assert.ok(editor.commands.redo())
     assert.equal(editor.getMarkdown(), saved)
+})
+
+test('container actions patch one occurrence without replacing its body, selection or unrelated attributes', t => {
+    const memo = { name: 'memo', label: '便签', content: 'markdown', render: () => assert.fail('headless render') }
+    const text = ':::memo{id="001" color="red" future-key="保留"}\n**内容**\n:::'
+    const { editor, onUpdate } = setup(t, [text, text, '尾段'].join('\n\n'), [memo])
+    const { doc } = editor.state
+    const pos = doc.firstChild.nodeSize
+    editor.commands.setTextSelection(pos + 3)
+    const target = doc.child(1)
+    const patch = attrs => updateContainerAttributes(editor, target, () => pos, attrs)
+    for (const attrs of [{}, { color: 'red' }, { id: 1 }, { 'bad key': 'x' }, { title: 'two\nlines' }, null]) {
+        assert.equal(patch(attrs), false)
+    }
+    assert.equal(undoDepth(editor.state), 0)
+    assert.equal(onUpdate.mock.callCount(), 0)
+    assert.ok(patch({ color: 'blue', title: '新标题' }))
+    const changed = ':::memo{id="001" color="blue" future-key="保留" title="新标题"}\n**内容**\n:::'
+    assert.equal(editor.getMarkdown(), [text, changed, '尾段'].join('\n\n'))
+    assert.equal(editor.state.doc.child(1).firstChild, target.firstChild)
+    assert.equal(editor.state.selection.from, pos + 3)
+    assert.equal(onUpdate.mock.callCount(), 1)
+    assert.equal(patch({ color: 'green' }), false)
+    assert.equal(removeCustomBlock(editor, target, () => pos), false)
+    assert.ok(editor.commands.undo())
+    assert.ok(editor.state.doc.eq(doc))
+    assert.ok(editor.commands.redo())
+    const updated = editor.state.doc.child(1)
+    assert.equal(updateContainerAttributes(editor, updated, () => 0, { id: 'wrong' }), false)
+    editor.setEditable(false, false)
+    assert.equal(updateContainerAttributes(editor, updated, () => pos, { id: 'wrong' }), false)
+    assert.equal(removeCustomBlock(editor, updated, () => pos), false)
 })
 
 test('reject invalid names, ambiguous output, incomplete references and multiline IDs', () => {

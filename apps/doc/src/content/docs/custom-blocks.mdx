@@ -1,6 +1,6 @@
 ---
 title: 自定义块
-description: 通过 customBlocks 注册带正文的便签或单行引用的 React 组件，试用 ID 简写、便签换色和 Markdown 导出。
+description: 通过 customBlocks 注册带正文的块或单行引用块。试用便签的默认外观，了解如何修改标题或用 React 自定义外观。
 ---
 
 import CustomBlockDemo, { MemoDemo } from '../../components/custom-block-demo'
@@ -9,15 +9,23 @@ import CustomBlockDemo, { MemoDemo } from '../../components/custom-block-demo'
 
 ## 带正文的块
 
-下面的便签用 `:::memo{#001233 title="发布提醒" color="red"}` 开头。对照下方导出的 Markdown，可以看到 `#001233` 展开为 `id="001233"`。
+**带 Markdown 正文的块自带默认外观，`render` 可选。** 只需设置 `name`、`label` 和 `content: 'markdown'`，编辑器就会显示带圆角边框的容器，顶部是加粗的标题，下方是可编辑的 Markdown 正文。
 
-点击标题旁的色点或直接改写正文，下方的 Markdown 会同步更新。打开段落旁的六点菜单，选「插入」→「便签」，即可再写一张。每张便签都能单独换色。
+下面用一张以 `:::memo{#001233 title="发布提醒" color="red"}` 开头的便签比较三种配置。三种配置都会保存正文和属性。
 
-<MemoDemo client:only="react" />
+| 想要的效果 | 注册时怎么写 | 这张便签会显示什么 |
+| --- | --- | --- |
+| [使用默认外观](#注册便签) | 只填三个必填项 | 标题取自 `label`，显示「便签」 |
+| [只修改标题](#只修改标题) | 增加 `getTitle` | 标题显示「发布提醒」，保留默认样式 |
+| [自定义外观和交互](#用-react-自定义外观) | 提供 `render` | 本例显示红色便签和换色按钮 |
 
 ### 注册便签
 
-将 `content` 设为 `'markdown'`，就能在 `defaultValue` 中写入带正文的块。块名 `memo` 对应注册项的 `name`，起始行和结束行各占一行。
+默认外观只读取 `label` 作为标题，`title` 和 `color` 不会自动改变外观。试着修改正文，观察下方导出的 Markdown。两个属性都还在，`#001233` 也会展开为 `id="001233"`。
+
+<MemoDemo appearance="default" client:only="react" />
+
+块名 `memo` 对应注册项的 `name`，起始行和结束行各占一行。打开段落旁的六点菜单，选「插入」→「便签」，即可再插入一张。
 
 ```tsx
 import Editor from '@dingshaohuax/md-editor'
@@ -31,22 +39,87 @@ const markdown = `:::memo{#001233 title="发布提醒" color="red"}
 
 export function Example() {
   return <Editor
-    customBlocks={[{
-      name: 'memo',
-      label: '便签',
-      content: 'markdown',
-      getTitle: ({ attrs }) => attrs.title || '便签',
-    }]}
+    customBlocks={[{ name: 'memo', label: '便签', content: 'markdown' }]}
     defaultValue={markdown}
   />
 }
 ```
 
-编辑器负责解析属性、编辑正文和导出 Markdown。`getTitle({ name, attrs })` 返回纯文本标题。这里用 `attrs.title` 显示「发布提醒」，省略 `getTitle` 时显示菜单名称 `label`。
+### 只修改标题
 
-复制上面的代码即可编辑便签正文。本页和[在线演示](../playground/)还在 `onCreate` 中注册了便签专用的 ProseMirror 插件来显示换色按钮，并用 CSS 根据 `color` 调整底色、边框和标题。
+在注册项中加上 `getTitle({ name, attrs })` 就能按属性生成纯文本标题，无需写 `render`。下面的写法会让上例中的便签显示「发布提醒」。新插入的便签没有 `title`，会显示「便签」。插入菜单始终使用 `label`。
 
-示例支持 `red`、`orange`、`yellow`、`green`、`blue`、`purple` 和 `pink`。省略 `color` 或填写其他值时显示黄色。自定义样式时，可以用 `[data-md-editor-container="memo"]` 选中便签。
+```tsx
+<Editor
+  customBlocks={[{
+    name: 'memo',
+    label: '便签',
+    content: 'markdown',
+    getTitle: ({ attrs }) => attrs.title || '便签',
+  }]}
+  defaultValue={markdown}
+/>
+```
+
+### 用 React 自定义外观
+
+需要换色按钮等交互时，再提供 `render`。这时由组件绘制外框和标题，编辑器仍然管理正文。点击标题旁的色点，观察导出的 `color` 如何变化。
+
+<MemoDemo appearance="custom" client:only="react" />
+
+便签示例把界面和注册配置分成两个文件。`MemoCard` 负责标题、换色按钮和正文布局，注册项的 `render` 只负责把编辑器传来的参数交给组件。下面用红、蓝两种颜色演示。
+
+```tsx title="memo-card.tsx"
+import type { CustomContainerRenderProps } from '@dingshaohuax/md-editor'
+
+export function MemoCard({ attrs, children, editable, updateAttributes }: CustomContainerRenderProps) {
+  const blue = attrs.color === 'blue'
+  const border = blue ? '#3878df' : '#d9413b'
+
+  return (
+    <section style={{ borderLeft: '4px solid ' + border, padding: 12 }}>
+      <div contentEditable={false}>
+        <strong>{attrs.title || '便签'}</strong>
+        {editable && (
+          <button type="button" onMouseDown={event => event.preventDefault()}
+            onClick={() => updateAttributes({ color: blue ? 'red' : 'blue' })}>
+            换色
+          </button>
+        )}
+      </div>
+      {children}
+    </section>
+  )
+}
+```
+
+```tsx title="memo.tsx"
+import type { CustomBlockDefinition } from '@dingshaohuax/md-editor'
+import { MemoCard } from './memo-card'
+
+export const memo: CustomBlockDefinition = {
+  name: 'memo',
+  label: '便签',
+  content: 'markdown',
+  render: props => <MemoCard {...props} />,
+}
+```
+
+在上面的 `Example` 中用 `import { memo } from './memo'` 导入注册项，再把编辑器改为 `<Editor customBlocks={[memo]} defaultValue={markdown} />`。
+
+**把 `children` 放在固定位置，且只渲染一次。** 它承载编辑器管理的 Markdown 正文。只给标题和按钮等区域设置 `contentEditable={false}`，让正文继承编辑器的读写状态。复制整块时会保留正文和属性，按钮不会进入文档。
+
+| `CustomContainerRenderProps` 字段 | 用途 |
+| --- | --- |
+| `attrs` | 只读的字符串属性对象。编号用 `attrs.id` 读取。 |
+| `children` | 正文的 React 元素。编辑器负责输入、选区和格式。 |
+| `editable`、`theme` | 当前是否可编辑，以及 `'light'` 或 `'dark'` 主题。 |
+| `updateAttributes(patch)` | 合并指定属性，保留其余属性和正文。成功返回 `true`，值未变化或格式无效时返回 `false`。 |
+| `remove()` | 删除当前这一块，成功返回 `true`。 |
+
+换色和删除都支持撤销、重做。在只读状态或原节点已失效时，两种操作都返回 `false`。需要管理临时状态或读取 Context 时，在 `MemoCard` 组件中调用 Hooks。需要随 Markdown 保存的值则用 `updateAttributes` 更新。
+
+本页的自定义便签和[在线演示](../playground/)共用一个组件，提供七个色点，支持 `red`、`orange`、`yellow`、`green`、`blue`、`purple` 和 `pink`。省略 `color` 或填写其他值时显示黄色。自定义样式时，可以用 `[data-md-editor-container="memo"]` 选中便签。
 
 ### 容器属性
 
@@ -151,4 +224,4 @@ export function Report() {
 - `CustomBlockRenderProps` 提供 `id`、`theme`、`editable` 和 `remove()`。确认弹窗可以稍后再调用 `remove()`。如果节点已经失效或切为只读，它会返回 `false`。
 - 组件内可放置独立的编辑器。外层应用若在捕获阶段监听粘贴等事件，可用 `target.closest('[data-md-editor-custom-block]')` 跳过块内交互。
 - 外层 JSON、Markdown 和整块复制只传递引用。内容、权限和保存策略由应用管理。需要在撤销后恢复的数据，应按 ID 保存在组件之外。
-- 每个编辑器独立注册。省略配置或传空数组时，引用按普通 Markdown 加载。块类型、语法和容器的 `getTitle` 在创建时确定。重新渲染可以更新引用块的视图和操作回调。变更类型集合时，先保存再用新的 React `key` 重建实例。
+- 每个编辑器独立注册。省略配置或传空数组时，引用按普通 Markdown 加载。块类型、语法、容器的 `getTitle` 和是否启用自定义外观在创建时确定。可以在重新渲染时更新已有的 `render` 回调。变更类型集合或切换容器的渲染方式时，先保存再用新的 React `key` 重建实例。

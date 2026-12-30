@@ -16,6 +16,10 @@ function firstRow(block: Element): Element | null {
         return block.firstElementChild && firstRow(block.firstElementChild)
     }
     if (block.matches(`${textRows}, label, hr`)) return block
+    if (block.matches('.node-customContainer')) {
+        const first = block.querySelector('[contenteditable="false"], .md-editor-custom-container-body')
+        return first?.matches('[contenteditable="false"]') ? first : null
+    }
 
     return block.querySelector(
         ':scope > .md-editor-code-toolbar, :scope > .md-editor-diagram-toolbar, ' +

@@ -1,65 +1,65 @@
-.md-editor-content .md-editor-custom-container[data-md-editor-container='memo'] {
-  /* Attribute pairs are space-separated. Match a complete pair regardless of its position. */
-  &[data-md-editor-container-attrs~='color="red"'] {
+.memo-card {
+  padding: 0.75rem 1rem;
+  padding-inline-start: var(--md-editor-child-inset, 1rem);
+  border: 1px solid var(--memo-border, light-dark(#f1da8d, #665537));
+  border-radius: 0.5rem;
+  background: var(--memo-paper, light-dark(#fff9df, #332d20));
+
+  &[data-color='red'] {
     --memo-paper: light-dark(#fff1f0, #382326);
     --memo-border: light-dark(#ffbcb6, #794146);
     --memo-ink: light-dark(#b42318, #ffaaa5);
   }
 
-  &[data-md-editor-container-attrs~='color="orange"'] {
+  &[data-color='orange'] {
     --memo-paper: light-dark(#fff4e7, #392a20);
     --memo-border: light-dark(#ffcb90, #80512e);
     --memo-ink: light-dark(#a44108, #ffbb7a);
   }
 
-  &[data-md-editor-container-attrs~='color="green"'] {
+  &[data-color='green'] {
     --memo-paper: light-dark(#eaf9ef, #1c3127);
     --memo-border: light-dark(#a5dfb9, #39664b);
     --memo-ink: light-dark(#13683d, #85dfaa);
   }
 
-  &[data-md-editor-container-attrs~='color="blue"'] {
+  &[data-color='blue'] {
     --memo-paper: light-dark(#edf5ff, #1b2b41);
     --memo-border: light-dark(#accdf9, #3b5d86);
     --memo-ink: light-dark(#1559bf, #9dc8ff);
   }
 
-  &[data-md-editor-container-attrs~='color="purple"'] {
+  &[data-color='purple'] {
     --memo-paper: light-dark(#f4f0ff, #2e2541);
     --memo-border: light-dark(#cfbcff, #624c89);
     --memo-ink: light-dark(#6736ad, #ccadff);
   }
 
-  &[data-md-editor-container-attrs~='color="pink"'] {
+  &[data-color='pink'] {
     --memo-paper: light-dark(#fff0f6, #392231);
     --memo-border: light-dark(#f9bad7, #7a3f60);
     --memo-ink: light-dark(#a52b65, #ffa7d0);
   }
 
-  background: var(--memo-paper, light-dark(#fff9df, #332d20));
-  border-color: var(--memo-border, light-dark(#f1da8d, #665537));
-
-  & .md-editor-custom-container-header {
+  & .memo-header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+    margin-block-end: 0.375rem;
     color: var(--memo-ink, light-dark(#865500, #ffda7b));
+  }
+
+  & .memo-title {
+    font-weight: 600;
     overflow-wrap: anywhere;
   }
 
   & .memo-colors {
-    display: none;
+    display: flex;
     margin-inline-start: auto;
     flex-wrap: wrap;
     user-select: none;
-  }
-}
-
-.md-editor-content[contenteditable='true'] [data-md-editor-container='memo'] .md-editor-custom-container-header {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.5rem;
-
-  & .memo-colors {
-    display: flex;
   }
 
   & .memo-colors button {

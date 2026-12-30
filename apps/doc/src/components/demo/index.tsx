@@ -39,7 +39,7 @@ import DocumentNavigation from '../document-navigation'
 import DocumentSidebar from '../document-sidebar'
 import OutlineMenu, { OutlineProgress, withOutlineFragments, type PlaygroundOutlineItem } from '../outline-menu'
 import { replaceRichDocument, richDraft } from './editor-markdown'
-import { memo, memoColors } from './memo'
+import { memo } from './memo'
 import SaveStatus from './save-status'
 import type { SourceEditorHandle } from './source-editor'
 import './style.css'
@@ -1080,7 +1080,6 @@ export default function Demo() {
                   editable={editable && active && !sourceVisible}
                   onCreate={({ editor }) => {
                     if (currentSelection.current === entry.selection && !editor.isDestroyed && editor.view.dom.isConnected) {
-                      editor.registerPlugin(memoColors)
                       const initial = { text: entry.markdown, richMarkdown: editor.getMarkdown() }
                       setPreparedEditor({ article: entry, instance: editor, initial })
                     }

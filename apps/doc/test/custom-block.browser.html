@@ -9,7 +9,7 @@
   import { createContext, createElement as h, useContext } from 'react'
   import { createRoot } from 'react-dom/client'
   import Editor, { insertCustomBlock } from '@dingshaohuax/md-editor'
-  import { memo, memoColors } from '../src/components/demo/memo'
+  import { memo } from '../src/components/demo/memo'
 
   const root = createRoot(document.querySelector('#root'))
   const result = document.querySelector('output')
@@ -56,6 +56,88 @@
       h(Editor, { defaultValue: original, onCreate: ({ editor }) => { plain = editor } })))
   }
 
+  function copyBlock(editor, pos) {
+    editor.commands.setNodeSelection(pos)
+    editor.view.focus()
+    const data = new DataTransfer()
+    editor.view.dom.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }))
+    return data
+  }
+
+  async function testContainers() {
+    let panel
+    function Review({ attrs, children, editable, theme }) {
+      return h('section', null,
+        h('header', { contentEditable: false, 'data-review': '' },
+          [secret, useContext(Votes), attrs.tone, editable, theme].join(' ')),
+        h('div', { 'data-review-body': '' }, children))
+    }
+    const customBlocks = [
+      memo,
+      { name: 'extra', label: 'Default heading', content: 'markdown' },
+      { name: 'review', label: 'Review', content: 'markdown',
+        render(props) { panel = props; return h(Review, props) } },
+    ]
+    const review = ':::review{id="001233" tone="warm" future-key="新 值"}\nBody\n:::'
+    const rest = [
+      ':::extra\nDefault body\n:::',
+      ':::memo\nFirst\n:::',
+      ':::memo{id="001" title="Test" color="red"}\n**Second**\n:::',
+      'After',
+    ].join('\n\n')
+    const before = review + '\n\n' + rest
+    const show = (editable, theme, votes, onCreate) => root.render(
+      h(Votes.Provider, { key: 'containers', value: votes },
+        h(Editor, { customBlocks, theme, editable, defaultValue: before, onCreate })))
+    const notes = await new Promise(resolve => show(true, 'light', 1, ({ editor }) => resolve(editor)))
+    await frame()
+    const { dom } = notes.view
+    const heading = () => dom.querySelector('[data-review]')?.textContent
+    const body = () => dom.querySelector('[data-review-body] p')
+    const blue = () => dom.querySelectorAll('.memo-colors')[1]?.querySelector('[aria-label="蓝色"]')
+    check(heading() === secret + ' 1 warm true light' && body()?.isContentEditable, 'Container props or context')
+    check(dom.textContent.includes('Default heading') && dom.textContent.includes('Default body') &&
+      notes.getMarkdown() === before, 'Default container mixed with React views')
+
+    blue().click()
+    await frame()
+    check(notes.getMarkdown() === before.replace('color="red"', 'color="blue"'), 'Recolor changed other content')
+    check(blue().ariaPressed === 'true', 'Selected color out of sync')
+    check(notes.commands.undo() && notes.getMarkdown() === before, 'Recolor undo')
+    await frame()
+    check(panel.updateAttributes({ tone: 1 }) === false && notes.getMarkdown() === before, 'Invalid attribute accepted')
+    const originalBody = body()
+    const previous = panel
+    check(panel.updateAttributes({ tone: 'cool' }) === true, 'Attribute update failed')
+    await frame()
+    check(body() === originalBody && heading() === secret + ' 1 cool true light' &&
+      notes.getMarkdown() === before.replace('tone="warm"', 'tone="cool"'), 'Attribute update lost sibling data')
+    check(!previous.remove() && !previous.updateAttributes({ tone: 'stale' }), 'Stale action changed the block')
+    check(notes.commands.undo() && notes.getMarkdown() === before, 'Attribute undo')
+    await frame()
+
+    notes.commands.setTextSelection(notes.view.posAtDOM(body(), 0))
+    notes.commands.insertContent('Edited ')
+    const edited = before.replace('Body', 'Edited Body')
+    check(body().textContent === 'Edited Body' && notes.getMarkdown() === edited, 'Container body editing')
+    const data = copyBlock(notes, 0)
+    const html = data.getData('text/html')
+    check(data.getData('text/plain') === review.replace('Body', 'Edited Body') && html.includes('Edited Body') &&
+      !html.includes(secret) && !html.includes('data-review'), 'Copied React UI or lost body')
+
+    show(false, 'dark', 2)
+    await frame()
+    await frame()
+    check(!dom.querySelector('.memo-colors') && body() === originalBody && !body().isContentEditable, 'Read-only controls or body')
+    check(heading() === secret + ' 2 warm false dark' && panel.updateAttributes({ tone: 'cool' }) === false &&
+      panel.remove() === false && notes.getMarkdown() === edited, 'Read-only container actions or stale context')
+    show(true, 'light', 3)
+    await frame()
+    await frame()
+    check(panel.remove() === true && notes.getMarkdown() === rest, 'Container removal changed siblings')
+    check(notes.commands.undo() && notes.getMarkdown() === edited, 'Container removal undo')
+  }
+
   try {
     render(true, 'light', 1)
     for (let i = 0; i < 120 && !(inner && plain && outer); i++) await frame()
@@ -78,10 +160,7 @@
     check(dom.querySelector('section[data-theme=dark] button').textContent === 'Votes 2', 'Theme or context stale')
     check(inner.commands.undo() && !updates && inner.state.doc.textContent === secret, 'Nested history leaked')
     const pos = outer.state.doc.firstChild.nodeSize
-    outer.commands.setNodeSelection(pos)
-    outer.view.focus()
-    const data = new DataTransfer()
-    dom.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }))
+    const data = copyBlock(outer, pos)
     const html = data.getData('text/html')
     check(data.getData('text/plain') === marker && html.includes(marker), 'Copy lost reference')
     check(![html, JSON.stringify(outer.getJSON()), outer.getMarkdown()].join('').includes(secret), 'View leaked')
@@ -118,23 +197,7 @@
       'Empty read-only view added space')
     check(outer.getMarkdown() === saved && focusCount === 1, 'Unexpected document edit or focus')
 
-    const notes = await new Promise(resolve => root.render(h(Editor, {
-      customBlocks: [memo],
-      defaultValue: ':::memo\nFirst\n:::\n\n:::memo{id="001" title="Test" color="red"}\n**Second**\n:::',
-      onCreate: ({ editor }) => {
-        editor.registerPlugin(memoColors)
-        resolve(editor)
-      },
-    })))
-    const before = notes.getMarkdown()
-    const second = () => notes.view.dom.querySelectorAll('.memo-colors')[1]
-    second().querySelector('[aria-label="蓝色"]').click()
-    check(notes.getMarkdown() === before.replace('color="red"', 'color="blue"'), 'Recolor changed other content')
-    check(second().querySelector('[aria-label="蓝色"]').ariaPressed === 'true', 'Selected color out of sync')
-    check(notes.commands.undo() && notes.getMarkdown() === before, 'Recolor undo')
-    notes.setEditable(false)
-    second().querySelector('[aria-label="蓝色"]').click()
-    check(!second().offsetHeight && notes.getMarkdown() === before, 'Read-only palette')
+    await testContainers()
     result.value = 'Passed'
   } catch (error) {
     result.value = error.message
