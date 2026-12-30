@@ -33,6 +33,8 @@ export function isBlockPadding(target: Element) {
 // posAtCoords can return an adjacent node for an atom, or the first paragraph for a container header.
 export function customBlockPosition(view: EditorView, target: Element) {
     const header = containerFrame(target)
+    // 穿过正文与手柄之间的留白时，沿用 Tabs 的坐标定位，避免切换到外层容器。
+    if (header && target.querySelector('.md-editor-custom-container-body')) return
     const frame = header ? header.closest('.md-editor-custom-container') : target.closest('.node-customBlock')
     if (!frame || (!header && frame.parentElement !== view.dom)) return
     const pos = view.posAtDOM(frame, 0) - (header ? 1 : 0)

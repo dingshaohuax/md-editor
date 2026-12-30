@@ -276,6 +276,22 @@ test('React container wrappers place the caret in the body and keep the border a
     assert.equal(view.state.selection.node, container)
 })
 
+test('crossing React container padding towards a child handle keeps coordinate targeting', () => {
+    const { view, target, start } = mountContainer('customContainer', [paragraph('inside')])
+    const shell = element('section', element('.node-customContainer', target))
+    shell.querySelector = target.querySelector
+    let handlePos, pointerX
+    const plugin = createBlockMenuPlugin({ hasAttribute: () => false }, {
+        updateTarget(_, pos) { handlePos = pos },
+    }, x => { pointerX = x })
+    const move = target => plugin.props.handleDOMEvents.mousemove(view, { target, clientX: 35, clientY: 70 })
+    assert.equal(move(shell), false)
+    assert.equal(pointerX, 35)
+    assert.equal(handlePos, undefined)
+    assert.equal(move(element('span', shell)), true)
+    assert.equal(handlePos, start - 1)
+})
+
 test('the nested callout border and title select the callout, leaving header buttons alone', () => {
     const { view, target, container } = mountContainer('callout', [paragraph('inside')])
     const header = target.querySelector(':scope > .md-editor-callout-header')
