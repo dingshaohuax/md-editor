@@ -1,4 +1,4 @@
-import { Node, encodeHtmlEntities } from '@tiptap/react'
+import { Node, decodeHtmlEntities, encodeHtmlEntities } from '@tiptap/react'
 import { closeHistory } from '@tiptap/pm/history'
 import { NodeSelection } from '@tiptap/pm/state'
 import { createMediaCaretPlugin } from './media-caret.ts'
@@ -74,7 +74,7 @@ function createMediaExtension(kind: MediaKind) {
             name: kind,
             level: 'inline',
             start: (source) => source.search(tagStart),
-            tokenize: (source) => tokenizeMedia(source, kind),
+            tokenize: (source) => tokenizeMedia(source, kind, decodeHtmlEntities),
         },
 
         parseMarkdown(token, helpers) {

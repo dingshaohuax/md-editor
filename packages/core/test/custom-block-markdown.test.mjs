@@ -67,6 +67,32 @@ test('source scanning matches the editor across Markdown contexts and discarded 
   assert.equal(matches[1].from, source.indexOf('\r\n:::issue\r\n\r\n:::issue{#1}') + 2)
 })
 
+test('a discarded link definition cannot lend its target to the next identical marker', t => {
+  const editor = createEditor(t, 'Document')
+  for (const newline of ['\n', '\r\n']) {
+    const prefix = ['[a]: url', '[a]:', ':::issue', '', ''].join(newline)
+    const source = prefix + ':::issue'
+    const [block] = parseMarkdownBlocks(source, [issue])
+    assert.equal(block.from, prefix.length)
+    assert.equal(block.to, source.length)
+    assert.deepEqual(scanCustomBlockLines(editor, source), [{ line: 4, ref: { kind: 'issue', attributes: {} } }])
+    const custom = { name: 'ref', parse: line => line === '[a]:' ? {} : null, serialize: () => '[a]:' }
+    assert.equal(parseMarkdownBlocks(prefix + '[a]:', [custom])[0].from, prefix.length)
+  }
+})
+
+test('inline delimiters in adjacent block attributes stay local to their own line', t => {
+  for (const title of ['a*b', '*', '_', '`', '~']) {
+    const marker = `:::issue{title="${title}"}`
+    const source = [marker, marker, marker, '`example', ':::issue', 'end`'].join('\n')
+    const editor = createEditor(t, source)
+    assert.deepEqual(editor.getJSON().content.map(node => node.type), ['customBlock', 'customBlock', 'customBlock', 'paragraph'])
+    assert.deepEqual(parseMarkdownBlocks(source, [issue]).map(block => block.attrs), [{ title }, { title }, { title }])
+    assert.deepEqual(scanCustomBlockLines(editor, source).map(block => block.line), [0, 1, 2])
+    roundTrip(editor)
+  }
+})
+
 test('standalone scanning respects editor list continuations and task boundaries', t => {
   const definitions = [memo, issue]
   const source = [

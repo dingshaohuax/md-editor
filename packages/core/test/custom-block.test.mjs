@@ -89,7 +89,7 @@ test('container creation can cancel or become invalid without inserting a stale 
     const memo = { name: 'memo', label: '便签', content: 'markdown' }
     const { editor, registry, onUpdate } = setup(t, 'text', [memo])
     const { doc } = editor.state
-    for (const value of [null, { id: 1 }, { 'bad key': 'x' }, { title: 'a\nb' }]) {
+    for (const value of [null, { id: 1 }, { 'bad key': 'x' }, { title: 'a\nb' }, new Date(), new Map(), Promise.resolve({})]) {
         registry.updateCallbacks([{ ...memo, create: () => value }])
         assert.equal(insertCustomBlock(editor, 'memo'), false)
     }

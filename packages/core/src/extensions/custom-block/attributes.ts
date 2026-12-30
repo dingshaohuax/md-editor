@@ -3,7 +3,9 @@ export type CustomBlockRef = { kind: string; attributes: CustomBlockAttributes }
 type BlockOpening = { length: number; width: number; attrs: CustomBlockRef }
 
 export function validBlockAttributes(value: unknown): value is CustomBlockAttributes {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+    if (!value || typeof value !== 'object') return false
+    const prototype = Object.getPrototypeOf(value)
+    if (prototype !== Object.prototype && prototype !== null) return false
     return Object.entries(value).every(([key, item]) =>
         /^[A-Za-z][\w-]*$/.test(key) && typeof item === 'string' && !/[\0\r\n]/.test(item))
 }

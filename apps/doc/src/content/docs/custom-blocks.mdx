@@ -288,11 +288,15 @@ export const customBlocks: CustomBlockDefinition[] = [
 ```
 
 - **新建**　`create()` 同步返回初始属性，返回字符串相当于设置 `id`，返回 `null` 取消插入。未配置时使用 `{}`。显式传入属性和粘贴已有块都会跳过它。
-- **复制**　`onDuplicate(attrs)` 接收原块的只读属性，返回副本的**完整属性**。省略某个键就能删除它，返回 `{}` 清空全部属性。未配置或返回 `undefined` 时保留原属性。正文始终保留。
+- **复制**　`onDuplicate(attrs)` 接收原块的只读属性，同步返回副本的**完整属性**。省略某个键就能删除它，返回 `{}` 清空全部属性。未配置或返回 `undefined` 时保留原属性。正文始终保留。
+
+回调返回的属性应是值为字符串的普通对象。返回 `Promise`、`Map` 或 `Date` 会取消本次操作。
 
 ### 复制和移动的区别
 
 菜单和快捷键的「复制」只写入剪贴板。粘贴或拖拽生成副本时，编辑器对每个完整的自定义块分别调用一次 `onDuplicate`。如果回调返回非法属性，或自定义单行格式无法保存这些属性，编辑器会取消整次粘贴。粘贴成功后只需撤销一次就能移除全部副本。
+
+如果选区从便签正文延伸到外面的段落，或从外面延伸到便签内部，粘贴时只保留选中的正文和格式，不会复制这张便签的外壳和编号。选区中间完整选中的块仍按整块复制处理。
 
 剪切带有 `onDuplicate` 的块时，编辑器会在剪贴板的 HTML 中添加一次性标记。只有原编辑器实例能识别它，标记不会写入 Markdown。即使两个编辑器打开了同一份文档，跨实例粘贴也按复制处理。
 
@@ -308,7 +312,7 @@ export const customBlocks: CustomBlockDefinition[] = [
 | 跨编辑器粘贴，或剪贴板丢失 HTML 标记 | 是 | 生成新编号 |
 | 撤销粘贴后重做 | 否 | 恢复上次粘贴时的编号 |
 
-**原编辑器中的任何撤销或重做都会使待用的剪切标记失效**，即使撤销的是其他编辑操作。重做剪切也不会恢复标记。此后手动粘贴这份内容时，编辑器按复制处理。
+**撤销、重做或替换整篇文档（如调用 `setContent`）都会使待用的剪切标记失效。** 即使撤销的是其他编辑操作，标记也会失效。重做剪切不会恢复标记。此后手动粘贴这份内容时，编辑器按复制处理。普通输入和移动光标会保留标记。
 
 读取 Markdown、React 重新渲染、撤销和重做本身都不会调用 `create` 或 `onDuplicate`。
 
@@ -380,3 +384,9 @@ serializeMarkdownBlock({ name: 'memo', content: ':::tip\n确认日期\n:::' })
 使用[自定义单行格式](#单行块配置)时，把同一组带 `parse` 和 `serialize` 的定义传给 `parseMarkdownBlocks(source, definitions)` 和 `serializeMarkdownBlock(block, definitions)`。省略第二个参数时，序列化使用标准的 `:::name` 语法。
 
 无效块名、非法属性或无法按指定格式还原的块会在序列化时抛出异常。这个入口还导出 `MarkdownBlockDefinition`（注册定义）、`MarkdownBlock`（序列化输入）、`ParsedMarkdownBlock`（解析结果）和 `CustomBlockAttributes`（属性）类型。
+
+## 从 0.0.20 升级到 0.0.21
+
+- **保存 Markdown 的应用**　如果旧文档使用 `:::issue{BUG-42}` 之类的自定义格式，保留原有的 `parse` 和 `serialize`，或先把标记转换成 `:::issue{#BUG-42}` 再切换到默认语法。
+- **保存 Tiptap JSON 的应用**　在加载旧数据前，将单行块（`type: 'customBlock'`）的 `node.attrs.id` 移到 `node.attrs.attributes.id`，保留 `node.attrs.kind`。容器块的结构未变。业务组件仍可直接用 `attrs.id`，单行块的 `render` 也可直接读取 `id`。
+- **单行块注册配置**　移除 `unique`。同一编号现在可以出现多次，需要限制重复时由应用自行检查。编号也可以省略，使用 `id` 前请处理 `undefined` 的情况。

@@ -1,17 +1,16 @@
 import { Markdown, type MarkdownExtensionOptions } from '@tiptap/markdown'
-import { InputRule } from '@tiptap/react'
+import { decodeHtmlEntities, InputRule } from '@tiptap/react'
 import { Marked, Tokenizer, type Tokens } from 'marked'
 import { attachmentTitle } from './attachment-markdown.ts'
 import { containerTokenizer, customBlockLexer, escapeCustomBlockLiterals } from './custom-block/markdown.ts'
 import { getCustomBlockRegistry } from './custom-block/registry.ts'
 import { tokenizeEmphasis } from './emphasis-markdown.ts'
-import { tokenizeSizedImage } from './image-markdown.ts'
 import { inlineCaret } from './inline-caret.ts'
 import { inlineContext, isPlainTextRange, protectInlineLiterals } from './inline-input.ts'
 import { serializeEditorInlineMarkdown } from './inline-math.ts'
 import { orderedOpening } from './markdown-lists.ts'
 import { MediaListLexer, renderListItemMarkdown } from './media-list-markdown.ts'
-import { tokenizeMedia } from './media-markdown.ts'
+import { mediaHtml } from './media-markdown.ts'
 import { escapeLiteralTabs } from './tabs.ts'
 
 const inlineMarks: Record<string, string[]> = {
@@ -84,14 +83,7 @@ const EditorMarkdown = Markdown.extend<MarkdownExtensionOptions>({
                     if (start > 0 && this.link(src.slice(start))?.title === attachmentTitle) return undefined
                     return url
                 },
-                html(src) {
-                    const content = src.replace(/^ {0,3}/, '')
-                    const image = tokenizeSizedImage(content)
-                    // A sized image followed by a Markdown line break belongs to the paragraph.
-                    if (image && /^(?: {2,}|\\)\n/.test(content.slice(image.raw.length))) return undefined
-                    if (tokenizeMedia(content)) return undefined
-                    return false
-                },
+                html: source => mediaHtml(source, decodeHtmlEntities),
                 del(src, maskedSrc, previousCharacter) {
                     if (!src.startsWith('~~')) return false
 

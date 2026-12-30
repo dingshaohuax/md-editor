@@ -1,5 +1,5 @@
 import type { Editor } from '@tiptap/react'
-import type { Lexer, Token, TokenizerExtension, Tokens } from 'marked'
+import { Lexer, type MarkedOptions, type Token, type TokenizerExtension, type Tokens } from 'marked'
 import { containerLines, containerStart, containerWidth } from '../markdown-container.ts'
 import { blockOpening, readBlockOpening, serializeBlockOpening, type CustomBlockAttributes, type CustomBlockRef } from './attributes.ts'
 import { getCustomBlockRegistry } from './registry.ts'
@@ -56,12 +56,13 @@ export function serializeContainer(name: string, attrs: CustomBlockAttributes, b
 
 // Look only at root paragraphs after Marked has resolved lists, quotes, code and
 // other containers. A block tokenizer would run again inside every container.
-function* singleLineBlocks(paragraph: Tokens.Paragraph, registry: BlockSyntax) {
+function* singleLineBlocks(paragraph: Tokens.Paragraph, registry: BlockSyntax, lexer: Pick<Lexer, 'inlineTokens'>) {
     const lines = paragraph.text.split('\n')
     const source = paragraph.raw.startsWith(paragraph.text) ? lines : paragraph.raw.split('\n')
-    const inline = paragraph.tokens
+    let inline = paragraph.tokens
     let index = 0
     let start = 0
+    let previousBlock = false
     let offset = 0
     let line = 0
     for (const text of lines) {
@@ -76,11 +77,18 @@ function* singleLineBlocks(paragraph: Tokens.Paragraph, registry: BlockSyntax) {
             start += inline[index++].raw.length
         }
         const type = inline[index]?.type
-        const literal = type === 'codespan' || (start < offset && type !== 'text')
-        if (!literal && text === source[line]) {
-            const ref = registry.parse(text)
-            if (ref) yield { line, text, offset, ref }
+        const spanning = start < offset && type !== 'text'
+        const literal: boolean = spanning ? !previousBlock : type === 'codespan'
+        const ref: CustomBlockRef | null = !literal && text === source[line] ? registry.parse(text) : null
+        if (ref) yield { line, text, offset, ref }
+        else if (previousBlock && spanning) {
+            // A delimiter inside a block attribute consumed part of the next
+            // paragraph. Re-read that paragraph with its real opening delimiters.
+            inline = lexer.inlineTokens(paragraph.text.slice(offset))
+            index = 0
+            start = offset
         }
+        previousBlock = !!ref
         line++
         offset += text.length + 1
     }
@@ -100,7 +108,7 @@ export function customBlockLexer(Base: typeof Lexer, registry: BlockSyntax): typ
                     continue
                 }
                 let from = 0
-                for (const { text, offset, ref } of singleLineBlocks(token as Tokens.Paragraph, registry)) {
+                for (const { text, offset, ref } of singleLineBlocks(token as Tokens.Paragraph, registry, this)) {
                     if (from < offset) appendParagraph(token.text.slice(from, offset - 1))
                     result.push({ type: 'customBlock', raw: text, attrs: ref })
                     from = offset + text.length + 1
@@ -113,9 +121,8 @@ export function customBlockLexer(Base: typeof Lexer, registry: BlockSyntax): typ
     }
 }
 
-// Marked normalizes newlines and can discard repeated link definitions. Match
-// tokens in order, then use original line boundaries for lossless source ranges.
-export function scanBlockSources(text: string, registry: BlockSyntax, lex: (source: string) => Token[]) {
+// Track consumed source, then map normalized lines back to the original newlines.
+export function scanBlockSources(text: string, registry: BlockSyntax, options: MarkedOptions) {
     const starts = [0]
     const source = text.replace(/\r\n?|\n/g, (ending, offset) => {
         starts.push(offset + ending.length)
@@ -124,32 +131,36 @@ export function scanBlockSources(text: string, registry: BlockSyntax, lex: (sour
     const lines = source.split('\n')
     const end = (line: number) => starts[line] + lines[line].length
     const matches: { line: number; ref: CustomBlockRef; from: number; to: number; content?: string }[] = []
+    // Observe the actual start of each root token. If Marked discards a repeated
+    // link definition, the next attempt overwrites the same unused index.
+    const offsets: number[] = []
+    const track: TokenizerExtension['tokenizer'] = function (rest, tokens) {
+        if (tokens === this.lexer.tokens) offsets[tokens.length] = source.length - rest.length
+        return undefined
+    }
+    const extensions = options.extensions ?? { renderers: {}, childTokens: {} }
+    const lexer = new Lexer({
+        ...options,
+        extensions: { ...extensions, block: [track, ...(extensions.block ?? [])] },
+    })
     let cursor = 0
     let start = 0
-    for (const token of lex(source)) {
-        let at = source.indexOf(token.raw, cursor)
-        // A dropped link definition may itself contain the next block's text.
-        while (at > cursor && source[at - 1] !== '\n') at = source.indexOf(token.raw, at + 1)
-        // Marked can reconstruct a blockquote containing a list with different
-        // characters. It still consumes raw.length characters from the source.
-        if (at < 0 && token.type === 'blockquote') at = cursor
-        if (at < 0) break
-        if (at > cursor) start += source.slice(cursor, at).split('\n').length - 1
-        cursor = at + token.raw.length
-        const next = start + source.slice(at, cursor).split('\n').length - 1
+    for (const [tokenIndex, token] of lexer.lex(source).entries()) {
+        if (token.type !== 'customContainer' && token.type !== 'paragraph') continue
+        start += source.slice(cursor, offsets[tokenIndex]).split('\n').length - 1
+        cursor = offsets[tokenIndex]
         if (token.type === 'customContainer') {
-            const last = token.raw.endsWith('\n') ? next - 1 : next
+            const last = start + token.raw.trimEnd().split('\n').length - 1
             matches.push({
                 line: start, ref: token.attrs, from: starts[start], to: end(last),
                 content: text.slice(starts[start + 1], end(last - 1)),
             })
-        } else if (token.type === 'paragraph') {
-            for (const { line, text, ref } of singleLineBlocks(token as Tokens.Paragraph, registry)) {
+        } else {
+            for (const { line, text, ref } of singleLineBlocks(token as Tokens.Paragraph, registry, lexer)) {
                 const index = start + line
                 if (lines[index] === text) matches.push({ line: index, ref, from: starts[index], to: end(index) })
             }
         }
-        start = next
     }
     return matches
 }
@@ -160,7 +171,7 @@ export function scanCustomBlockLines(
 ): ({ line: number; ref: CustomBlockRef } | { line: number; container: string })[] {
     const markdown = editor.markdown
     if (!registry || !markdown) return []
-    const matches = scanBlockSources(text, registry, source => markdown.instance.lexer(source))
+    const matches = scanBlockSources(text, registry, markdown.instance.defaults)
     return matches.map(({ line, ref, from, to, content }) => content === undefined
         ? { line, ref }
         : { line, container: text.slice(from, to).replace(/\r\n?/g, '\n') })

@@ -5,6 +5,7 @@ import { createBlockSyntax, validateBlockName, type MarkdownBlockDefinition } fr
 import { calloutContainer, tabsContainer } from './extensions/markdown-container.ts'
 import { listBoundaries } from './extensions/markdown-lists.ts'
 import { mathBlockTokenizer } from './extensions/math-block/markdown.ts'
+import { mediaHtml, tokenizeMedia } from './extensions/media-markdown.ts'
 
 export type { CustomBlockAttributes, MarkdownBlockDefinition }
 
@@ -28,9 +29,15 @@ export type ParsedMarkdownBlock = MarkdownBlock & {
 export function parseMarkdownBlocks(markdown: string, definitions: readonly MarkdownBlockDefinition[]): ParsedMarkdownBlock[] {
     if (!definitions.length) return []
     const syntax = createBlockSyntax(definitions)
-    const marked = new Marked({ extensions: [calloutContainer, tabsContainer, mathBlockTokenizer, listBoundaries] })
+    const marked = new Marked({
+        tokenizer: { html: mediaHtml },
+        extensions: [
+            calloutContainer, tabsContainer, mathBlockTokenizer, listBoundaries,
+            { name: 'media', level: 'inline', tokenizer: source => tokenizeMedia(source) },
+        ],
+    })
     if (syntax.containers.size) marked.use({ extensions: [containerTokenizer(syntax.containers)] })
-    const matches = scanBlockSources(markdown, syntax, source => marked.lexer(source))
+    const matches = scanBlockSources(markdown, syntax, marked.defaults)
     return matches.map(({ ref, from, to, content }) => {
         const block = { name: ref.kind, attrs: ref.attributes, raw: markdown.slice(from, to), from, to }
         return content === undefined ? block : { ...block, content }

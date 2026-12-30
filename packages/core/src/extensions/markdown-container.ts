@@ -1,3 +1,5 @@
+import { orderedOpening } from './markdown-lists.ts'
+
 export const calloutLabels = {
     note: 'Note',
     tip: 'Tip',
@@ -36,23 +38,31 @@ export function containerWidth(body: string, minimum = 3) {
     return minimum
 }
 
-// A fence can start directly after a list marker. Ignore literal container examples until it closes.
+// Fences may start after a list marker or on a continuation line. Their
+// three-space indentation allowance is relative to the list item's content.
 export function* containerLines(source: string): Generator<ContainerLine> {
-    let code: { fence: string, maxIndent: number } | undefined
-    const lines = /^( *)((?:[-+*]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,}|:{3,}|@tab(?::active)?)([^\n]*)/gm
-    for (const line of source.matchAll(lines)) {
-        const [, indent, list, marker, rest] = line
+    let listIndent = 0
+    let code = ''
+    for (const line of source.matchAll(/^( *)(\S[^\n]*)/gm)) {
+        const [, indent, text] = line
         if (code) {
-            if (!list && indent.length <= code.maxIndent && marker.startsWith(code.fence) && !rest.trim()) code = undefined
+            if (indent.length <= listIndent + 3 && text.startsWith(code) && /^(?:`+|~+)\s*$/.test(text)) code = ''
             continue
         }
-        if (indent.length > 3) continue
+        if (indent.length < listIndent) listIndent = 0
+        if (indent.length > listIndent + 3) continue
+        const list = orderedOpening.exec(text) ?? /^[-+*][ \t]+/.exec(text)
+        if (list) listIndent = indent.length + list[0].length
+
+        const match = /^(`{3,}|~{3,}|:{3,}|@tab(?::active)?)([^\n]*)/.exec(list ? text.slice(list[0].length) : text)
+        if (!match) continue
+        const [, marker, rest] = match
         if (marker[0] === '`' || marker[0] === '~') {
             if (marker[0] === '`' && rest.includes('`')) continue
-            code = { fence: marker, maxIndent: list ? indent.length + list.length + 3 : 3 }
+            code = marker
             continue
         }
-        if (list) continue
+        if (list || indent.length > 3) continue
         const title = rest.trim()
         if (marker[0] === ':' ? title && title !== 'tabs' : !/^[ \t]+\S/.test(rest)) continue
         yield { index: line.index, end: line.index + line[0].length, indent, marker, title }

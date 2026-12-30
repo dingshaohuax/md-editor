@@ -131,6 +131,26 @@ test('a complete container copies as Markdown while a text selection keeps nativ
   assert.equal(props.handleDOMEvents.copy(view, new Event('copy')), false)
 })
 
+test('pasting part of a container keeps the selected body without copying its ID', t => {
+  const { editor, props, view } = setup(t, 'before\n\n:::memo{#17}\n**abc**\n:::\n\nafter', [
+    { ...memo, onDuplicate: () => assert.fail('partial container') },
+  ])
+  for (const [from, to, expected] of [
+    [11, 17, 'before**bc**\n\na'],
+    [6, 12, 'beforee\n\n**ab**'],
+    [11, 13, 'before**bc**'],
+  ]) {
+    const { doc } = editor.state
+    const selected = TextSelection.create(doc, from, to).content()
+    const pasted = props.transformPasted(selected, view, false)
+    view.dispatch(editor.state.tr.setSelection(TextSelection.create(doc, 7)))
+    assert.equal(props.handlePaste(view, {}, pasted), false)
+    view.dispatch(editor.state.tr.replaceSelection(pasted))
+    assert.equal(editor.getMarkdown(), expected + '\n\n:::memo{id="17"}\n**abc**\n:::\n\nafter')
+    assert.ok(editor.commands.undo())
+  }
+})
+
 function containerHTML(attrs = { 'data-md-editor-container': 'memo' }) {
   const text = nodeValue => ({ nodeType: 3, nodeName: '#text', nodeValue })
   function element(selector, ...children) {
@@ -295,6 +315,9 @@ test('paste uses the latest hooks, rejects invalid output atomically and skips p
   assert.ok(props.handlePaste(view, {}, slice))
   assert.equal(editor.state.doc, doc)
   assert.equal(calls, 1)
+  registry.updateCallbacks([memo, { ...poll, onDuplicate: async () => ({ id: 'new' }) }])
+  assert.ok(props.handlePaste(view, {}, slice))
+  assert.equal(editor.state.doc, doc)
   registry.updateCallbacks([memo, poll])
   assert.equal(props.handlePaste(view, {}, slice), false)
   const target = setup(t, 'doc', [{
@@ -427,6 +450,24 @@ test('menu cut tokens are inactive before deletion and expire on undo', t => {
   pasteAtEnd()
   assert.equal(calls, 3)
   assert.equal(editor.state.doc.lastChild.attrs.attributes.id, '3')
+})
+
+test('ordinary edits keep a cut token but replacing the document expires it', t => {
+  const source = ':::memo{#17}\nBody\n:::\n\nEnd'
+  const clipboardData = transfer()
+  clipboardData.setData('text/html', '<div data-md-editor-cut="token"></div>')
+  for (const reload of [false, true]) {
+    const { editor, view, props } = setup(t, source, [
+      { ...memo, onDuplicate: () => ({ id: 'copy' }) },
+    ])
+    const selection = NodeSelection.create(editor.state.doc, 0)
+    view.dispatch(cutTransaction(editor.state.tr.delete(0, selection.to), 'token'))
+    if (reload) editor.commands.setContent(source, { contentType: 'markdown' })
+    else view.dispatch(editor.state.tr.insertText('!', 4))
+    view.dispatch(editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)))
+    assert.ok(props.handlePaste(view, { clipboardData }, selection.content()))
+    assert.equal(editor.state.doc.lastChild.attrs.attributes.id, reload ? 'copy' : '17')
+  }
 })
 
 test('native copy and cut write both formats, failed or read-only cuts keep the original block', t => {

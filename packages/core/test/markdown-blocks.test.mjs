@@ -81,6 +81,23 @@ test('literal and nested markers do not match, malformed input does not consume 
   }
 })
 
+test('inline media does not hide adjacent blocks or expose markers inside the player', () => {
+  const samples = [
+    '<video src="/v">\n</video>',
+    '<audio>\n<source src="/a">\n:::issue\n</audio>',
+    '<img src="/i" width="120">  ',
+  ]
+  for (const media of samples) {
+    for (const raw of [':::issue', ':::memo\n正文\n:::']) {
+      const blocks = parseMarkdownBlocks(media + '\n' + raw, definitions)
+      assert.deepEqual(blocks.map(block => [block.from, block.raw]), [[media.length + 1, raw]], media)
+    }
+  }
+  for (const src of ['mailto:test', 'mailto&#58;test', 'mailto&colon;test', '&#x23;fragment']) {
+    assert.deepEqual(parseMarkdownBlocks(`<video src="${src}">\n</video>\n:::issue`, definitions), [])
+  }
+})
+
 test('custom syntax shares registration order and verifies round trips without calling editor hooks', () => {
   const custom = {
     name: 'ticket',
@@ -114,4 +131,17 @@ test('invalid names, definitions, attributes and mismatched block shapes fail be
   assert.throws(() => serializeMarkdownBlock({ name: 'issue', content: '' }, definitions))
   assert.throws(() => serializeMarkdownBlock({ name: 'memo' }, definitions))
   assert.throws(() => serializeMarkdownBlock({ name: 'unknown' }, definitions))
+})
+
+test('fenced code in list items and their continuations round-trips inside a container', () => {
+  for (const content of [
+    'a. ~~~\n   foo\n   ~~~',
+    'III. ```md\n     :::\n     ```',
+    '1. foo\n\n   ~~~\n   hi\n    ~~~',
+    '   ~~~\n    ~~~\n:::\n   ~~~',
+  ]) {
+    const raw = serializeMarkdownBlock({ name: 'memo', content })
+    assert.equal(raw, ':::memo\n' + content + '\n:::')
+    assert.deepEqual(parseMarkdownBlocks(raw, definitions).map(block => block.content), [content])
+  }
 })

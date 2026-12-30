@@ -1,7 +1,7 @@
 import { closeHistory, isHistoryTransaction } from '@tiptap/pm/history'
 import { DOMParser, Fragment, type Node, type ResolvedPos, Slice, type TagParseRule } from '@tiptap/pm/model'
 import { NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state'
-import { dropPoint } from '@tiptap/pm/transform'
+import { dropPoint, ReplaceStep } from '@tiptap/pm/transform'
 import type { EditorView } from '@tiptap/pm/view'
 import { type Editor, getText, getTextSerializersFromSchema } from '@tiptap/react'
 import { parseBlockAttributes, validBlockAttributes } from './attributes.ts'
@@ -211,6 +211,9 @@ export function customBlockClipboard(editor: Editor, registry: CustomBlockRegist
             apply(tr, token) {
                 if (tr.getMeta('uiEvent') === 'cut') return tr.getMeta(pendingCut) ?? null
                 if (tr.getMeta('paste') || isHistoryTransaction(tr)) return null
+                // setContent can restore the cut block without going through history.
+                if (token && tr.steps.some((step, i) => step instanceof ReplaceStep &&
+                    step.from === 0 && step.to === tr.docs[i].content.size)) return null
                 return token
             },
         },
@@ -234,6 +237,17 @@ export function customBlockClipboard(editor: Editor, registry: CustomBlockRegist
             },
             // A null parser result delegates to ProseMirror's default text parser.
             clipboardTextParser: (text, context) => parseText(editor, registry, text, context)!,
+            // An open container is selection context. ProseMirror may otherwise
+            // close it into a new block with the original attributes on paste or drop.
+            transformPasted(slice) {
+                const { content, openStart, openEnd } = slice
+                const first = openStart > 0 && content.firstChild?.type.name === 'customContainer'
+                const last = openEnd > 0 && content.lastChild?.type.name === 'customContainer'
+                if (!first && !last) return slice
+                const nodes = content.content.flatMap((node, i) =>
+                    (first && i === 0 || last && i === content.childCount - 1) ? node.content.content : node)
+                return new Slice(Fragment.fromArray(nodes), openStart - Number(first), openEnd - Number(last))
+            },
             handlePaste(view, event, slice) {
                 const location = customBlockLocation(slice)
                 if (!location) return false
