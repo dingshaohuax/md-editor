@@ -29,6 +29,7 @@ function element(selector, parent) {
         nodeType: 1,
         matches: selectors => selectors.split(', ').includes(selector),
         closest(selectors) { return this.matches(selectors) ? this : parent?.closest(selectors) },
+        querySelector: () => null,
     }
 }
 
@@ -256,6 +257,23 @@ test('a custom container header targets the whole block while its body remains e
     assert.equal(view.state.selection.$cursor.pos, start + 1)
     assert.ok(handleBlockKeyDown(view, { key: 'ArrowUp' }))
     assert.ok(isBeforeBlock(view.state.selection))
+})
+
+test('React container wrappers place the caret in the body and keep the border and title selectable', () => {
+    const { view, target, container, start, end } = mountContainer('customContainer', [paragraph('first'), paragraph('last')])
+    const shell = bordered('section', element('.node-customContainer', target))
+    const inset = bordered('div', shell)
+    shell.querySelector = inset.querySelector = target.querySelector
+    for (const frame of [shell, inset]) {
+        for (const [clientX, clientY, pos] of [[20, 65, start + 1], [490, 65, start + 6], [200, 45, start + 1], [200, 180, end - 1]]) {
+            assert.ok(press(view, frame, { clientX, clientY }))
+            assert.equal(view.state.selection.$cursor?.pos, pos)
+        }
+    }
+    assert.ok(press(view, shell, { clientX: 12, clientY: 65 }))
+    assert.equal(view.state.selection.node, container)
+    assert.ok(press(view, element('span', shell), { clientX: 60, clientY: 20 }))
+    assert.equal(view.state.selection.node, container)
 })
 
 test('the nested callout border and title select the callout, leaving header buttons alone', () => {

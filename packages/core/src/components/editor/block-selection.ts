@@ -20,8 +20,7 @@ const blockPadding = [
     '.md-editor-tab',
 ].join(', ')
 
-// A custom React shell can wrap the body at any depth. Its controls handle their
-// own events, while a press on the surrounding frame selects the whole block.
+// React 容器可以有多层包装，正文内的子块仍由各自的规则处理。
 function containerFrame(target: Element) {
     const part = target.closest('.md-editor-custom-container-header, .node-customContainer, .md-editor-custom-container-body')
     return part?.matches('.md-editor-custom-container-body') ? null : part
@@ -178,9 +177,11 @@ function caretOnOuterPadding(view: EditorView, event: MouseEvent) {
 function containerBodyAt(target: Element, event: MouseEvent) {
     if (target.matches('.md-editor-tab, .md-editor-callout-body, .md-editor-custom-container-body')) return target
     if (target.matches(codePadding)) return target.closest('.md-editor-code-block')
-    if (!target.matches('blockquote, .md-editor-callout, .md-editor-custom-container')) return
+    // 只在点击的包装层内查找正文，避免把旁边的标题也当成正文留白。
+    const customBody = target.closest('.md-editor-custom-container') && target.querySelector('.md-editor-custom-container-body')
+    if (!customBody && !target.matches('blockquote, .md-editor-callout')) return
     if (event.clientX < target.getBoundingClientRect().left + target.clientLeft) return
-    if (target.matches('.md-editor-custom-container')) return target.querySelector('.md-editor-custom-container-body')
+    if (customBody) return customBody
     return target.matches('blockquote') ? target : target.querySelector(':scope > .md-editor-callout-body')
 }
 
