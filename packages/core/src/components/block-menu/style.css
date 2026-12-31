@@ -178,21 +178,13 @@
 }
 
 .md-editor-theme {
-  /* 打开块菜单后编辑器失焦，此时只高亮菜单的目标块。 */
-  & .md-editor-content .md-editor-block-highlight,
-  & .md-editor-content[contenteditable='true'].ProseMirror-focused
-    :is(blockquote, .md-editor-callout, .md-editor-custom-container, .md-editor-code-block, .md-editor-tabs, .node-customBlock).ProseMirror-selectednode {
-    background-color: var(--vizel-primary-bg);
-    border-radius: 0.25rem;
-    box-shadow: 0 0 0 2px var(--vizel-primary-bg);
-  }
-
   &:has(.md-editor-block-menu [data-table-delete='row']:hover) .md-editor-content .md-editor-table-delete-row,
   &:has(.md-editor-block-menu [data-table-delete='column']:hover) .md-editor-content .md-editor-table-delete-column,
   &:not(:has(.md-editor-block-menu [data-table-delete]:hover)):has(.md-editor-block-menu [data-table-delete='row']:focus-visible)
     .md-editor-content .md-editor-table-delete-row,
   &:not(:has(.md-editor-block-menu [data-table-delete]:hover)):has(.md-editor-block-menu [data-table-delete='column']:focus-visible)
     .md-editor-content .md-editor-table-delete-column {
+    --md-editor-selection-overlay: transparent;
     background-color: var(--vizel-destructive-bg);
     outline: 1px solid var(--vizel-destructive-border);
     outline-offset: -1px;

@@ -4,6 +4,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import type { TableRect } from '@tiptap/pm/tables'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Editor } from '@tiptap/react'
+import { standaloneMediaRange } from '../../extensions/media-caret.ts'
 import { customBlockPosition, selectBlockOnPadding } from '../editor/block-selection.ts'
 import { installTouchHandle, isCalloutHeaderGap } from './touch-handle.ts'
 
@@ -16,10 +17,27 @@ export function setBlockMenuHighlight(editor: Editor, target: HighlightTarget | 
     editor.view.dispatch(editor.state.tr.setMeta(blockHighlightKey, target).setMeta('lockDragHandle', !!target))
 }
 
-function blockHighlights(doc: Node, { pos, node, tableTarget }: HighlightTarget): DecorationSet {
+// 只调整高亮范围，菜单的复制、删除和插入仍以原来的块为目标。
+function highlightRange(doc: Node, { pos, node, tableTarget }: HighlightTarget) {
+    const media = standaloneMediaRange(node, pos)
+    if (media) return media
+
+    // 单元格只有一个普通段落时，让手柄和格内光标覆盖同一块区域。
+    if (tableTarget && node.type.name === 'paragraph') {
+        const $pos = doc.resolve(pos)
+        if ($pos.parent.type.spec.tableRole && $pos.parent.childCount === 1) {
+            return { from: $pos.before(), to: $pos.after() }
+        }
+    }
+    return { from: pos, to: pos + node.nodeSize }
+}
+
+function blockHighlights(doc: Node, target: HighlightTarget): DecorationSet {
+    const { pos, node, tableTarget } = target
     if (pos >= doc.content.size || doc.nodeAt(pos) !== node) return DecorationSet.empty
 
-    const highlights = [Decoration.node(pos, pos + node.nodeSize, { class: 'md-editor-block-highlight' })]
+    const { from, to } = highlightRange(doc, target)
+    const highlights = [Decoration.node(from, to, { class: 'md-editor-block-highlight' })]
     if (tableTarget && doc.nodeAt(tableTarget.tableStart - 1) === tableTarget.table) {
         const { map, table, tableStart, top, bottom, left, right } = tableTarget
         for (const [axis, rect] of [

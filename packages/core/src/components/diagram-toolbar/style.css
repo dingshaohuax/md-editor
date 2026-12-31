@@ -3,6 +3,15 @@
     padding-block-start: 2rem;
   }
 
+  & .vizel-diagram:is(.vizel-diagram-selected, .md-editor-block-highlight) {
+    border-color: var(--vizel-diagram-border, var(--vizel-border));
+    outline: none;
+
+    &:not(.vizel-diagram-editing) {
+      background-color: var(--vizel-diagram-bg, var(--vizel-background-secondary));
+    }
+  }
+
   & .md-editor-diagram-toolbar {
     position: absolute;
     inset-block-start: 0.5rem;

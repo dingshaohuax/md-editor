@@ -77,11 +77,12 @@ const markdownTable = table.extend({
             new Plugin({
                 props: {
                     decorations({ doc, selection }) {
-                        if (!(selection instanceof TextSelection)) return null
+                        // 拖选文字时只显示文字选区，避免再叠加整格高亮。
+                        if (!(selection instanceof TextSelection) || !selection.$cursor) return null
 
                         const cell = cellAround(selection.$from)
                         const node = cell?.nodeAfter
-                        if (!cell || !node || selection.to >= cell.pos + node.nodeSize) return null
+                        if (!cell || !node) return null
 
                         return DecorationSet.create(doc, [
                             Decoration.node(cell.pos, cell.pos + node.nodeSize, { class: 'md-editor-active-table-cell' }),

@@ -1,0 +1,54 @@
+/* Vizel 选中外层容器时也会给里面的图片加描边和圆角。 */
+.md-editor-content .ProseMirror-selectednode [data-resize-wrapper] img {
+  outline: none;
+  border-radius: 0;
+}
+
+@scope (.md-editor-content[contenteditable='true']) to (.md-editor-content) {
+  :scope.ProseMirror-focused:not(.ProseMirror-hideselection, :has(.md-editor-block-highlight)) ::selection {
+    background-color: var(--vizel-primary-bg);
+  }
+
+  /* 菜单保留原选区供插入等操作使用，但只显示菜单目标的高亮。 */
+  :scope:has(.md-editor-block-highlight) {
+    caret-color: transparent;
+
+    & .ProseMirror-gapcursor {
+      display: none;
+    }
+
+    & ::selection {
+      background-color: transparent;
+    }
+  }
+
+  :is(
+    :scope .md-editor-block-highlight,
+    :scope.ProseMirror-focused:not(:has(.md-editor-block-highlight))
+      :is(.ProseMirror-selectednode, .vizel-diagram-selected, .md-editor-active-table-cell, .selectedCell),
+    /* 使用原生播放控件时，焦点在播放器上。 */
+    :scope:not(:has(.md-editor-block-highlight)) :is([data-node='audio'], [data-node='video']).ProseMirror-selectednode:focus-within
+  ) {
+    /* 分隔线只有边框，没有可以覆盖的内容区域。 */
+    &:is(hr) {
+      border-color: var(--vizel-primary-bg);
+    }
+
+    /* 只覆盖可见内容，避开媒体两侧的光标区域、附件空白和表格滚动容器。 */
+    &:not(hr, [data-node='image'], .md-editor-attachment-node, .md-editor-table-block, .vizel-diagram-editing),
+    &[data-node='image'] > [data-resize-wrapper],
+    &.md-editor-attachment-node .md-editor-attachment-card,
+    &.md-editor-table-block > .tableWrapper > .vizel-table {
+      position: relative;
+
+      &::after {
+        content: '';
+        position: absolute;
+        inset: var(--md-editor-player-padding, 0px) 0;
+        border-radius: inherit;
+        background-color: var(--md-editor-selection-overlay, var(--vizel-primary-bg));
+        pointer-events: none;
+      }
+    }
+  }
+}

@@ -13,6 +13,9 @@ import { createCustomBlock } from '../src/extensions/custom-block/node.ts'
 import { createCustomBlockRegistry } from '../src/extensions/custom-block/registry.ts'
 import { customBlockTouch } from '../src/extensions/custom-block/touch.ts'
 import { insertUploadedBatch } from '../src/extensions/file-insert.ts'
+import MarkdownImage from '../src/extensions/image.ts'
+import MarkdownInlineMath from '../src/extensions/inline-math.ts'
+import { mediaExtensions } from '../src/extensions/media.ts'
 import { Tab, Tabs } from '../src/extensions/tabs.ts'
 
 const heading = vizelDefaultNodeTypes.find(type => type.name === 'heading1')
@@ -282,12 +285,52 @@ test('opening and closing a block menu updates the highlight and handle together
     assert.equal(editor.state.plugins, plugins)
 })
 
-test('cell menu highlights row and column and switching to the whole table removes both', t => {
-    const row = (...texts) => ({ type: 'tableRow', content: texts.map(text => ({ type: 'tableCell', content: [paragraph(text)] })) })
+test('a block menu highlights standalone media without changing the paragraph targeted by its actions', t => {
+    const space = { type: 'text', text: '  ' }
+    const image = { type: 'image' }
+    const cases = [
+        ...['image', 'audio', 'video', 'attachment', 'inlineMath'].map(type => ({ content: [{ type }], offset: 1 })),
+        { content: [space, image, space], offset: 3 },
+        { content: [image, { type: 'text', text: 'caption' }] },
+        { content: [image, image] },
+        { content: [image, { type: 'hardBreak' }] },
+    ]
     const editor = new Editor({
         element: null,
-        extensions: [StarterKit, ...createVizelTableExtensions({ controls: false })],
-        content: { type: 'doc', content: [{ type: 'table', content: [row('a', 'b'), row('c', 'd')] }] },
+        extensions: [StarterKit, MarkdownImage, Attachment, MarkdownInlineMath, ...mediaExtensions],
+        content: { type: 'doc', content: cases.map(({ content }) => ({ type: 'paragraph', content })) },
+    })
+    t.mock.getter(editor, 'isDestroyed', () => false)
+    t.after(() => editor.destroy())
+    const plugin = createBlockMenuPlugin()
+    editor.registerPlugin(plugin)
+    editor.commands.setNodeSelection(1)
+    const { doc, selection } = editor.state
+    doc.forEach((node, pos, index) => {
+        const target = Object.freeze({ editor, pos, node, tableTarget: null })
+        setBlockMenuHighlight(editor, target)
+        const { offset } = cases[index]
+        const end = pos + node.nodeSize
+        const range = offset ? [pos + offset, pos + offset + 1] : [pos, end]
+        const highlights = plugin.props.decorations(editor.state).find().map(d => [d.type.attrs.class, d.from, d.to])
+        assert.deepEqual(highlights, [['md-editor-block-highlight', ...range]], node.toString())
+        assert.deepEqual(blockInsertionRange(target), { from: end, to: end })
+        assert.equal(editor.state.selection, selection)
+    })
+})
+
+test('cell menu highlights its content and limits row and column previews to the cell menu', t => {
+    const cell = (...content) => ({ type: 'tableCell', content })
+    const row = (...content) => ({ type: 'tableRow', content })
+    const image = { type: 'paragraph', content: [{ type: 'image' }] }
+    const rows = [
+        row(cell(paragraph('a'), paragraph('more')), cell(paragraph('b'))),
+        row(cell(image), cell(paragraph('d'))),
+    ]
+    const editor = new Editor({
+        element: null,
+        extensions: [StarterKit, MarkdownImage, ...createVizelTableExtensions({ controls: false })],
+        content: { type: 'doc', content: [{ type: 'table', content: rows }] },
     })
     t.after(() => editor.destroy())
     const plugin = createBlockMenuPlugin()
@@ -295,14 +338,17 @@ test('cell menu highlights row and column and switching to the whole table remov
     const { doc } = editor.state
     const table = doc.firstChild
     const map = TableMap.get(table)
-    const tableTarget = { table, tableStart: 1, map, ...map.findCell(map.map[1]) }
-    const [a, b, , d] = Array.from(map.map, offset => tableTarget.tableStart + offset)
+    const [a, b, c, d] = Array.from(map.map, offset => 1 + offset)
     const positions = name => plugin.props.decorations(editor.state).find()
         .filter(decoration => decoration.type.attrs.class === name)
         .map(decoration => decoration.from)
 
-    setBlockMenuHighlight(editor, { pos: b + 1, node: doc.nodeAt(b + 1), tableTarget })
-    assert.deepEqual(positions('md-editor-block-highlight'), [b + 1])
+    // Multiple paragraphs keep their own scope, standalone media fills only the media, plain text fills the cell.
+    for (const [cellPos, highlight] of [[a, a + 1], [c, c + 2], [b, b]]) {
+        const tableTarget = { table, tableStart: 1, map, ...map.findCell(cellPos - 1) }
+        setBlockMenuHighlight(editor, { pos: cellPos + 1, node: doc.nodeAt(cellPos + 1), tableTarget })
+        assert.deepEqual(positions('md-editor-block-highlight'), [highlight])
+    }
     assert.deepEqual(positions('md-editor-table-delete-row'), [a, b])
     assert.deepEqual(positions('md-editor-table-delete-column'), [b, d])
 

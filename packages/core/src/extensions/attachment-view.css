@@ -33,12 +33,6 @@
   line-height: 1.35;
 }
 
-.md-editor-content .md-editor-attachment-card[data-selected] {
-  border-color: var(--vizel-primary);
-  box-shadow: 0 0 0 1px var(--vizel-primary);
-  background: var(--vizel-primary-bg);
-}
-
 .md-editor-attachment-icon {
   flex: none;
   width: 1rem;

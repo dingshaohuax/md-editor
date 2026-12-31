@@ -101,57 +101,60 @@
   overflow-wrap: anywhere;
 }
 
-/* 独占一段的媒体沿用块右下角的细光标，避免原生光标撑满播放器。 */
-.md-editor-content[contenteditable='true'].ProseMirror-focused .md-editor-media-end {
-  caret-color: transparent;
+/* 光标与选中蒙层共用 ::after。打开块菜单时停用当前编辑器的光标，嵌套编辑器独立处理。 */
+@scope (.md-editor-content:not(:has(.md-editor-block-highlight))) to (.md-editor-content) {
+  /* 独占一段的媒体沿用块右下角的细光标，避免原生光标撑满播放器。 */
+  :scope[contenteditable='true'].ProseMirror-focused .md-editor-media-end {
+    caret-color: transparent;
 
-  & :is([data-node='image'], [data-node='audio'], [data-node='video']) {
-    vertical-align: bottom;
-  }
-}
-
-.md-editor-content[contenteditable='true'].ProseMirror-focused
-  .md-editor-media-end :is([data-resize-wrapper], [data-node='audio'], [data-node='video']),
-.md-editor-content[contenteditable='true'].ProseMirror-focused.md-editor-before-block .ProseMirror-gapcursor + *,
-:is(
-  .md-editor-content[contenteditable='true'].ProseMirror-focused:not(.md-editor-before-block),
-  .md-editor-content[contenteditable='true'].ProseMirror-focused:not(.md-editor-before-block) :is(blockquote, .md-editor-callout-body, .md-editor-custom-container-body, .md-editor-tab)
-) > :is(.md-editor-code-block, .md-editor-tabs, .md-editor-table-block, blockquote, .md-editor-callout, .md-editor-custom-container, [data-type='block-math'], .vizel-diagram, .node-customBlock):has(+ .ProseMirror-gapcursor) {
-  position: relative;
-
-  &::after {
-    content: '';
-    position: absolute;
-    inset-inline-end: -4px;
-    inset-block-end: var(--md-editor-player-padding, 0px);
-    width: 1px;
-    height: 1.2rem;
-    background: var(--vizel-foreground);
-    pointer-events: none;
-    animation: ProseMirror-cursor-blink 1.1s steps(2, start) infinite;
+    & :is([data-node='image'], [data-node='audio'], [data-node='video']) {
+      vertical-align: bottom;
+    }
   }
 
-  &.md-editor-table-block::after {
-    inset-block-end: 1em;
+  :scope[contenteditable='true'].ProseMirror-focused
+    .md-editor-media-end :is([data-resize-wrapper], [data-node='audio'], [data-node='video']),
+  :scope[contenteditable='true'].ProseMirror-focused.md-editor-before-block .ProseMirror-gapcursor + *,
+  :is(
+    :scope[contenteditable='true'].ProseMirror-focused:not(.md-editor-before-block),
+    :scope[contenteditable='true'].ProseMirror-focused:not(.md-editor-before-block) :is(blockquote, .md-editor-callout-body, .md-editor-custom-container-body, .md-editor-tab)
+  ) > :is(.md-editor-code-block, .md-editor-tabs, .md-editor-table-block, blockquote, .md-editor-callout, .md-editor-custom-container, [data-type='block-math'], .vizel-diagram, .node-customBlock):has(+ .ProseMirror-gapcursor) {
+    position: relative;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset-inline-end: -4px;
+      inset-block-end: var(--md-editor-player-padding, 0px);
+      width: 1px;
+      height: 1.2rem;
+      background: var(--vizel-foreground);
+      pointer-events: none;
+      animation: ProseMirror-cursor-blink 1.1s steps(2, start) infinite;
+    }
+
+    &.md-editor-table-block::after {
+      inset-block-end: 1em;
+    }
+
+    /* 相邻块共用一个间隙，点后一个块的左侧时只在它的左上角画光标。 */
+    .md-editor-before-block &::after {
+      inset-inline: -4px auto;
+      inset-block: 0 auto;
+    }
+
+    .md-editor-before-block &.md-editor-table-block::after {
+      inset-block-start: 1em;
+    }
+
+    & + .ProseMirror-gapcursor::after {
+      display: none;
+    }
   }
 
-  /* 相邻块共用一个间隙，点后一个块的左侧时只在它的左上角画光标。 */
-  .md-editor-before-block &::after {
-    inset-inline: -4px auto;
-    inset-block: 0 auto;
-  }
-
-  .md-editor-before-block &.md-editor-table-block::after {
-    inset-block-start: 1em;
-  }
-
-  & + .ProseMirror-gapcursor::after {
+  .md-editor-before-block .ProseMirror-gapcursor::after {
     display: none;
   }
-}
-
-.md-editor-before-block .ProseMirror-gapcursor::after {
-  display: none;
 }
 
 .md-editor-content[contenteditable='true'] > .node-customBlock {
@@ -254,16 +257,7 @@
   background-color: color-mix(in oklab, var(--vizel-background), var(--vizel-foreground) 5%);
 }
 
-.md-editor-content[contenteditable='true'] .vizel-table :is(.vizel-table-header, .vizel-table-cell).selectedCell {
-  background-color: var(--vizel-primary-bg-hover);
-}
-
-.md-editor-content[contenteditable='true'].ProseMirror-focused .vizel-table .md-editor-active-table-cell {
-  background-color: var(--vizel-primary-bg);
-  box-shadow: inset 0 0 0 1px var(--vizel-primary);
-}
-
-.md-editor-content[contenteditable='false'] .vizel-table .vizel-table-cell.selectedCell {
+.md-editor-content .vizel-table .vizel-table-cell.selectedCell {
   background-color: transparent;
 }
 
@@ -309,6 +303,7 @@
 
 .md-editor-content [data-node='audio'] {
   inline-size: fit-content;
+  border-radius: 999px;
 }
 
 .md-editor-content [data-node='video'] {
@@ -350,11 +345,6 @@
   & > :is(audio, video) {
     cursor: auto;
   }
-
-  &.ProseMirror-selectednode {
-    outline: var(--vizel-image-outline-width, 2px) solid var(--vizel-image-outline-color, var(--vizel-primary));
-    outline-offset: 1px;
-  }
 }
 
 .md-editor-content [data-resize-container][data-node='image'] {
@@ -384,13 +374,6 @@
   & img {
     inline-size: 100%;
   }
-}
-
-/* 选中外层容器时，不给其中的图片单独画选中框。 */
-.md-editor-content .ProseMirror-selectednode [data-node='image'] [data-resize-wrapper] img,
-.md-editor-content[contenteditable='false'] .ProseMirror-selectednode:is([data-node='image'], [data-node='audio'], [data-node='video']),
-.md-editor-content[contenteditable='false'] .ProseMirror-selectednode [data-resize-wrapper] img {
-  outline: none;
 }
 
 .md-editor-upload-placeholder {

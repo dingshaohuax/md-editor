@@ -6,13 +6,6 @@
   cursor: pointer;
 }
 
-.md-editor:focus-within .md-editor-content[contenteditable='true'] .ProseMirror-selectednode:is([data-type='block-math'], [data-type='inline-math']) {
-  background-color: var(--vizel-primary-bg);
-  border-radius: 0.25rem;
-  outline: 1px solid var(--vizel-primary);
-  outline-offset: 1px;
-}
-
 .md-editor-content [data-type='block-math'] .block-math-inner {
   overflow-x: auto;
   padding-block: 0.125em;
