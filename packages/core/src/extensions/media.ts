@@ -1,7 +1,6 @@
 import { Node, decodeHtmlEntities, encodeHtmlEntities } from '@tiptap/react'
 import { closeHistory } from '@tiptap/pm/history'
 import { NodeSelection } from '@tiptap/pm/state'
-import { createMediaCaretPlugin } from './media-caret.ts'
 import { readMediaUrl, tokenizeMedia, type MediaKind } from './media-markdown.ts'
 import { readMediaWidth, type MediaWidth } from './media-width.ts'
 
@@ -34,10 +33,6 @@ function createMediaExtension(kind: MediaKind) {
         group: 'inline',
         inline: true,
         atom: true,
-
-        addProseMirrorPlugins() {
-            return [createMediaCaretPlugin(this.type)]
-        },
 
         addAttributes() {
             // The tag rule resolves and validates src, including the first usable source child.
@@ -278,7 +273,7 @@ function createMediaExtension(kind: MediaKind) {
                         }
                         return true
                     },
-                    // Keep the selection outline without making the player draggable.
+                    // Highlight the selection without making the player draggable.
                     selectNode: () => dom.classList.add('ProseMirror-selectednode'),
                     deselectNode: () => dom.classList.remove('ProseMirror-selectednode'),
                     stopEvent: ({ target }) => target === player || target === resizeHandle,

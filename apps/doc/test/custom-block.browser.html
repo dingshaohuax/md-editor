@@ -16,6 +16,10 @@
   const result = document.querySelector('output')
   const frame = () => new Promise(requestAnimationFrame)
   const check = (ok, message) => { if (!ok) throw Error(message) }
+  const touch = (target, type, clientX, clientY) => target.dispatchEvent(new PointerEvent(type, {
+    bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 7, isPrimary: true,
+    clientX, clientY,
+  }))
   const Votes = createContext(0)
   const original = 'Before\n\n:::poll{#17 view="compact"}\n\nAfter'
   const marker = ':::poll{id="17" view="compact"}'
@@ -126,6 +130,112 @@
     await frame()
     check(buttons[0].textContent === 'default' && buttons[1].textContent === 'red' &&
       editor.getMarkdown() === ':::divider\n\nBefore\n\n:::divider{color="red"}\n\nAfter', 'Edit affected the wrong block')
+  }
+
+  async function testTouchTargets() {
+    const defaultValue = '- [ ] Task\n\n:::memo\nBody\n:::\n\n::: tabs\n@tab A\nFirst\n@tab B\nOther\n:::'
+    const editor = await new Promise(resolve => root.render(h(Editor, {
+      key: 'touch-targets', customBlocks: [memo], defaultValue, onCreate: ({ editor }) => resolve(editor),
+    })))
+    await frame()
+    const { dom } = editor.view
+    for (const selector of ['input[type=checkbox]', '.memo-colors button', '.md-editor-tab-actions button']) {
+      const control = dom.querySelector(selector)
+      control.scrollIntoView({ block: 'center' })
+      await frame()
+      const rect = control.getBoundingClientRect()
+      const x = (control.closest('label') ?? control).getBoundingClientRect().left - 2
+      const y = rect.top + rect.height / 2
+      let presses = 0
+      control.addEventListener('pointerup', () => presses++)
+      check(!touch(control, 'pointerdown', x, y), 'Snapped touch reached ' + selector)
+      touch(control, 'pointerup', x, y)
+      // The browser also adjusts the coordinates of the subsequent click.
+      check(!touch(control, 'click', rect.left + 3, y) && !presses, 'Snapped control activated ' + selector)
+      const center = rect.left + rect.width / 2
+      const icon = control.querySelector('svg') ?? control
+      check(touch(icon, 'pointerdown', center, y), 'Direct touch blocked on ' + selector)
+      touch(icon, 'pointerup', center, y)
+      check(presses === 1, 'Direct release blocked on ' + selector)
+      touch(icon, 'click', center, y)
+      await frame()
+    }
+    check(dom.querySelector('input[type=checkbox]').checked && dom.querySelector('.memo-card').dataset.color === 'red' &&
+      dom.querySelectorAll('[role=tab]').length === 3, 'Direct touch did not activate each control once')
+  }
+
+  async function testHandleGaps() {
+    const code = '```bash\nuv python install\n```'
+    const defaultValue = [
+      code,
+      ':::memo\nFirst\n\n' + code + '\n:::',
+      '::: tabs\n@tab A\nFirst\n\n' + code + '\n@tab B\nOther\n:::',
+    ].join('\n\n')
+    const editor = await new Promise(resolve => root.render(h(Editor, {
+      key: 'gaps', customBlocks: [memo], defaultValue, onCreate: ({ editor }) => resolve(editor),
+    })))
+    await frame()
+    const { dom } = editor.view
+    const handle = dom.parentElement.querySelector('[data-vizel-drag-handle]')
+    const hidden = () => getComputedStyle(handle).visibility === 'hidden' && getComputedStyle(handle).pointerEvents === 'none'
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+    const paragraph = dom.querySelector('.memo-body p')
+    paragraph.scrollIntoView({ block: 'center' })
+    await frame()
+    const { left, top, height } = paragraph.getBoundingClientRect()
+    const y = top + height / 2
+    function tapParagraph() {
+      touch(paragraph, 'pointerdown', left + 10, y)
+      touch(paragraph, 'pointerup', left + 10, y)
+      check(hidden(), 'Touch handle was interactive before the delay')
+    }
+    for (const type of ['scroll', 'beforeinput', 'pointercancel']) {
+      tapParagraph()
+      dom.dispatchEvent(new Event(type))
+      await wait(100)
+      check(hidden(), type + ' did not cancel the pending handle')
+    }
+    tapParagraph()
+    await wait(40)
+    check(hidden(), 'Touch handle appeared too early')
+    tapParagraph()
+    await wait(60)
+    check(hidden(), 'The first tap showed a handle during the second delay')
+    await wait(40)
+    check(!hidden(), 'Missing paragraph handle')
+    const { right } = handle.getBoundingClientRect()
+    const gap = left - right
+    check(matchMedia('(max-width: 62rem)').matches ? gap === 4 : gap >= 8, 'Unexpected gap before the first character')
+
+    // Chrome can target the button even when the original touch was in the gap.
+    const x = (left + right) / 2
+    touch(handle, 'pointerdown', x, y)
+    touch(handle, 'pointerup', x, y)
+    check(!touch(handle, 'click', right - 1, y), 'A tap in the gap opened the block menu')
+    check(editor.state.selection.$cursor?.pos === editor.view.posAtDOM(paragraph, 0), 'Missed the line start')
+    check(hidden(), 'The previous handle stayed active during a second tap')
+
+    // The first tap can snap to the toolbar, the next one to the newly visible handle.
+    for (const container of ['.md-editor-content >', '.memo-body', '.md-editor-tab']) {
+      const block = dom.querySelector(container + ' .md-editor-code-block')
+      block.scrollIntoView({ block: 'center' })
+      await frame()
+      const toolbar = block.querySelector('.md-editor-code-toolbar')
+      const { left, top } = block.getBoundingClientRect()
+      for (const [target, x] of [[toolbar, left - 2], [handle, left - 0.25]]) {
+        touch(target, 'pointerdown', x, top + 9)
+        touch(target, 'pointerup', x, top + 9)
+        check(!touch(target, 'click', x, top + 9), 'Gap tap activated a control')
+        const { selection } = editor.state
+        check(selection.empty && selection.$from.nodeAfter?.type.name === 'codeBlock' &&
+          editor.view.nodeDOM(selection.from) === block, 'Missed the gap before code in ' + container)
+        check(hidden(), 'The code handle did not wait for the caret')
+        await wait(100)
+        const rect = handle.getBoundingClientRect()
+        check(getComputedStyle(handle).visibility === 'visible' && rect.right <= left &&
+          rect.bottom > top && rect.top < toolbar.getBoundingClientRect().bottom, 'Missing code handle in ' + container)
+      }
+    }
   }
 
   async function testContainers() {
@@ -284,6 +394,8 @@
     check(outer.getMarkdown() === saved && focusCount === 1, 'Unexpected document edit or focus')
 
     await testSingleLineBlocks()
+    await testTouchTargets()
+    await testHandleGaps()
     await testContainers()
     await testBlockLifecycle()
     result.value = 'Passed'

@@ -9,6 +9,7 @@ import { inlineCaret } from './inline-caret.ts'
 import { inlineContext, isPlainTextRange, protectInlineLiterals } from './inline-input.ts'
 import { serializeEditorInlineMarkdown } from './inline-math.ts'
 import { orderedOpening } from './markdown-lists.ts'
+import { mediaCaret } from './media-caret.ts'
 import { MediaListLexer, renderListItemMarkdown } from './media-list-markdown.ts'
 import { mediaHtml } from './media-markdown.ts'
 import { escapeLiteralTabs } from './tabs.ts'
@@ -34,7 +35,7 @@ const inlinePatterns = [
 
 const EditorMarkdown = Markdown.extend<MarkdownExtensionOptions>({
     addProseMirrorPlugins() {
-        return [protectInlineLiterals, inlineCaret]
+        return [protectInlineLiterals, inlineCaret, mediaCaret]
     },
     addInputRules() {
         const { marks } = this.editor.schema

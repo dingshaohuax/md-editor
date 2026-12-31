@@ -95,6 +95,18 @@ export function isBeforeBlock(selection: Selection) {
     return selection instanceof BlockCursor && selection.side === 'before'
 }
 
+// 两个块共用同一处间隙，手柄要跟随光标所在的那一侧。
+export function blockHandlePosition(selection: Selection) {
+    const { $from, from } = selection
+    if (selection instanceof BlockCursor) {
+        if (selection.side === 'before') return from
+        const block = $from.nodeBefore
+        return block ? from - block.nodeSize : undefined
+    }
+    if (!selection.empty) return from
+    if ($from.parent.inlineContent) return $from.before()
+}
+
 function caretOutsideBlock($pos: ResolvedPos, side: BlockSide) {
     const adjacent = side === 'before' ? $pos.nodeBefore : $pos.nodeAfter
     if (adjacent?.type.name === 'paragraph') return TextSelection.create($pos.doc, $pos.pos + (side === 'before' ? -1 : 1))

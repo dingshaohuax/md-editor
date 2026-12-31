@@ -5,7 +5,7 @@ import type { TableRect } from '@tiptap/pm/tables'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Editor } from '@tiptap/react'
 import { standaloneMediaRange } from '../../extensions/media-caret.ts'
-import { customBlockPosition, selectBlockOnPadding } from '../editor/block-selection.ts'
+import { blockHandlePosition, customBlockPosition, selectBlockOnPadding } from '../editor/block-selection.ts'
 import { installTouchHandle, isCalloutHeaderGap } from './touch-handle.ts'
 
 type HighlightTarget = { pos: number; node: Node; tableTarget: TableRect | null }
@@ -75,11 +75,11 @@ export function createBlockMenuPlugin(
             handleDOMEvents: {
                 mousedown: (view, event) => {
                     if (!selectBlockOnPadding(view, event)) return false
-                    const { selection } = view.state
-                    // 取消尚未执行的悬停定位，触屏已在 pointerdown 时清除。
-                    if (selection.empty || !element.hasAttribute('data-md-editor-touch')) controller.clearTarget()
-                    if (!selection.empty) controller.updateTarget(view, selection.from)
-                    else if (selection.$from.parent.inlineContent) controller.updateTarget(view, selection.$from.before())
+                    // 触屏补发的鼠标事件只定位光标，手柄由触摸结束后统一显示。
+                    if (element.hasAttribute('data-md-editor-touch')) return true
+                    controller.clearTarget()
+                    const pos = blockHandlePosition(view.state.selection)
+                    if (pos !== undefined) controller.updateTarget(view, pos)
                     return true
                 },
                 mousemove: (view, event) => {

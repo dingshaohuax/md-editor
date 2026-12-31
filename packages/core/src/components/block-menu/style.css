@@ -109,13 +109,18 @@
 
 @media (max-width: 62rem) {
   .md-editor .vizel-drag-handle:not([data-md-editor-table-target='cell']) {
-    inline-size: var(--md-editor-padding-inline, 1rem);
+    inline-size: 1rem;
     padding-inline: 0;
   }
 
-  /* 触屏也要给首字之前的插入点留出空白。 */
+  /* 触屏保留 4px 行首空白，鼠标沿用桌面间距。 */
   .md-editor [data-vizel-drag-handle]:not([data-md-editor-table-target]) {
-    inline-size: calc(1rem - var(--md-editor-drag-handle-gap));
+    inline-size: 0.75rem;
+    --md-editor-drag-handle-gap: 0.5rem;
+
+    &[data-md-editor-touch] {
+      --md-editor-drag-handle-gap: 4px;
+    }
   }
 
   .md-editor button.vizel-drag-handle {

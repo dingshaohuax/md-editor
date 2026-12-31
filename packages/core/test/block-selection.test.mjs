@@ -188,9 +188,10 @@ for (const kind of ['tab', 'blockquote', 'callout', 'customContainer']) {
 
     test(`clicking around code allows Enter and undo inside the ${kind}`, () => {
         const { doc, view, target, start, end } = mountContainer(kind, [code, paragraph('reinstall'), code])
+        let handlePos
         const plugin = createBlockMenuPlugin({ hasAttribute: () => false }, {
-            clearTarget() {},
-            updateTarget(_, pos) { assert.notEqual(doc.nodeAt(pos)?.type.name, kind) },
+            clearTarget() { handlePos = undefined },
+            updateTarget(_, pos) { handlePos = pos },
         })
         for (const [clientX, clientY, pos] of [[35, 80, start], [200, 40, start], [490, 80, start + code.nodeSize], [200, 220, end]]) {
             const event = { target, button: 0, clientX, clientY, preventDefault() {} }
@@ -200,6 +201,7 @@ for (const kind of ['tab', 'blockquote', 'callout', 'customContainer']) {
             assert.ok(view.state.selection instanceof GapCursor)
             assert.equal(view.state.selection.from, pos)
             assert.equal(isBeforeBlock(view.state.selection), pos === start)
+            assert.equal(handlePos, pos === start ? start : pos - code.nodeSize)
             const expected = view.state.tr.insert(pos, schema.node('paragraph')).doc
             assert.equal(handleBlockKeyDown(view, { key: 'Enter' }), false)
             assert.ok(createParagraphNear(view.state, tr => view.dispatch(tr)))
@@ -302,17 +304,15 @@ test('the nested callout border and title select the callout, leaving header but
     for (const control of [button, element('span', button)]) {
         assert.equal(press(view, control, { clientX: 450, clientY: 25 }), false)
     }
-    let handlePos
     const plugin = createBlockMenuPlugin(
         { hasAttribute: name => name === 'data-md-editor-touch' },
-        { updateTarget: (_, pos) => { handlePos = pos } },
+        { updateTarget: () => assert.fail('Touch mousedown bypassed the handle delay') },
     )
     for (const label of [title, element('span', title)]) {
         assert.ok(press(view, target, { clientX: 490, clientY: 70 }))
         const event = { target: label, button: 0, clientX: 75, clientY: 25, preventDefault() {} }
         assert.ok(plugin.props.handleDOMEvents.mousedown(view, event))
         assert.equal(view.state.selection.node, container)
-        assert.equal(handlePos, view.state.selection.from)
     }
 })
 
@@ -475,10 +475,17 @@ test('clicks in the space between adjacent blocks follow the nearest edge', () =
         getBoundingClientRect: () => ({ top: 5, bottom: 34, left: 10, right: 480 }),
     }
     view.nodeDOM = pos => pos === 0 ? codeFrame : tabsFrame
+    let handlePos
+    const plugin = createBlockMenuPlugin({ hasAttribute: () => false }, {
+        clearTarget() { handlePos = undefined },
+        updateTarget(_, pos) { handlePos = pos },
+    })
     for (const [clientY, atStart] of [[35, false], [49, true]]) {
-        assert.ok(press(view, view.dom, { clientX: 50, clientY }))
+        const event = { target: view.dom, button: 0, clientX: 50, clientY, preventDefault() {} }
+        assert.ok(plugin.props.handleDOMEvents.mousedown(view, event))
         assert.equal(view.state.selection.from, before)
         assert.equal(isBeforeBlock(view.state.selection), atStart)
+        assert.equal(handlePos, atStart ? before : 0)
     }
 })
 

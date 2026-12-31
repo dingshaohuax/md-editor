@@ -6,7 +6,6 @@ import { insertInlineFiles, type FileInsertionOptions } from './file-insert.ts'
 import { tokenizeSizedImage } from './image-markdown.ts'
 import { isPlainClick, placeTextCaret } from './inline-caret.ts'
 import { inlineContext } from './inline-input.ts'
-import { createMediaCaretPlugin } from './media-caret.ts'
 import { readMediaWidth, type RelativeWidth } from './media-width.ts'
 
 type ImageAttributes = { src: string; alt: string }
@@ -70,9 +69,6 @@ const ImageParagraph = Extension.create({
 const MarkdownImage = VizelImage.extend({
     addExtensions() {
         return [...(this.parent?.() ?? []), ImageParagraph]
-    },
-    addProseMirrorPlugins() {
-        return [...(this.parent?.() ?? []), createMediaCaretPlugin(this.type)]
     },
     addInputRules() {
         return [new InputRule({

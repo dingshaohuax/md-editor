@@ -1,4 +1,4 @@
-import type { Node, NodeType, ResolvedPos } from '@tiptap/pm/model'
+import type { Node, ResolvedPos } from '@tiptap/pm/model'
 import { Plugin, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { isPlainClick, placeTextCaret } from './inline-caret.ts'
@@ -24,39 +24,48 @@ export function standaloneMediaRange(node: Node, pos: number) {
     return range
 }
 
-function isAfterStandaloneMedia(cursor: ResolvedPos, type: NodeType) {
-    if (cursor.parent.childCount === 1) return cursor.index() === 1 && cursor.parent.firstChild?.type === type
+// 只检查光标两侧。相邻媒体共用一个位置，优先把光标画在后一个节点前面。
+function mediaEdge(cursor: ResolvedPos) {
+    const { parent, pos, textOffset } = cursor
+    let right = cursor.index()
+    let left = right - 1
+    let before = parent.maybeChild(left)
+    let after = parent.maybeChild(right)
 
-    // Markdown can leave spaces after the media, with the caret anywhere in that text.
-    let found = false
-    for (let i = 0; i < cursor.parent.childCount; i++) {
-        const child = cursor.parent.child(i)
-        if (child.isText && !child.textContent.trim()) continue
-        if (found || child.type !== type || i >= cursor.index()) return false
-        found = true
+    if (!textOffset && !before?.isText && after && media.has(after.type.name)) {
+        return Decoration.node(pos, pos + after.nodeSize, { class: 'md-editor-media-start' })
     }
-    return found
+
+    // Markdown 可能在行尾保留空格，光标也可能在空格中间。
+    let end = pos - textOffset
+    while (before && isSpace(before)) {
+        end -= before.nodeSize
+        before = parent.maybeChild(--left)
+    }
+    if (!before || !media.has(before.type.name)) return null
+
+    // Shift+Enter 和段尾都算行尾，其余位置保留原生文字光标。
+    while (isSpace(after)) after = parent.maybeChild(++right)
+    if (after && after.type.name !== 'hardBreak') return null
+    return Decoration.node(end - before.nodeSize, end, { class: 'md-editor-media-end' })
 }
 
-export function createMediaCaretPlugin(type: NodeType) {
-    return new Plugin({
-        props: {
-            decorations({ doc, selection }) {
-                const cursor = selection instanceof TextSelection && selection.$cursor
-                if (!cursor || !isAfterStandaloneMedia(cursor, type)) return null
-
-                return DecorationSet.create(doc, [
-                    Decoration.node(cursor.before(), cursor.after(), { class: 'md-editor-media-end' }),
-                ])
-            },
-            handleClickOn(view, pos, node, nodePos, event, direct) {
-                // Rounded mouse coordinates can hit the media even when the click landed just outside it.
-                if (!direct || node.type !== type || !view.editable || !isPlainClick(event)) return false
-                if (pos !== nodePos + node.nodeSize || event.target !== view.nodeDOM(nodePos)?.parentNode) return false
-
-                placeTextCaret(view, pos)
-                return true
-            },
+export const mediaCaret = new Plugin({
+    props: {
+        decorations({ doc, selection }) {
+            const cursor = selection instanceof TextSelection && selection.$cursor
+            if (!cursor) return null
+            const edge = mediaEdge(cursor)
+            return edge ? DecorationSet.create(doc, [edge]) : null
         },
-    })
-}
+        handleClickOn(view, pos, node, nodePos, event, direct) {
+            // Rounded mouse coordinates can hit the media even when the click landed just outside it.
+            if (!direct || !media.has(node.type.name) || !view.editable || !isPlainClick(event)) return false
+            if (pos !== nodePos && pos !== nodePos + node.nodeSize) return false
+            if (event.target !== view.nodeDOM(nodePos)?.parentNode) return false
+
+            placeTextCaret(view, pos)
+            return true
+        },
+    },
+})

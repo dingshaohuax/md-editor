@@ -71,7 +71,7 @@
   --md-editor-padding-inline: 2rem 1rem;
 
   @media (max-width: 62rem) {
-    --md-editor-padding-inline: 1rem;
+    --md-editor-padding-inline: 1.5rem 1rem;
   }
 }
 
@@ -103,17 +103,44 @@
 
 /* 光标与选中蒙层共用 ::after。打开块菜单时停用当前编辑器的光标，嵌套编辑器独立处理。 */
 @scope (.md-editor-content:not(:has(.md-editor-block-highlight))) to (.md-editor-content) {
-  /* 独占一段的媒体沿用块右下角的细光标，避免原生光标撑满播放器。 */
-  :scope[contenteditable='true'].ProseMirror-focused .md-editor-media-end {
-    caret-color: transparent;
+  :scope:not(.ProseMirror-focused) .ProseMirror-gapcursor {
+    display: none;
+  }
 
-    & :is([data-node='image'], [data-node='audio'], [data-node='video']) {
-      vertical-align: bottom;
+  :scope.ProseMirror-focused.ProseMirror-hideselection {
+    caret-color: transparent;
+  }
+
+  /* Tiptap 的隐藏选区规则会把内层编辑器的所有后代也设为透明。 */
+  .ProseMirror-hideselection :scope.ProseMirror-focused:not(.ProseMirror-hideselection) {
+    caret-color: auto;
+
+    & * {
+      caret-color: inherit;
     }
   }
 
+  /* 光标跟随相邻节点，不改变同一段内其他行的排版。 */
   :scope[contenteditable='true'].ProseMirror-focused
-    .md-editor-media-end :is([data-resize-wrapper], [data-node='audio'], [data-node='video']),
+    :is(p, h1, h2, h3, h4, h5, h6):has(> :is(.md-editor-media-start, .md-editor-media-end)) {
+    caret-color: transparent;
+  }
+
+  /* 绝对定位从边框内侧算起。只在光标伪元素上补偿边框，避免嵌套块继承外层的偏移。 */
+  :scope :is(
+    .md-editor-code-block, .md-editor-tabs, .vizel-diagram, .md-editor-custom-container:not(.node-customContainer), .md-editor-attachment-card
+  )::after {
+    --md-editor-caret-border: 1px;
+  }
+
+  :scope.md-editor-before-block :is(blockquote, .md-editor-callout)::after {
+    --md-editor-caret-border: var(--md-editor-accent-width);
+  }
+
+  :scope[contenteditable='true'].ProseMirror-focused :is(.md-editor-media-start, .md-editor-media-end)
+    :is([data-resize-wrapper], .md-editor-attachment-card),
+  :scope[contenteditable='true'].ProseMirror-focused
+    :is(.md-editor-media-start, .md-editor-media-end):is([data-node='audio'], [data-node='video'], [data-type='inline-math']),
   :scope[contenteditable='true'].ProseMirror-focused.md-editor-before-block .ProseMirror-gapcursor + *,
   :is(
     :scope[contenteditable='true'].ProseMirror-focused:not(.md-editor-before-block),
@@ -122,9 +149,10 @@
     position: relative;
 
     &::after {
+      --md-editor-caret-inset: calc(-4px - var(--md-editor-caret-border, 0px));
       content: '';
       position: absolute;
-      inset-inline-end: -4px;
+      inset-inline-end: var(--md-editor-caret-inset);
       inset-block-end: var(--md-editor-player-padding, 0px);
       width: 1px;
       height: 1.2rem;
@@ -137,13 +165,14 @@
       inset-block-end: 1em;
     }
 
-    /* 相邻块共用一个间隙，点后一个块的左侧时只在它的左上角画光标。 */
-    .md-editor-before-block &::after {
-      inset-inline: -4px auto;
-      inset-block: 0 auto;
+    /* 播放器和公式使用节点本身，图片和附件使用内部的可见内容。 */
+    &.md-editor-media-start::after,
+    :is(:scope.md-editor-before-block, .md-editor-media-start) &::after {
+      inset-inline: var(--md-editor-caret-inset) auto;
+      inset-block: var(--md-editor-player-padding, 0px) auto;
     }
 
-    .md-editor-before-block &.md-editor-table-block::after {
+    :scope.md-editor-before-block &.md-editor-table-block::after {
       inset-block-start: 1em;
     }
 
@@ -152,7 +181,7 @@
     }
   }
 
-  .md-editor-before-block .ProseMirror-gapcursor::after {
+  :scope.md-editor-before-block .ProseMirror-gapcursor::after {
     display: none;
   }
 }
@@ -229,6 +258,8 @@
 
 .md-editor-content .vizel-task-item {
   & > label {
+    /* 复选框靠起始侧对齐，给行首光标留空，保留整个标签的点击范围。 */
+    justify-content: flex-start;
     min-block-size: 1lh;
   }
 
@@ -281,12 +312,12 @@
   vertical-align: middle;
 }
 
-/* 图片两侧的点击由节点处理，播放器右侧留给编辑器放置光标。 */
-.md-editor-content[contenteditable='true'] :is([data-node='image'], [data-node='audio'], [data-node='video']) {
+/* 图片两侧的点击由节点处理，播放器两侧留给编辑器放置光标。 */
+.md-editor-content[contenteditable='true'] [data-node='image'] {
   position: relative;
 
   &::before,
-  &[data-node='image']::after {
+  &::after {
     content: '';
     position: absolute;
     inset-block: 0;
@@ -297,7 +328,7 @@
     inset-inline-end: 100%;
   }
 
-  &[data-node='image']::after {
+  &::after {
     inset-inline-start: 100%;
   }
 }
@@ -348,6 +379,7 @@
 }
 
 .md-editor-content[contenteditable='true'] :is([data-node='audio'], [data-node='video']) {
+  position: relative;
   cursor: pointer;
 
   & > :is(audio, video) {
