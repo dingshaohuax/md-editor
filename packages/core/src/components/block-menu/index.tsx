@@ -29,6 +29,7 @@ import { getCustomBlockRegistry, isCustomBlockType, type CustomBlockDefinition }
 import { customBlockTouch } from '../../extensions/custom-block/touch'
 import { defaultDiagramCode } from '../../extensions/diagram'
 import { canPlaceMath, inlineInsertionRange, type MathRanges } from '../../extensions/math-edit'
+import { standaloneMediaRange } from '../../extensions/media-caret'
 import { findMediaInsertionPosition, type MediaInsertionKind } from '../../extensions/media-insert'
 import { firstRowHandleOffset, isInContainerGutter } from './handle-position'
 import { createBlockMenuPlugin, setBlockMenuHighlight } from './plugin'
@@ -117,6 +118,7 @@ export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHa
     let targetsCell = false
     let pointerX = Infinity
     let targetBlock: Element | null = null
+    let mediaAnchor: Element | null = null
     let currentTarget: Parameters<NonNullable<DragHandlePluginProps['onNodeChange']>>[0] | null = null
 
     return dragHandle.extend({
@@ -169,7 +171,7 @@ export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHa
                 name: 'alignFirstRow',
                 fn: ({ rects }) => {
                     if (targetsCell) return {}
-                    const offset = targetBlock && !handle?.hasAttribute('data-md-editor-touch')
+                    const offset = targetBlock && !mediaAnchor && !handle?.hasAttribute('data-md-editor-touch')
                         ? firstRowHandleOffset(targetBlock, rects.floating.height) : 0
                     return { y: rects.reference.y + offset }
                 },
@@ -187,6 +189,9 @@ export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHa
 
             const target = change.node ? change.editor.view.nodeDOM(change.pos) : null
             targetBlock = target?.nodeType === 1 ? target as Element : null
+            // 单独成段的媒体按可见边缘定位，菜单和拖动仍操作整个段落。
+            mediaAnchor = targetBlock && change.node && standaloneMediaRange(change.node, change.pos)
+                ? targetBlock.querySelector('[data-resize-wrapper], audio, video, .md-editor-attachment-card') : null
             const listItem = name === 'listItem' || name === 'taskItem'
             handle?.classList.toggle('is-visible', !!change.node)
             handle?.classList.toggle('is-list-target', listItem || name === 'bulletList' || name === 'orderedList' || name === 'taskList')
@@ -194,9 +199,10 @@ export function createBlockMenuDragHandle(): ReturnType<typeof createVizelDragHa
         },
         getReferencedVirtualElement() {
             const button = handle
-            const block = targetBlock
+            if (!button?.hasAttribute('data-md-editor-touch')) return mediaAnchor
+            const block = mediaAnchor ?? targetBlock
             const editorDom = currentTarget?.editor.view.dom
-            if (!block || !button?.hasAttribute('data-md-editor-touch') || !editorDom) return null
+            if (!block || !editorDom) return null
 
             const centerOnCell = targetsCell
             return {

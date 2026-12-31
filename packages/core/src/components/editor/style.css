@@ -182,7 +182,7 @@
   font-weight: 600;
 }
 
-/* 编辑时在容器内给子块手柄留出一列，窄屏使用小号手柄。 */
+/* 默认自定义容器在编辑时为子块手柄留出一列。 */
 .md-editor-content[contenteditable='true'] {
   --md-editor-child-inset: 2.375rem;
 
@@ -191,12 +191,20 @@
   }
 }
 
+/* 与选项卡、便签的正文对齐，起始侧的色条替代了它们的 1px 边框。 */
+.md-editor-content :is(blockquote, .md-editor-callout-body) {
+  --md-editor-body-inset: calc(1rem + 1px);
+  padding-inline: calc(var(--md-editor-body-inset) - var(--md-editor-accent-width)) var(--md-editor-body-inset);
+  padding-block-end: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
 .md-editor-content blockquote {
+  --md-editor-accent-width: 3px;
   margin-block: 1rem;
   margin-inline: 0;
-  padding: 0.625rem 0.875rem;
-  padding-inline-start: var(--md-editor-child-inset, 0.875rem);
-  border-inline-start: 3px solid color-mix(in oklab, var(--vizel-primary) 65%, var(--vizel-background));
+  padding-block-start: 0.875rem;
+  border-inline-start: var(--md-editor-accent-width) solid color-mix(in oklab, var(--vizel-primary) 65%, var(--vizel-background));
   border-start-end-radius: var(--vizel-radius-lg);
   border-end-end-radius: var(--vizel-radius-lg);
   background: color-mix(in oklab, var(--vizel-primary) 6%, transparent);

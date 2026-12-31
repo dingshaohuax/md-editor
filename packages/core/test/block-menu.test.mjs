@@ -44,18 +44,31 @@ test('desktop handles follow the first line even when paragraphs or headings wra
     assert.equal(firstRowHandleOffset(heading, 28), 2)
 })
 
-test('narrow screens center the compact handle on the first text row and keep containers at the top', () => {
+test('container handles stay at the top regardless of their header or first child', () => {
+    for (const tag of ['blockquote', '.md-editor-callout', '.md-editor-tabs', '.node-customContainer',
+        '.md-editor-custom-container', '.md-editor-code-block', '.vizel-diagram']) {
+        const block = rowElement(tag, 116, '24px', 100)
+        block.firstElementChild = rowElement('p', 48, '24px', 114)
+        block.querySelector = () => rowElement('[contenteditable="false"]', 42, '24px', 101)
+        assert.equal(firstRowHandleOffset(block, 18), 0, tag)
+        block.ownerDocument.defaultView.matchMedia = () => ({ matches: false })
+        assert.equal(firstRowHandleOffset(block, 18), 0, tag)
+    }
+})
+
+test('narrow screens center text handles and keep list handles at the top', () => {
     const paragraph = rowElement('p', 44, '22px')
     paragraph.ownerDocument.defaultView.matchMedia = () => ({ matches: false })
     assert.equal(firstRowHandleOffset(paragraph, 18), 2)
     paragraph.style.lineHeight = '18px'
     assert.equal(firstRowHandleOffset(paragraph, 18), 0)
 
-    const quote = rowElement('blockquote', 116, '24px', 100)
-    quote.firstElementChild = rowElement('p', 48, '24px', 110)
-    assert.equal(firstRowHandleOffset(quote, 28), 8)
-    quote.ownerDocument.defaultView.matchMedia = () => ({ matches: false })
-    assert.equal(firstRowHandleOffset(quote, 28), 0)
+    const list = rowElement('ul', 116, '24px', 100)
+    list.firstElementChild = rowElement('li', 48, '24px', 110)
+    list.firstElementChild.firstElementChild = rowElement('p', 48, '24px', 110)
+    assert.equal(firstRowHandleOffset(list, 28), 8)
+    list.ownerDocument.defaultView.matchMedia = () => ({ matches: false })
+    assert.equal(firstRowHandleOffset(list, 28), 0)
 })
 
 test('the left edge targets the nearest container without taking over its child handle', () => {

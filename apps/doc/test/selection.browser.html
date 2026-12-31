@@ -51,9 +51,16 @@
     for (const target of [single, mixed]) {
       await openMenu(target)
       const paragraph = target.closest('p')
+      const button = handle.getBoundingClientRect()
       if (target === single) {
+        const rect = single.getBoundingClientRect()
+        check(Math.abs(button.top - rect.top) < 1 && button.right <= rect.left, 'Handle missed the standalone image top')
         check(highlighted(single) && size(single) === direct && !highlighted(paragraph), 'Standalone image changed on menu open')
       } else {
+        const caption = document.createRange()
+        caption.selectNodeContents(paragraph.firstChild)
+        const line = caption.getBoundingClientRect()
+        check(Math.abs(button.top + button.height / 2 - line.top - line.height / 2) < 1, 'Handle missed the caption')
         check(highlighted(paragraph) && !highlighted(mixed) && !highlighted(single), 'Mixed paragraph has overlapping highlights')
       }
       check(getComputedStyle(paragraph).boxShadow === 'none', 'Menu added an outer shadow')
