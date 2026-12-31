@@ -143,9 +143,10 @@
         render(props) { panel = props; return h(Review, props) } },
     ]
     const review = ':::review{id="001233" tone="warm" future-key="新 值"}\nBody\n:::'
+    const longTitle = '下次发布之前需要确认的事项和负责人'
     const rest = [
       ':::extra\nDefault body\n:::',
-      ':::memo\nFirst\n:::',
+      `:::memo{title="${longTitle}" color="purple"}\nFirst\n:::`,
       ':::memo{id="001" title="Test" color="red"}\n**Second**\n:::',
       'After',
     ].join('\n\n')
@@ -162,6 +163,15 @@
     check(heading() === secret + ' 1 warm true light' && body()?.isContentEditable, 'Container props or context')
     check(dom.textContent.includes('Default heading') && dom.textContent.includes('Default body') &&
       notes.getMarkdown() === before, 'Default container mixed with React views')
+
+    const card = dom.querySelector('.memo-card')
+    card.style.maxInlineSize = '16rem'
+    const title = card.querySelector('.memo-title')
+    const headerHeight = card.querySelector('.memo-header').offsetHeight
+    check(title.scrollWidth > title.clientWidth && getComputedStyle(title).textOverflow === 'ellipsis' &&
+      title.title === longTitle, 'Long memo title did not truncate or lost its full text')
+    check(card.dataset.color === 'purple' && card.querySelectorAll('.memo-colors button').length === 3,
+      'Memo palette changed the saved color or showed extra choices')
 
     blue().click()
     await frame()
@@ -193,6 +203,7 @@
     await frame()
     await frame()
     check(!dom.querySelector('.memo-colors') && body() === originalBody && !body().isContentEditable, 'Read-only controls or body')
+    check(dom.querySelector('.memo-header').offsetHeight === headerHeight, 'Read-only memo header changed height')
     check(heading() === secret + ' 2 warm false dark' && panel.updateAttributes({ tone: 'cool' }) === false &&
       panel.remove() === false && notes.getMarkdown() === edited, 'Read-only container actions or stale context')
     show(true, 'light', 3)

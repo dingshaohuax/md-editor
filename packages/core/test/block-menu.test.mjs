@@ -70,6 +70,10 @@ test('the left edge targets the nearest container without taking over its child 
     assert.equal(target(60), 2) // Quote handle inside the callout.
     assert.equal(target(77), 2) // Quote border.
     assert.equal(target(100), 3) // Paragraph handle inside the quote.
+
+    // The tab panel's handle sits outside the frame.
+    parents[2] = container('.md-editor-tabs', 32)
+    assert.equal(target(30), 3)
 })
 
 function openSecondBlock(t, ...texts) {

@@ -137,7 +137,7 @@ export const memo: CustomBlockDefinition = {
 
 换色和删除都支持撤销、重做。在只读状态或原节点已失效时，两种操作都返回 `false`。需要管理临时状态或读取 Context 时，在 `MemoCard` 组件中调用 Hooks。需要随 Markdown 保存的值则用 `updateAttributes` 更新。
 
-本页的自定义便签和[在线演示](../playground/)共用一个组件，提供七个色点，支持 `red`、`orange`、`yellow`、`green`、`blue`、`purple` 和 `pink`。省略 `color` 或填写其他值时显示黄色。自定义样式时，可以用 `[data-md-editor-container="memo"]` 选中便签。
+本页的自定义便签和[在线演示](../playground/)共用一个组件。点击红、黄、蓝三个色点，可将 `color` 设为 `red`、`yellow` 或 `blue`。省略 `color` 时默认显示黄色，旧便签仍保留原有配色。自定义样式时，可以用 `[data-md-editor-container="memo"]` 选中便签。
 
 ## 属性写法
 
