@@ -71,7 +71,7 @@
   --md-editor-padding-inline: 2rem 1rem;
 
   @media (max-width: 62rem) {
-    --md-editor-padding-inline: 1.5rem 1rem;
+    --md-editor-padding-inline: 1.125rem;
   }
 }
 
