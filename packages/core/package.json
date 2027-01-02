@@ -33,7 +33,11 @@
     "react": "^19.3.1"
   },
   "tsdown": {
-    "entry": ["src/index.ts", "src/markdown.ts"],
+    "entry": {
+      "index": "src/index.ts",
+      "markdown": "src/markdown.ts",
+      "scoped-select-all": "src/extensions/scoped-select-all/index.ts"
+    },
     "dts": {
       "generator": "oxc"
     },
@@ -52,6 +56,7 @@
   "exports": {
     ".": "./dist/index.js",
     "./markdown": "./dist/markdown.js",
+    "./scoped-select-all": "./dist/scoped-select-all.js",
     "./package.json": "./package.json"
   },
   "dependencies": {

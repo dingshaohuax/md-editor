@@ -23,6 +23,7 @@ import { mediaExtensions, readMediaUrl } from '../../extensions/media'
 import { fileLabels, getUploadFileKind } from '../../extensions/media-file'
 import { applyMediaInsertion } from '../../extensions/media-insert'
 import MarkdownParagraph from '../../extensions/paragraph'
+import { ScopedSelectAll } from '../../extensions/scoped-select-all'
 import { taskListExtensions } from '../../extensions/task-list'
 import { textColorExtensions } from '../../extensions/text-colors'
 import { trackEditorPosition } from '../../extensions/track-editor-position'
@@ -38,6 +39,10 @@ import MathBlockDialog, { type MathDraft } from '../math-block-dialog'
 import MediaDialog from '../media-dialog'
 import { handleBlockKeyDown, isBeforeBlock } from './block-selection'
 
+const scopedSelectAll = ScopedSelectAll.configure({
+    containers: ['blockquote', 'codeBlock', 'callout', 'tab', 'customContainer'],
+    selectionClass: 'md-editor-selected-content',
+})
 const starterKit = StarterKit.configure({
     heading: false,
     paragraph: false,
@@ -191,7 +196,7 @@ function Editor({
     }
 
     const editor = useEditor({
-        extensions: [starterKit, ...textColorExtensions, MarkdownParagraph, MarkdownHeading, MarkdownCodeBlock, MarkdownLink, EditableAttachment, EditableDiagram, ...mathExtensions, MarkdownImage, UploadPlaceholder, ...mediaExtensions, EditableCallout, EditableTabs, EditableTab, ...markdownTables, ...taskListExtensions, ...custom.extensions, EditorMarkdown, dragHandle],
+        extensions: [starterKit, scopedSelectAll, ...textColorExtensions, MarkdownParagraph, MarkdownHeading, MarkdownCodeBlock, MarkdownLink, EditableAttachment, EditableDiagram, ...mathExtensions, MarkdownImage, UploadPlaceholder, ...mediaExtensions, EditableCallout, EditableTabs, EditableTab, ...markdownTables, ...taskListExtensions, ...custom.extensions, EditorMarkdown, dragHandle],
         content: defaultValue,
         contentType: 'markdown',
         editable,

@@ -6,7 +6,23 @@
 
 @scope (.md-editor-content[contenteditable='true']) to (.md-editor-content) {
   :scope.ProseMirror-focused:not(.ProseMirror-hideselection, :has(.md-editor-block-highlight)) ::selection {
-    background-color: var(--vizel-primary-bg);
+    background-color: color-mix(in srgb, var(--vizel-primary) 25%, transparent);
+  }
+
+  /* 分层全选只标出正文，避开标题和工具栏。自定义容器的正文可包在 React 组件内。 */
+  :scope.ProseMirror-focused:not(:has(.md-editor-block-highlight)) .md-editor-selected-content {
+    &:not(.md-editor-callout, .md-editor-code-block, .md-editor-custom-container),
+    & > .md-editor-code-body,
+    & > .md-editor-callout-body,
+    &.md-editor-custom-container .md-editor-custom-container-body {
+      outline: 2px solid color-mix(in oklab, var(--vizel-primary) 55%, transparent);
+      outline-offset: -2px;
+    }
+
+    & > .md-editor-callout-body,
+    &.md-editor-custom-container .md-editor-custom-container-body {
+      outline-offset: 3px;
+    }
   }
 
   /* 菜单保留原选区供插入等操作使用，但只显示菜单目标的高亮。 */

@@ -36,6 +36,38 @@ export default function App() {
 }
 ```
 
+## 在 Tiptap 中使用分层全选
+
+Md Editor 已内置 `ScopedSelectAll`。其他 Tiptap 3 编辑器可从独立入口导入扩展，该入口只加载 Tiptap 和 ProseMirror 代码。
+
+```ts
+import { Editor } from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
+import { ScopedSelectAll } from '@dingshaohuax/md-editor/scoped-select-all'
+
+const editor = new Editor({
+  extensions: [StarterKit, ScopedSelectAll],
+})
+```
+
+按 `Ctrl+A`（macOS 用 `⌘A`）先选中当前容器的内容，再按一次向外扩大一级，直到全文。默认支持引用块和代码块。编辑器已注册表格节点时，全选顺序为当前单元格内容 → 全表单元格 → 外层容器或全文。选中所有格后按删除键会清空内容并保留网格。
+
+在扩展列表中用 `ScopedSelectAll.configure(...)` 替换上例的 `ScopedSelectAll` 即可调整行为。
+
+```ts
+ScopedSelectAll.configure({
+  containers: ['blockquote', 'codeBlock', 'callout', 'tab', 'customContainer'],
+  tables: true,
+  selectionClass: 'scoped-select-all',
+})
+```
+
+- `containers` 会替换默认列表，填写已注册的可编辑节点名。选项卡应填写单个面板的节点名，例如 `tab`。扩展不会创建这些节点。
+- `tables` 设为 `false` 时，表格全选和删除沿用编辑器原有行为。
+- `selectionClass` 供宿主为整段块内容或空选区自定义高亮样式，设为 `null` 可关闭这个类名。
+
+工具栏可调用 `editor.commands.selectAllInScope()` 逐级全选。`editor.commands.selectAll()` 仍直接选中全文。
+
 ## 核心依赖
 
 | 功能 | 依赖 |

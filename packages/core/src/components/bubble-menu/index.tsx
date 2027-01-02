@@ -9,6 +9,7 @@ import { canUseInlineMath } from '../../extensions/inline-math'
 import LinkDialog, { type LinkDraft } from '../link-dialog'
 import { applyMathEdit, canPlaceMath, isMathSelection, type MathKind } from '../../extensions/math-edit'
 import type { MediaKind } from '../../extensions/media'
+import { BlockContentSelection } from '../../extensions/scoped-select-all/selection'
 import { getScrollViewport } from '../../scroll-target'
 import TextColorPicker, { type TextColorKind } from '../text-color-picker'
 import MediaMenu from './media-menu'
@@ -30,7 +31,7 @@ function hasMenuFocus({ editor, element, view }: Parameters<NonNullable<BubbleMe
 function getSelectedFormatting({ doc, schema, selection }: EditorState) {
     const headings: number[] = []
     let hasMarks = false
-    if ((selection instanceof TextSelection || selection instanceof AllSelection) && !selection.empty) {
+    if ((selection instanceof TextSelection || selection instanceof AllSelection || selection instanceof BlockContentSelection) && !selection.empty) {
         const { from, to } = selection
         doc.nodesBetween(from, to, (node, pos) => {
             hasMarks ||= node.marks.length > 0

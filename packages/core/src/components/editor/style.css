@@ -245,9 +245,9 @@
   }
 }
 
-/* 间隙光标是临时插入的兄弟元素，不能改变正文首尾块的边距。 */
+/* 间隙光标和选区起点是临时插入的兄弟元素，不能改变正文首尾块的边距。 */
 .md-editor-content :is(blockquote, .md-editor-callout-body, .md-editor-custom-container-body, .md-editor-tab) {
-  & > :nth-child(1 of :not(.ProseMirror-gapcursor)) {
+  & > :nth-child(1 of :not(.ProseMirror-gapcursor, .scoped-select-all-anchor)) {
     margin-block-start: 0;
   }
 

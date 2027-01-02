@@ -21,6 +21,7 @@ import './components/image-dialog/style.css'
 import './components/math-block-dialog/style.css'
 
 export { default, type EditorTheme } from './components/editor'
+export { ScopedSelectAll, type ScopedSelectAllOptions } from './extensions/scoped-select-all'
 export { default as EditorDialog, type EditorDialogProps } from './components/editor-dialog'
 export { scrollToAnchor } from './hooks/use-active-anchor'
 export { getEditorScrollTarget } from './scroll-target'
