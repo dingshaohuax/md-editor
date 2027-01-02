@@ -34,9 +34,13 @@
 }
 
 .topbar .back-link:focus-visible,
-.topbar :is(.playground-toolbar-controls, .playground-toolbar-popover, .playground-save-status) > button:focus-visible {
-  outline: 2px solid var(--playground-focus, #1765d8);
-  outline-offset: 2px;
+.topbar :is(.playground-toolbar-controls, .playground-toolbar-popover, .playground-save-status) > button:focus-visible,
+.playground :is(.playground-sidebar-link, .playground-sidebar-actions-trigger, .playground-sidebar-action):focus-visible,
+.playground :is(.playground-mobile-nav-button, .playground-document-nav-link, .source-search-button):focus-visible,
+.playground :is(.playground-document-feedback, .playground-save-notice) button:focus-visible {
+  outline: 1px solid var(--playground-focus, #1765d8);
+  outline-offset: -1px;
+  background-color: var(--playground-hover, #edf4ff);
 }
 
 .topbar .playground-toolbar-controls {
@@ -427,11 +431,6 @@ html[data-vizel-theme="dark"] .topbar .playground-theme-swatch {
 
     &[aria-expanded="true"] {
       color: var(--playground-accent, #1559bf);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--playground-focus, #1765d8);
-      outline-offset: 2px;
     }
 
     & svg {

@@ -24,14 +24,6 @@
   font: 0.875rem/1.4 var(--vizel-font-sans, system-ui, sans-serif);
 }
 
-.md-editor-code-language-search:focus-visible,
-.md-editor-code-language-trigger:focus-visible,
-.md-editor-code-copy:focus-visible,
-.md-editor-diagram-edit:focus-visible {
-  outline: 1px solid var(--vizel-primary);
-  outline-offset: 1px;
-}
-
 :is(.md-editor-code-language-list, .md-editor-callout-kind-list) {
   min-block-size: 0;
   overflow-y: auto;

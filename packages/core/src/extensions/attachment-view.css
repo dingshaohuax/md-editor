@@ -144,9 +144,8 @@
   pointer-events: none;
 }
 
-.md-editor-attachment-card :is(button, input, a):focus-visible {
-  outline: 2px solid var(--vizel-primary);
-  outline-offset: 2px;
+.md-editor-attachment-name-input:focus {
+  outline: none;
 }
 
 @media (pointer: coarse) {

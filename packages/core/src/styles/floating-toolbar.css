@@ -49,11 +49,16 @@
   background: #bfdbfe;
 }
 
-/* 深色菜单的键盘焦点使用浅色外框。 */
+/* 深色菜单的键盘焦点使用浅色内框。 */
 .md-editor-bubble-menu:focus-visible,
 .md-editor-bubble-menu > button:focus-visible {
-  outline: 2px solid #93c5fd;
-  outline-offset: 1px;
+  outline: 1px solid #93c5fd;
+  outline-offset: -1px;
+}
+
+.md-editor-bubble-menu > button[aria-pressed='true']:focus-visible {
+  outline-color: #172c4c;
+  outline-offset: -3px;
 }
 
 /* 限定图标尺寸，避免图标之间大小不一致。 */

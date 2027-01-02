@@ -1,0 +1,45 @@
+/* 输入框沿用原有边框，附件重命名时由整张卡片显示焦点。 */
+.md-editor-dialog :is(input[type='text'], input:not([type]), textarea):focus,
+.md-editor-code-language-search:focus,
+.md-editor-color-popup .vizel-color-picker-input:focus,
+.md-editor-attachment-card:has(.md-editor-attachment-name-input:focus) {
+  border-color: var(--vizel-border-focus);
+  box-shadow: 0 0 0 3px var(--vizel-primary-bg);
+  /* 强制颜色模式会隐藏阴影，并将透明轮廓映射为系统色。 */
+  outline: 2px solid transparent;
+}
+
+.md-editor-dialog :is(input[type='text'], input:not([type]), textarea):is([aria-invalid='true'], :user-invalid) {
+  border-color: var(--vizel-destructive);
+
+  &:focus {
+    box-shadow: 0 0 0 3px var(--vizel-destructive-bg);
+  }
+}
+
+/* 紧凑控件的焦点放在内部，避免被滚动容器裁掉。 */
+.md-editor-dialog-button:not(.md-editor-dialog-confirm):focus-visible,
+.md-editor-tab-bar :is([role='tab'], .md-editor-tab-actions > button):focus-visible,
+.md-editor-block-sheet-control:focus-visible,
+.md-editor-attachment-card :is(button, a):focus-visible,
+.md-editor-upload-cancel:focus-visible,
+:is(.md-editor-width-actions, .md-editor-code-rows, .md-editor-code-menu) button:focus-visible,
+:is(.md-editor-code-language-trigger, .md-editor-code-copy, .md-editor-diagram-edit):focus-visible {
+  outline: 1px solid var(--vizel-ring);
+  outline-offset: -1px;
+  background-color: var(--vizel-primary-bg);
+}
+
+.md-editor-tab-dialog input[type='checkbox']:focus-visible,
+.md-editor-content .vizel-task-item > label > input[type='checkbox']:focus-visible,
+.md-editor .vizel-drag-handle:focus-visible,
+.md-editor-color-popup .vizel-color-picker-swatch:focus-visible,
+.md-editor-content :where(p, h1, h2, h3, h4, h5, h6) > a[href]:focus-visible {
+  outline: 1px solid var(--vizel-ring);
+  outline-offset: 2px;
+}
+
+.md-editor-color-popup .vizel-color-picker-apply:focus-visible {
+  outline: 1px solid var(--vizel-primary-foreground);
+  outline-offset: -3px;
+}

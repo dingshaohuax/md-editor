@@ -482,10 +482,6 @@
   &:hover {
     background-color: var(--vizel-primary-bg-hover);
   }
-
-  &:focus-visible {
-    outline: 2px solid var(--vizel-primary);
-  }
 }
 
 @keyframes md-editor-upload-spin {

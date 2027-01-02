@@ -48,11 +48,6 @@ html:has(.playground .playground-dialog[open]) {
   color: inherit;
   font: inherit;
   font-size: 0.875rem;
-
-  &:focus-visible {
-    outline: 2px solid var(--playground-focus, #1765d8);
-    outline-offset: 2px;
-  }
 }
 
 .playground :is(.playground-ai-copy-body, .playground-export-body) {
@@ -167,8 +162,8 @@ html:has(.playground .playground-dialog[open]) {
 
 .playground .playground-export-scopes input:focus-visible + span,
 .playground .playground-export-options input:focus-visible + span {
-  outline: 2px solid var(--playground-focus, #1765d8);
-  outline-offset: 2px;
+  outline: 1px solid var(--vizel-ring);
+  box-shadow: 0 0 0 3px var(--vizel-primary-bg);
 }
 
 .playground .playground-export-scopes input:disabled + span {

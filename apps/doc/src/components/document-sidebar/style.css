@@ -121,11 +121,6 @@
   }
 }
 
-.playground :is(.playground-sidebar-link, .playground-sidebar-actions-trigger, .playground-sidebar-action):focus-visible {
-  outline: 2px solid var(--playground-focus, #1765d8);
-  outline-offset: -2px;
-}
-
 .playground .playground-sidebar-actions-trigger {
   position: absolute;
   inset-block: 0;

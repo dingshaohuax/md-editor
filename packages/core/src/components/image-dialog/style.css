@@ -12,18 +12,6 @@
     font-size: 1rem;
     overflow-wrap: anywhere;
     resize: vertical;
-
-    &:focus {
-      border-color: var(--vizel-primary);
-      outline: 2px solid var(--vizel-primary);
-      outline-offset: -1px;
-      box-shadow: 0 0 0 3px var(--vizel-primary-bg);
-    }
-
-    &[aria-invalid='true'] {
-      border-color: var(--vizel-destructive);
-      outline-color: var(--vizel-destructive);
-    }
   }
 }
 

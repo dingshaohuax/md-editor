@@ -84,7 +84,10 @@
 
 .playground .playground-outline-item:focus-visible,
 .playground .playground-outline-top:focus-visible {
-  outline: 2px solid var(--playground-focus, #07f);
+  border-radius: 0.25rem;
+  outline: 1px solid var(--playground-focus, #1765d8);
+  outline-offset: 2px;
+  background: var(--playground-hover, #edf4ff);
 }
 
 .playground .playground-outline-divider {

@@ -14,6 +14,7 @@
   gap: 0.5rem;
   min-width: 0;
   padding: 0.75rem;
+  border-radius: 0.5rem;
   color: var(--playground-text);
   line-height: 1.4;
   text-decoration: none;
@@ -38,15 +39,8 @@
   font-weight: 400;
 }
 
-.playground .playground-document-nav-link {
-  &:hover {
-    color: var(--playground-accent, #1559bf);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--playground-focus, #1765d8);
-    outline-offset: 2px;
-  }
+.playground .playground-document-nav-link:hover {
+  color: var(--playground-accent, #1559bf);
 }
 
 @media (max-width: 62rem) {

@@ -360,13 +360,8 @@
     grid-column: 3;
   }
 
-  &:is(:hover, :focus-visible) {
+  &:hover {
     background: var(--vizel-hover-bg);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--vizel-primary);
-    outline-offset: -2px;
   }
 
   & svg {

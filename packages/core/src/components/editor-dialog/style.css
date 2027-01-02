@@ -83,11 +83,6 @@
   }
 }
 
-.md-editor-dialog-button:focus-visible {
-  outline: 2px solid var(--vizel-primary);
-  outline-offset: -2px;
-}
-
 .md-editor-dialog-button[aria-pressed='true'] {
   background: color-mix(in srgb, var(--vizel-primary) 12%, var(--vizel-background));
   color: var(--vizel-primary);

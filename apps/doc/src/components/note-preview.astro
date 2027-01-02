@@ -118,8 +118,10 @@ const tasks = [
     background: var(--home-paper);
     box-shadow: 0 1px 4px #1433231a;
   }
-  fieldset label:has(:focus-visible) {
-    outline: 2px solid var(--home-accent);
+  fieldset label:has(:focus-visible),
+  input[type='checkbox']:focus-visible {
+    outline: 1px solid var(--home-accent);
+    outline-offset: 1px;
   }
   input[type='radio'] {
     position: absolute;
