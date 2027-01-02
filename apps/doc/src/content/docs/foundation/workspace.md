@@ -17,7 +17,7 @@ packages/core/src/index.ts → tsdown → packages/core/dist/ → apps/doc
 
 | 配置 | 作用 |
 | --- | --- |
-| `exports` | 包名指向 `dist/index.js`。 |
+| `exports` | 包名指向 `dist/index.js`。另有 [`/markdown`](../../custom-blocks/#独立处理-markdown) 和 [`/scoped-select-all`](../../utilities/#分层全选) 两个独立入口。 |
 | `tsdown.dts` | 生成 `dist/index.d.ts`。 |
 | `tsdown.css.inject` | 让 JS 入口导入构建出来的 `style.css`。 |
 | `tsdown.css.lightningcss.include` | `1` 对应 Lightning CSS 的 `Features.Nesting`，在发布前展开原生 CSS 嵌套。 |

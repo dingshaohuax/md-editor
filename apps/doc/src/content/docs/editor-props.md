@@ -85,6 +85,8 @@ export function Draft() {
 
 每个目录项包含锚点 `id`、标题文字 `title` 和原始标题级别 `level`。例如，`## 行程安排` 对应的 `level` 为 `2`。可以用当前锚点 ID 高亮目录项，点击时调用包导出的 `scrollToAnchor(editor, id)` 跳到对应标题。传入 `null` 则回到顶部。
 
+如果目标标题在未显示的选项卡中，跳转时会自动切到对应标签。跳转成功返回 `true`，找不到目标时返回 `false`。需要监听滚动位置时，用 [`getEditorScrollTarget(editor)`](../utilities/#滚动容器) 获取正文元素或窗口。
+
 ## 文件上传
 
 `onUpload` 的类型为 `FileUploadHandler`，签名是 `(file: File, signal: AbortSignal) => Promise<FileUploadResult>`。配置后，用户可以拖入或粘贴本地文件。图片、音频和视频使用各自的展示方式，其他文件显示为[附件卡片](../media/#附件卡片)。阅读已保存的附件无需配置上传回调。
@@ -207,3 +209,5 @@ import type Editor from '@dingshaohuax/md-editor'
 type EditorProps = ComponentProps<typeof Editor>
 type UpdateHandler = NonNullable<EditorProps['onUpdate']>
 ```
+
+主入口还导出 [`EditorDialog` 和 `EditorDialogProps`](../utilities/#编辑器弹窗)，以及 [`ScopedSelectAll` 和 `ScopedSelectAllOptions`](../utilities/#分层全选)。`Editor` 已内置分层全选，无需额外注册。

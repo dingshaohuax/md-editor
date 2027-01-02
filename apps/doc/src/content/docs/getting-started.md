@@ -25,6 +25,9 @@ export function MarkdownEditor() {
 
 - [在线演示](../playground/)
 - [使用指南](../playground-guide/)
-- [自定义块](../custom-blocks/)（便签、工单和投票示例）
+- [编辑操作](../editing/)（块菜单、分层全选、表格和提示块）
+- [图表与公式](../diagrams/)（Mermaid 画布和公式编辑器）
 - <a id="插入和调整媒体" href="../media/">媒体操作</a>
+- [自定义块](../custom-blocks/)（便签、工单和投票示例）
+- [扩展与工具](../utilities/)（Tiptap 分层全选、弹窗和滚动容器）
 - [本地运行模板](../foundation/)
