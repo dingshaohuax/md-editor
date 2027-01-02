@@ -106,6 +106,36 @@ export function countDocuments(nodes: PlaygroundDocumentNode[]): number {
   return nodes.reduce((total, node) => total + 1 + countDocuments(node.children), 0)
 }
 
+type RemovedDocumentBranch = { nodes: PlaygroundDocumentNode[]; removedIds: Set<number>; fallbackId: number | null }
+
+export function removeDocumentBranch(nodes: PlaygroundDocumentNode[], id: number, parentId: number | null = null): RemovedDocumentBranch | null {
+  for (const [index, node] of nodes.entries()) {
+    if (node.id === id) {
+      const removedIds = new Set<number>()
+      const pending = [node]
+      for (let cursor = 0; cursor < pending.length; cursor++) {
+        const descendant = pending[cursor]
+        removedIds.add(descendant.id)
+        pending.push(...descendant.children)
+      }
+      return {
+        nodes: nodes.filter((entry) => entry.id !== id),
+        removedIds,
+        fallbackId: parentId ?? nodes[index + 1]?.id ?? nodes[index - 1]?.id ?? null,
+      }
+    }
+
+    const removed = removeDocumentBranch(node.children, id, node.id)
+    if (removed) {
+      const remaining = nodes.slice()
+      remaining[index] = { ...node, children: removed.nodes }
+      return { ...removed, nodes: remaining }
+    }
+  }
+
+  return null
+}
+
 type BranchPosition = { siblings: PlaygroundDocumentNode[]; index: number; parentId: number | null }
 
 function findBranchPosition(nodes: PlaygroundDocumentNode[], id: number, parentId: number | null = null): BranchPosition | null {

@@ -1,5 +1,5 @@
 import type { Editor } from '@tiptap/react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 import { getOutline, type EditorOutlineItem } from '../extensions/editor-outline.ts'
 import { anchorNavigationEvent, getEditorScrollTarget, getScrollTop, getScrollViewport, resolveEditorScrollTarget, revealTabEvent, tabChangeEvent, type EditorScrollMode } from '../scroll-target.ts'
 
@@ -79,12 +79,8 @@ export function useActiveAnchor(
     mode: EditorScrollMode,
     onActiveAnchorChange?: (id: string | null) => void,
 ): void {
-    const callback = useRef(onActiveAnchorChange)
     const enabled = onActiveAnchorChange !== undefined
-
-    useEffect(() => {
-        callback.current = onActiveAnchorChange
-    }, [onActiveAnchorChange])
+    const notify = useEffectEvent((id: string | null) => onActiveAnchorChange?.(id))
 
     useEffect(() => {
         if (!enabled || !editor || editor.isDestroyed) return
@@ -115,7 +111,7 @@ export function useActiveAnchor(
                 const id = getActiveAnchor(editor, target, anchors, selected?.id)
                 if (id === activeId) return
                 activeId = id
-                callback.current?.(id)
+                notify(id)
             })
         }
 

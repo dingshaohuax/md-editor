@@ -8,11 +8,11 @@ import { tokenizeEmphasis } from './emphasis-markdown.ts'
 import { inlineCaret } from './inline-caret.ts'
 import { inlineContext, isPlainTextRange, protectInlineLiterals } from './inline-input.ts'
 import { serializeEditorInlineMarkdown } from './inline-math.ts'
+import { escapeLiteralContainers } from './markdown-container.ts'
 import { orderedOpening } from './markdown-lists.ts'
 import { mediaCaret } from './media-caret.ts'
 import { MediaListLexer, renderListItemMarkdown } from './media-list-markdown.ts'
 import { mediaHtml } from './media-markdown.ts'
-import { escapeLiteralTabs } from './tabs.ts'
 
 const inlineMarks: Record<string, string[]> = {
     '*': ['italic'], '_': ['italic'],
@@ -107,8 +107,8 @@ const EditorMarkdown = Markdown.extend<MarkdownExtensionOptions>({
         }
     },
     onBeforeCreate(props) {
-        const { audio, video, attachment, codeBlock, tabs } = this.editor.schema.nodes
-        const normalizeLists = audio || video || attachment || codeBlock
+        const { nodes } = this.editor.schema
+        const normalizeLists = nodes.audio || nodes.video || nodes.attachment || nodes.codeBlock
         const { marked } = this.options
         const customBlocks = getCustomBlockRegistry(this.editor)
         if (normalizeLists && marked instanceof Marked) marked.Lexer = MediaListLexer
@@ -119,21 +119,21 @@ const EditorMarkdown = Markdown.extend<MarkdownExtensionOptions>({
 
         this.parent?.(props)
         const { manager } = this.storage
-        if (normalizeLists || tabs || customBlocks) {
+        if (normalizeLists || nodes.tabs || nodes.callout || customBlocks) {
             const render = manager.renderNodeToMarkdown.bind(manager)
             manager.renderNodeToMarkdown = (node, parent, index = 0, level, meta) => {
                 let markdown = render(node, parent, index, level, meta)
                 if (customBlocks && node.type === 'paragraph' && parent?.type === 'doc') {
                     markdown = escapeCustomBlockLiterals(markdown, customBlocks)
                 }
-                if (tabs && node.type === 'paragraph' && markdown.includes(':::')) {
-                    return escapeLiteralTabs(markdown, !!parent?.content?.[index + 1])
+                if (node.type === 'paragraph' && markdown.includes(':::')) {
+                    return escapeLiteralContainers(markdown, !!parent?.content?.[index + 1], nodes)
                 }
                 if (node.type !== 'listItem') return markdown
                 return renderListItemMarkdown(node, markdown, paragraph => render(paragraph, node, 0, level))
             }
         }
-        const hasInlineMath = !!this.editor.schema.nodes.inlineMath
+        const hasInlineMath = !!nodes.inlineMath
         if (!hasInlineMath && !this.editor.schema.marks.textStyle && !this.editor.schema.marks.highlight) return
 
         const serialize = manager.serialize.bind(manager)

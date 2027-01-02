@@ -4,6 +4,7 @@ import { Plugin, TextSelection } from '@tiptap/pm/state'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { Attachment } from '../src/extensions/attachment.ts'
+import { insertUploadedBatch } from '../src/extensions/file-insert.ts'
 import { applyMediaInsertion, findMediaInsertionPosition } from '../src/extensions/media-insert.ts'
 import { mediaExtensions } from '../src/extensions/media.ts'
 import { Tab, Tabs } from '../src/extensions/tabs.ts'
@@ -194,7 +195,8 @@ test('completing an asynchronous media upload preserves a cursor moved to anothe
     const editor = createEditor(t, paragraph('before'), paragraph('other'))
     editor.commands.setTextSelection(12)
     const transaction = editor.state.tr
-    assert.equal(applyMediaInsertion(transaction, 4, 'audio', '/track.mp3', false), true)
+    const audio = { kind: 'audio', file: new File(['song'], 'track.mp3'), src: '/track.mp3' }
+    assert.ok(insertUploadedBatch(transaction, 4, [audio], { fromBlockMenu: true }))
     editor.view.dispatch(transaction)
     assert.equal(editor.state.selection.from, 13)
     assert.equal(editor.state.selection.$from.parent.textContent, 'other')

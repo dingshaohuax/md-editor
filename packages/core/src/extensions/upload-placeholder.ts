@@ -65,9 +65,7 @@ export const uploadPlaceholderPlugin: Plugin<Uploads> = new Plugin<Uploads>({
             if (!uploads?.size) return null
 
             const widgets = Array.from(uploads.values(), upload => {
-                const position = !upload.replace && (upload.kind === 'image' || upload.kind === 'files' || upload.kind === 'attachment')
-                    ? fileInsertionRange(state.doc.resolve(upload.position), upload).from
-                    : upload.position
+                const position = upload.replace ? upload.position : fileInsertionRange(state.doc.resolve(upload.position), upload).from
                 return Decoration.widget(position, view => createUploadPlaceholder(view.dom.ownerDocument, upload), {
                     key: `upload-${upload.id}`,
                     side: upload.replace ? 1 : -1,

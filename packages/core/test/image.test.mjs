@@ -131,6 +131,13 @@ test('a sized image followed by a hard break remains in the same paragraph', (t)
     assert.deepEqual(createEditor(t, editor.getMarkdown()).getJSON(), editor.getJSON())
 })
 
+test('sized image attributes escape quotes and HTML once on each round trip', t => {
+    const source = '<img src="/p?a=1&amp;b=2" alt="&lt;图&gt; &quot;A&quot;" width="320" title="&amp;lt;" />'
+    const editor = createEditor(t, source)
+    assert.equal(editor.state.doc.firstChild.firstChild.attrs.alt, '<图> "A"')
+    assert.equal(editor.getMarkdown(), source)
+})
+
 test('pixel widths retain their existing HTML shape and can be reset', (t) => {
     const editor = createEditor(t, '<img src="/photo.png" alt="图片" width="320" height="180" />')
     assert.equal(editor.state.doc.firstChild.firstChild.attrs.width, 320)

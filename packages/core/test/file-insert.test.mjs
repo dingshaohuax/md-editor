@@ -66,6 +66,14 @@ test('uploads default to original metadata, validate returned URLs and preserve 
     await assert.rejects(upload(async () => { throw error }), cause => cause === error)
 })
 
+test('empty attachments never reach the upload handler, including pasted or dropped files', async () => {
+    const file = new File([], 'empty.pdf', { type: 'application/pdf' })
+    const { signal } = new AbortController()
+    for (const kind of ['files', 'attachment']) {
+        await assert.rejects(uploadFile(file, kind, assert.fail, signal, 'https://example.org/'), /非空文件/)
+    }
+})
+
 test('single images, multiple images and mixed batches each undo separately from typing', t => {
     const first = uploaded('p.png', 'image/png')
     for (const [batch, expected] of [
@@ -195,6 +203,34 @@ test('converting a paragraph to code while uploading moves the placeholder and b
     assert.equal(widget.from, tr.doc.firstChild.nodeSize + 1)
     assert.equal(tr.doc.nodeAt(widget.from).type.name, 'image')
     assert.equal(tr.doc.toString(), 'doc(codeBlock("a"), paragraph(image, "b"))')
+})
+
+test('menu uploads follow a paragraph converted to code without moving the caret back', t => {
+    for (const media of [uploaded('a.mp3', 'audio/mpeg'), uploaded('v.mp4', 'video/mp4')]) {
+        const editor = createEditor(t, [paragraph('a'), paragraph('b')])
+        const upload = { id: 1, kind: media.kind, position: 2, files: [media.file], fromBlockMenu: true, originalRemoved: false, cancel() {} }
+        editor.view.dispatch(editor.state.tr.setMeta(uploadKey, { add: upload }))
+        editor.commands.setCodeBlock()
+        editor.commands.setTextSelection(5)
+
+        const [widget] = uploadPlaceholderPlugin.props.decorations(editor.state).find()
+        const target = uploadKey.getState(editor.state).get(1)
+        assert.equal(widget.from, editor.state.doc.firstChild.nodeSize)
+        const tr = editor.state.tr
+        assert.ok(insertUploadedBatch(tr, target.position, [media], target))
+        assert.equal(tr.doc.toString(), `doc(codeBlock("a"), paragraph(${media.kind}), paragraph("b"))`)
+        assert.equal(tr.selection.$from.parent.textContent, 'b')
+    }
+})
+
+test('a pending media upload cannot add a second block to a Markdown cell converted to code', t => {
+    const code = { type: 'codeBlock', content: [{ type: 'text', text: 'cell' }] }
+    for (const type of ['tableHeader', 'tableCell']) {
+        const table = { type: 'table', content: [{ type: 'tableRow', content: [{ type, content: [code] }] }] }
+        const { tr } = createEditor(t, [table]).state
+        assert.equal(insertUploadedBatch(tr, 5, [uploaded('v.mp4', 'video/mp4')], { fromBlockMenu: true }), false)
+        assert.equal(tr.docChanged, false)
+    }
 })
 
 test('choosing attachment accepts media as files without changing automatic paste detection', t => {

@@ -126,25 +126,21 @@ export function useMediaHover(editor: Editor, menuRef: RefObject<HTMLElement | n
             if (frame.current && !dom.contains(frame.current)) clearHover()
         }
 
-        dom.addEventListener('pointerover', handlePointerOver)
-        dom.addEventListener('pointerout', handlePointerOut)
-        dom.addEventListener('keydown', handleKeyDown)
-        ownerDocument.addEventListener('pointerdown', handlePointerDown, true)
-        ownerDocument.addEventListener('pointerup', handlePointerRelease, true)
-        ownerDocument.addEventListener('pointercancel', handlePointerRelease, true)
-        ownerDocument.addEventListener('focusin', handleFocusIn, true)
-        browser?.addEventListener('blur', clearHover)
+        const listeners = new (browser?.AbortController ?? AbortController)()
+        const { signal } = listeners
+        const capture = { capture: true, signal }
+        dom.addEventListener('pointerover', handlePointerOver, { signal })
+        dom.addEventListener('pointerout', handlePointerOut, { signal })
+        dom.addEventListener('keydown', handleKeyDown, { signal })
+        ownerDocument.addEventListener('pointerdown', handlePointerDown, capture)
+        ownerDocument.addEventListener('pointerup', handlePointerRelease, capture)
+        ownerDocument.addEventListener('pointercancel', handlePointerRelease, capture)
+        ownerDocument.addEventListener('focusin', handleFocusIn, capture)
+        browser?.addEventListener('blur', clearHover, { signal })
         editor.on('transaction', clearDetachedFrame)
         return () => {
             cancelClose()
-            dom.removeEventListener('pointerover', handlePointerOver)
-            dom.removeEventListener('pointerout', handlePointerOut)
-            dom.removeEventListener('keydown', handleKeyDown)
-            ownerDocument.removeEventListener('pointerdown', handlePointerDown, true)
-            ownerDocument.removeEventListener('pointerup', handlePointerRelease, true)
-            ownerDocument.removeEventListener('pointercancel', handlePointerRelease, true)
-            ownerDocument.removeEventListener('focusin', handleFocusIn, true)
-            browser?.removeEventListener('blur', clearHover)
+            listeners.abort()
             editor.off('transaction', clearDetachedFrame)
         }
     }, [editor, enabled, menuRef, cancelClose, clearHover, scheduleClose])

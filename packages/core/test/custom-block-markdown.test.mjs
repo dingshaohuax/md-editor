@@ -164,6 +164,19 @@ test('escaped, malformed and incomplete attributes stay literal without swallowi
   }
 })
 
+test('literal callout openers cannot borrow the closing fence of a following container', t => {
+  for (const [opener, block, type] of [
+    ['\\:::note', ':::memo{#1}\n正文\n:::', 'customContainer'],
+    ['\\::: warning 提示', '::: tabs\n@tab A\n正文\n:::', 'tabs'],
+    ['\\:::tip', ':::note\n正文\n:::', 'callout'],
+  ]) {
+    const editor = createEditor(t, opener + '\n\n' + block, type === 'customContainer' ? [memo] : [])
+    assert.deepEqual(editor.state.doc.children.map(node => node.type.name), ['paragraph', type])
+    roundTrip(editor)
+  }
+  roundTrip(createEditor(t, '\\:::note\n正文\n:::', []))
+})
+
 test('editable containers keep their Markdown body alongside built-in notes, tabs and single-line blocks', t => {
   const body = ':::memo\n周五前确认 **发布计划**。\n\n- 更新文档\n- 检查示例\n:::'
   const source = [':::note\n内置备注\n:::', body, '::: tabs\n@tab A\n正文\n:::', ':::poll{#17}'].join('\n')

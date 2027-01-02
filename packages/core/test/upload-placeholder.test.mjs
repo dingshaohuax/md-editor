@@ -174,7 +174,7 @@ test('each concurrent upload has its own widget and can be canceled independentl
 test('uploads survive adjacent text edits and expire with their target block', (t) => {
     const editor = createEditor(t, 'first\n\nother')
     beginUpload(editor, 3, { id: 1, kind: 'audio' })
-    beginUpload(editor, editor.state.doc.firstChild.nodeSize, { id: 2, kind: 'audio' })
+    beginUpload(editor, editor.state.doc.firstChild.nodeSize, { id: 2, kind: 'audio', fromBlockMenu: true })
     beginUpload(editor, editor.state.doc.firstChild.nodeSize + 1, { id: 3, kind: 'video' })
     beginUpload(editor, 3, { id: 4, kind: 'files' })
     beginUpload(editor, 3, { id: 5, kind: 'image' })

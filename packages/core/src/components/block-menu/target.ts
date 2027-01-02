@@ -1,34 +1,41 @@
-import type { Node } from '@tiptap/pm/model'
-import type { Editor, JSONContent, Range } from '@tiptap/react'
-import type { VizelBlockMenuOpenDetail, VizelNodeTypeOption } from '@vizel/core'
+import { findParentNodeClosestToPos, type JSONContent } from '@tiptap/react'
+import type { VizelNodeTypeOption } from '@vizel/core'
+import { blockInsertionRange, getEditableNodeAt, type BlockTarget } from '../../extensions/block-insert.ts'
 import { isCustomBlockType } from '../../extensions/custom-block/registry.ts'
+import { fileInsertionPosition } from '../../extensions/file-insert.ts'
 
-// A pending upload or another edit can move the block or put a different one at its position.
-export function getBlockMenuNode(editor: Editor, pos: number): Node | null {
-    if (editor.isDestroyed || !editor.isEditable) return null
-    const { doc } = editor.state
-    return pos >= 0 && pos < doc.content.size ? doc.nodeAt(pos) : null
+export function getTurnIntoOptions({ editor, pos, node }: BlockTarget, types: readonly VizelNodeTypeOption[]) {
+    if (getEditableNodeAt(editor, pos) !== node) return []
+    // Opening the handle leaves the text selection in its original block.
+    const target = editor.state.doc.resolve(pos)
+    return types.filter(({ name }) => name === 'paragraph' ||
+        (name !== node.type.name && !findParentNodeClosestToPos(target, parent => parent.type.name === name)))
 }
 
-export function turnIntoBlock({ editor, pos, node }: VizelBlockMenuOpenDetail, nodeType: VizelNodeTypeOption) {
-    if (isCustomBlockType(node.type.name) || getBlockMenuNode(editor, pos) !== node) return
+export function imageInsertionPosition({ editor, pos, node }: BlockTarget): number | null {
+    if (getEditableNodeAt(editor, pos) !== node) return null
+
+    // Markdown table cells need the image in the existing paragraph.
+    const end = editor.state.doc.resolve(pos + node.nodeSize)
+    if (node.type.name === 'paragraph' && end.parent.type.spec.tableRole) return fileInsertionPosition(end)
+
+    // A blank list item or quote can contain a single empty text block.
+    let emptyBlock = node
+    let contentStart = pos + 1
+    while (!emptyBlock.isTextblock && emptyBlock.childCount === 1 && emptyBlock.firstChild) {
+        emptyBlock = emptyBlock.firstChild
+        contentStart += 1
+    }
+    return emptyBlock.isTextblock && emptyBlock.childCount === 0 ? contentStart : end.pos
+}
+
+export function turnIntoBlock({ editor, pos, node }: BlockTarget, nodeType: VizelNodeTypeOption) {
+    if (isCustomBlockType(node.type.name) || getEditableNodeAt(editor, pos) !== node) return
     editor.chain().focus().setNodeSelection(pos).run()
     nodeType.command(editor)
 }
 
-export function blockInsertionRange({ editor, pos, node }: Pick<VizelBlockMenuOpenDetail, 'editor' | 'pos' | 'node'>, type?: string): Range | null {
-    if (getBlockMenuNode(editor, pos) !== node) return null
-
-    const block = editor.state.doc.resolve(pos)
-    // Tabs and custom blocks are always siblings of the outer container.
-    let depth = type === 'tabs' || isCustomBlockType(type) ? 0 : block.depth
-    while (depth && block.node(depth).type.name !== 'tab' && block.node(depth).type.name !== 'customContainer') depth--
-    const end = depth === block.depth ? pos + node.nodeSize : block.after(depth + 1)
-    const replaceEmptyParagraph = depth === block.depth && node.type.name === 'paragraph' && node.childCount === 0
-    return { from: replaceEmptyParagraph ? pos : end, to: end }
-}
-
-export function insertBlock(target: VizelBlockMenuOpenDetail, content: JSONContent, cursorOffset?: number) {
+export function insertBlock(target: BlockTarget, content: JSONContent, cursorOffset?: number) {
     const range = blockInsertionRange(target, content.type)
     if (!range) return
 
@@ -39,7 +46,7 @@ export function insertBlock(target: VizelBlockMenuOpenDetail, content: JSONConte
     selection.scrollIntoView().run()
 }
 
-export function insertTabs(target: VizelBlockMenuOpenDetail) {
+export function insertTabs(target: BlockTarget) {
     insertBlock(target, {
         type: 'tabs',
         content: [1, 2].map(index => ({

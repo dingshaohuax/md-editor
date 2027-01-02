@@ -2,7 +2,7 @@ import { closeHistory } from '@tiptap/pm/history'
 import type { Node } from '@tiptap/pm/model'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import type { Editor } from '@tiptap/react'
-import { blockInsertionRange } from '../../components/block-menu/target.ts'
+import { blockInsertionRange, type BlockTarget } from '../block-insert.ts'
 import { validBlockAttributes, type CustomBlockAttributes } from './attributes.ts'
 import { getCustomBlockRegistry, isCustomBlockType } from './registry.ts'
 import { blockAttributes } from './syntax.ts'
@@ -62,9 +62,7 @@ function focusInsertedBlock(editor: Editor, node: Node) {
     editor.on('selectionUpdate', cancel)
 }
 
-type Target = { editor: Editor; pos: number; node: Node }
-
-function insertionRange(editor: Editor, target?: Target) {
+function insertionRange(editor: Editor, target?: BlockTarget) {
     if (target) return target.editor === editor && target.node.isBlock && blockInsertionRange(target, 'customBlock')
 
     const { $from, empty } = editor.state.selection
@@ -75,7 +73,7 @@ function insertionRange(editor: Editor, target?: Target) {
     return node && blockInsertionRange({ editor, pos, node }, 'customBlock')
 }
 
-export function insertCustomBlockAt(editor: Editor, name: string, target?: Target, attrs?: CustomBlockAttributes): boolean {
+export function insertCustomBlockAt(editor: Editor, name: string, target?: BlockTarget, attrs?: CustomBlockAttributes): boolean {
     if (!editor || !canEdit(editor)) return false
     const registry = getCustomBlockRegistry(editor)
     if (!registry || (attrs !== undefined && !validBlockAttributes(attrs))) return false

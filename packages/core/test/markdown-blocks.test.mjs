@@ -65,6 +65,15 @@ test('serialization canonicalizes attributes and widens the fence only for real 
   ])
 })
 
+test('CR-only line breaks in the body survive serialization even next to the closing fence', () => {
+  for (const content of ['前文\r:::\r后文', '前文\r后文\r']) {
+    const raw = serializeMarkdownBlock({ name: 'memo', content })
+    assert.deepEqual(parseMarkdownBlocks(raw, definitions), [
+      { name: 'memo', attrs: {}, content, raw, from: 0, to: raw.length },
+    ])
+  }
+})
+
 test('literal and nested markers do not match, malformed input does not consume later valid blocks', () => {
   const samples = [
     ':::unknown', '\\:::issue', '\\:::memo\n正文\n:::', ':::issue{#1 id="2"}',

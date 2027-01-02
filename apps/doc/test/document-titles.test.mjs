@@ -1,10 +1,24 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { applyDraftTitles, confirmDocumentTitle, replaceDocumentList } from '../src/documents/tree.ts'
+import { applyDraftTitles, confirmDocumentTitle, removeDocumentBranch, replaceDocumentList } from '../src/documents/tree.ts'
 
 function node(id, title, version, children = []) {
   return { id, title, version, slug: null, children }
 }
+
+test('removing a branch tracks deleted descendants and selects a surviving parent or sibling', () => {
+  const child = node(2, 'Child', 1, [node(3, 'Leaf', 1)])
+  const nodes = [node(1, 'Parent', 1, [child]), node(4, 'Other', 1)]
+  const removed = removeDocumentBranch(nodes, 2)
+  assert.deepEqual(removed.removedIds, new Set([2, 3]))
+  assert.equal(removed.fallbackId, 1)
+  assert.deepEqual(removed.nodes[0].children, [])
+  assert.equal(removed.nodes[1], nodes[1])
+  assert.equal(nodes[0].children[0], child)
+  assert.equal(removeDocumentBranch(nodes, 1).fallbackId, 4)
+  assert.equal(removeDocumentBranch(nodes, 4).fallbackId, 1)
+  assert.equal(removeDocumentBranch(nodes, 5), null)
+})
 
 test('overlays multiple drafts in one pass and preserves untouched branches', () => {
   const nodes = [node(1, 'One', 4, [node(2, 'Two', 2), node(3, 'Three', 0)]), node(4, 'Four', 1)]

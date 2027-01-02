@@ -22,7 +22,7 @@ import {
 import type { TitleChange } from '../../documents/autosave'
 import { exportDocuments } from '../../documents/export'
 import {
-  applyDraftTitles, confirmDocumentTitle, countDocuments, findDocument, moveDocumentBranch, replaceDocumentList,
+  applyDraftTitles, confirmDocumentTitle, countDocuments, findDocument, moveDocumentBranch, removeDocumentBranch, replaceDocumentList,
   updateDocumentNode, type DocumentList, type DocumentMove,
 } from '../../documents/tree'
 import { usePlaygroundAutosave, type PlaygroundSaveStatus } from '../../hooks/use-playground-autosave'
@@ -61,7 +61,6 @@ type ChildInsertion =
 type OperationStatus = string | { state: 'saved'; savedAt: number } | { state: 'error'; message: string }
 type DocumentDeletion = { id: number; title: string; hasChildren: boolean; pending: boolean; error: string }
 type SlugChange = { id: number; title: string; slug: string | null; saving: boolean; error: string }
-type RemovedDocumentBranch = { nodes: PlaygroundDocumentNode[]; removedIds: Set<number>; fallbackId: number | null }
 type LoadedArticle = { selection: DocumentSelection; markdown: string }
 type TitleEdit = { selection: DocumentSelection; value: string }
 type RichInput = { text: string; richMarkdown: string }
@@ -99,34 +98,6 @@ const importErrorMessages: Partial<Record<number, string>> = {
 const documentSwitchSkeletonDelay = 600
 const untitledDocumentTitle = '未命名文档'
 const editableStorageKey = 'md-editor:playground-editable'
-
-function removeDocumentBranch(nodes: PlaygroundDocumentNode[], id: number, parentId: number | null = null): RemovedDocumentBranch | null {
-  for (const [index, node] of nodes.entries()) {
-    if (node.id === id) {
-      const removedIds = new Set<number>()
-      const pending = [node]
-      for (let cursor = 0; cursor < pending.length; cursor++) {
-        const descendant = pending[cursor]
-        removedIds.add(descendant.id)
-        pending.push(...descendant.children)
-      }
-      return {
-        nodes: nodes.filter((entry) => entry.id !== id),
-        removedIds,
-        fallbackId: parentId ?? nodes[index + 1]?.id ?? nodes[index - 1]?.id ?? null,
-      }
-    }
-
-    const removed = removeDocumentBranch(node.children, id, node.id)
-    if (removed) {
-      const remaining = nodes.slice()
-      remaining[index] = { ...node, children: removed.nodes }
-      return { ...removed, nodes: remaining }
-    }
-  }
-
-  return null
-}
 
 export default function Demo() {
   const [theme, setTheme] = useState(defaultPlaygroundTheme)

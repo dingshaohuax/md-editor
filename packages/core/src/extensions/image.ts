@@ -1,4 +1,4 @@
-import { Extension, fromString, InputRule, mergeAttributes, type Attributes, type Editor } from '@tiptap/react'
+import { Extension, encodeHtmlEntities, fromString, InputRule, mergeAttributes, type Attributes, type Editor } from '@tiptap/react'
 import { Fragment } from '@tiptap/pm/model'
 import { VizelImage } from '@vizel/core'
 import { Lexer } from 'marked'
@@ -37,7 +37,7 @@ export function insertImages(
 }
 
 function escapeImageAttribute(value: string): string {
-    return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    return encodeHtmlEntities(value).replaceAll('"', '&quot;')
 }
 
 function relativeImageStyle(width: RelativeWidth): string {

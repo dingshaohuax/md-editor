@@ -1,6 +1,7 @@
 import { closeHistory } from '@tiptap/pm/history'
 import { Fragment, type Node } from '@tiptap/pm/model'
 import { TextSelection, type Selection, type Transaction } from '@tiptap/pm/state'
+import { fileInsertionContent } from './file-insert.ts'
 import type { MediaKind } from './media.ts'
 
 export type MediaInsertionKind = MediaKind | 'attachment'
@@ -17,27 +18,9 @@ function attachmentName(src: string): string {
 
 function mediaInsertionContent(doc: Node, position: number, kind: MediaInsertionKind, src?: string) {
     if (position < 0 || position > doc.content.size) return null
-    const target = doc.resolve(position)
-    const { parent } = target
-    const { paragraph, [kind]: mediaType } = doc.type.schema.nodes
+    const mediaType = doc.type.schema.nodes[kind]
     const media = mediaType.create(kind === 'attachment' && src ? { url: src, name: attachmentName(src) } : { src })
-    if (parent.inlineContent) {
-        const before = parent.content.cut(0, target.parentOffset)
-        const after = parent.content.cut(target.parentOffset)
-        const content = Fragment.from(media)
-        return parent.type.validContent(before.append(content).append(after)) ? { content, caret: position + media.nodeSize } : null
-    }
-
-    // Markdown table cells must keep their content in a single paragraph.
-    const role = parent.type.spec.tableRole
-    if (role === 'cell' || role === 'header_cell') return null
-    const index = target.index()
-    // Inline media at a block boundary needs a paragraph, and sometimes a list item.
-    const wrapping = parent.contentMatchAt(index).findWrapping(paragraph)
-    if (!wrapping) return null
-    const wrapped = wrapping.reduceRight((child, type) => type.create(null, child), paragraph.create(null, media))
-    const content = Fragment.from(wrapped)
-    return parent.canReplace(index, index, content) ? { content, caret: position + wrapping.length + 1 + media.nodeSize } : null
+    return fileInsertionContent(doc.resolve(position), Fragment.from(media))
 }
 
 export function findMediaInsertionPosition(doc: Node, node: Node, position: number, kind: MediaInsertionKind, selection: Selection | null): number | null {
@@ -64,11 +47,11 @@ export function findMediaInsertionPosition(doc: Node, node: Node, position: numb
     return blockEnd !== end && mediaInsertionContent(doc, end, kind) ? end : null
 }
 
-export function applyMediaInsertion(transaction: Transaction, position: number, kind: MediaInsertionKind, src: string, moveSelection = true): boolean {
+export function applyMediaInsertion(transaction: Transaction, position: number, kind: MediaInsertionKind, src: string): boolean {
     const replacement = mediaInsertionContent(transaction.doc, position, kind, src)
     if (!replacement) return false
 
     closeHistory(transaction).insert(position, replacement.content)
-    if (moveSelection) transaction.setSelection(TextSelection.create(transaction.doc, replacement.caret))
+    transaction.setSelection(TextSelection.create(transaction.doc, replacement.caret))
     return true
 }

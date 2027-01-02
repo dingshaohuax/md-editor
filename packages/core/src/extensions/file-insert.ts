@@ -55,6 +55,31 @@ export function insertUploadedBatch(
     return insertInlineFiles(transaction, position, inline, options)
 }
 
+export function fileInsertionContent(
+    target: ResolvedPos, inline: Fragment, to: number = target.pos,
+): { content: Fragment; caret: number } | null {
+    const { parent, pos } = target
+    if (parent.inlineContent) {
+        const before = parent.content.cut(0, target.parentOffset)
+        const after = parent.content.cut(target.parentOffset)
+        return parent.type.validContent(before.append(inline).append(after)) ? { content: inline, caret: pos + inline.size } : null
+    }
+
+    // Markdown table cells must keep their content in a single paragraph.
+    const role = parent.type.spec.tableRole
+    if (pos === to && (role === 'cell' || role === 'header_cell')) return null
+
+    // At a block boundary the files need a paragraph, sometimes inside a sibling list item.
+    const { paragraph } = parent.type.schema.nodes
+    const index = target.index()
+    const wrapping = parent.contentMatchAt(index).findWrapping(paragraph)
+    if (!wrapping) return null
+    const wrapped = wrapping.reduceRight((child, type) => type.create(null, child), paragraph.create(null, inline))
+    const content = Fragment.from(wrapped)
+    if (!parent.canReplace(index, target.doc.resolve(to).index(), content)) return null
+    return { content, caret: pos + wrapping.length + 1 + inline.size }
+}
+
 export function insertInlineFiles(
     transaction: Transaction,
     position: number,
@@ -62,19 +87,9 @@ export function insertInlineFiles(
     options?: FileInsertionOptions,
 ): boolean {
     const { from, to } = fileInsertionRange(transaction.doc.resolve(position), options)
-    const target = transaction.doc.resolve(from)
-    let content = inline
-    if (!target.parent.inlineContent) {
-        // At a block boundary the files need a paragraph, sometimes inside a sibling list item.
-        const { paragraph } = transaction.doc.type.schema.nodes
-        const index = target.index()
-        const wrapping = target.parent.contentMatchAt(index).findWrapping(paragraph)
-        if (!wrapping) return false
-        const wrapped = wrapping.reduceRight((child, type) => type.create(null, child), paragraph.create(null, inline))
-        content = Fragment.from(wrapped)
-        if (!target.parent.canReplace(index, transaction.doc.resolve(to).index(), content)) return false
-    }
+    const replacement = fileInsertionContent(transaction.doc.resolve(from), inline, to)
+    if (!replacement) return false
     // ProseMirror maps a caret at this insertion past the files and keeps other selections in place.
-    closeHistory(transaction).replaceWith(from, to, content)
+    closeHistory(transaction).replaceWith(from, to, replacement.content)
     return transaction.docChanged
 }

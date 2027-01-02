@@ -7,13 +7,15 @@ import StarterKit from '@tiptap/starter-kit'
 import { createVizelTableExtensions, vizelDefaultNodeTypes } from '@vizel/core'
 import { firstRowHandleOffset, isInContainerGutter } from '../src/components/block-menu/handle-position.ts'
 import { createBlockMenuPlugin, setBlockMenuHighlight } from '../src/components/block-menu/plugin.ts'
-import { blockInsertionRange, insertBlock, insertTabs, turnIntoBlock } from '../src/components/block-menu/target.ts'
+import { getTurnIntoOptions, imageInsertionPosition, insertBlock, insertTabs, turnIntoBlock } from '../src/components/block-menu/target.ts'
 import { Attachment } from '../src/extensions/attachment.ts'
+import { blockInsertionRange } from '../src/extensions/block-insert.ts'
 import { createCustomBlock } from '../src/extensions/custom-block/node.ts'
 import { createCustomBlockRegistry } from '../src/extensions/custom-block/registry.ts'
 import { customBlockTouch } from '../src/extensions/custom-block/touch.ts'
 import { insertUploadedBatch } from '../src/extensions/file-insert.ts'
-import MarkdownImage from '../src/extensions/image.ts'
+import EditorMarkdown from '../src/extensions/editor-markdown.ts'
+import MarkdownImage, { insertImages } from '../src/extensions/image.ts'
 import MarkdownInlineMath from '../src/extensions/inline-math.ts'
 import { mediaExtensions } from '../src/extensions/media.ts'
 import { Tab, Tabs } from '../src/extensions/tabs.ts'
@@ -112,6 +114,56 @@ function assertSkipped(target) {
     assert.ok(editor.state.doc === doc)
     assert.ok(editor.state.selection === selection)
 }
+
+test('conversion options follow the menu block and its ancestors without moving the caret', t => {
+    const { editor } = openSecondBlock(t, 'code', 'text')
+    editor.commands.setCodeBlock()
+    const { doc, selection } = editor.state
+    const options = vizelDefaultNodeTypes.filter(({ name }) => !name.startsWith('heading'))
+    const choices = pos => getTurnIntoOptions({ editor, pos, node: editor.state.doc.nodeAt(pos) }, options).map(type => type.name)
+    const second = doc.firstChild.nodeSize
+    assert.ok(choices(second).includes('codeBlock'))
+    assert.ok(!choices(0).includes('codeBlock'))
+    assert.equal(editor.state.selection, selection)
+    editor.commands.setTextSelection(second + 1)
+    assert.ok(!choices(0).includes('codeBlock'))
+
+    editor.commands.setContent({ type: 'doc', content: [
+        paragraph('outside'),
+        { type: 'blockquote', content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [paragraph('inside')] }] }] },
+    ] })
+    editor.commands.setTextSelection(1)
+    const nested = choices(editor.state.doc.firstChild.nodeSize + 2)
+    assert.deepEqual(nested, ['paragraph', 'orderedList', 'taskList', 'codeBlock'])
+})
+
+test('menu images stay inside a table paragraph on Markdown reload and after ordinary nonempty blocks', t => {
+    const editor = new Editor({
+        element: null,
+        extensions: [StarterKit, MarkdownImage, ...createVizelTableExtensions({ controls: false }), EditorMarkdown],
+        contentType: 'markdown',
+        content: '| Heading |\n| --- |\n| Body |\n\nOther',
+    })
+    t.mock.getter(editor, 'isDestroyed', () => false)
+    t.after(() => editor.destroy())
+    const targets = []
+    editor.state.doc.descendants((node, pos) => {
+        if (node.type.name === 'paragraph') targets.push({ editor, node, pos })
+    })
+    const [header, body, other] = targets
+    assert.equal(imageInsertionPosition(other), other.pos + other.node.nodeSize)
+    for (const target of [body, header]) {
+        const position = imageInsertionPosition(target)
+        assert.equal(position, target.pos + target.node.nodeSize - 1)
+        assert.ok(insertImages(editor, position, [{ src: './photo.png', alt: '' }], { fromBlockMenu: true }))
+        assert.equal(imageInsertionPosition(target), null)
+    }
+    const before = editor.state.doc
+    const saved = editor.getMarkdown()
+    assert.doesNotMatch(saved, /<br>/)
+    editor.commands.setContent(saved, { contentType: 'markdown' })
+    assert.ok(editor.state.doc.eq(before))
+})
 
 test('inserting tabs preserves surrounding text and places the caret in the first panel', t => {
     const target = openSecondBlock(t, 'before', 'target', 'after')

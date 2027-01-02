@@ -50,8 +50,10 @@ export function containerTokenizer(containers: BlockSyntax['containers']): Token
 }
 
 export function serializeContainer(name: string, attrs: CustomBlockAttributes, body: string) {
-    const fence = ':'.repeat(containerWidth(body))
-    return serializeBlockOpening(name, attrs, fence) + '\n' + body + '\n' + fence
+    const fence = ':'.repeat(containerWidth(body.replace(/\r\n?/g, '\n')))
+    // A final CR belongs to the body and must not merge with the fence's newline.
+    const separator = body.endsWith('\r') ? '\r\n' : '\n'
+    return serializeBlockOpening(name, attrs, fence) + '\n' + body + separator + fence
 }
 
 // Look only at root paragraphs after Marked has resolved lists, quotes, code and

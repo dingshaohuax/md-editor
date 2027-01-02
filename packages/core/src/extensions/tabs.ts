@@ -5,12 +5,6 @@ function tabTitle(title?: string) {
     return title?.replace(/[\r\n]+/g, ' ').trim() || '选项卡'
 }
 
-// A later block can supply the closing fence of an escaped example.
-export function escapeLiteralTabs(markdown: string, hasNext: boolean) {
-    return markdown.replace(/^( {0,3})(:{3,}[ \t]*tabs[ \t]*)$/gm, (line, indent, marker, index) =>
-        hasNext || tabsContainer.tokenizer(markdown.slice(index)) ? indent + '\\' + marker : line)
-}
-
 // A literal paragraph starting with "@tab " must not split the panel on reload.
 function escapeTabMarkers(body: string) {
     let result = ''

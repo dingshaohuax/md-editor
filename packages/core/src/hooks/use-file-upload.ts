@@ -4,7 +4,6 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { fileInsertionPosition, insertUploadedBatch, type UploadedFile, type UploadedFileInfo } from '../extensions/file-insert.ts'
 import { readImageUrl } from '../extensions/image.ts'
 import { fileLabels, getMediaFileError, getUploadFileKind } from '../extensions/media-file.ts'
-import { applyMediaInsertion } from '../extensions/media-insert.ts'
 import { readMediaUrl } from '../extensions/media-markdown.ts'
 import { removeUploadPlaceholder, uploadKey, type PendingUpload, type UploadTarget } from '../extensions/upload-placeholder.ts'
 
@@ -22,10 +21,8 @@ export async function uploadFile(
     file: File, kind: UploadTarget['kind'], onUpload: FileUploadHandler, signal: AbortSignal, baseUrl: string,
 ): Promise<UploadedFile> {
     const fileKind = kind === 'files' ? getUploadFileKind(file) : kind
-    if (fileKind !== 'attachment') {
-        const error = getMediaFileError(fileKind, file)
-        if (error) throw new Error(error)
-    }
+    const error = getMediaFileError(fileKind, file)
+    if (error) throw new Error(error)
     const result = await onUpload(file, signal)
     const upload = typeof result === 'string' ? { url: result, file } : result
     const readUrl = fileKind === 'image' ? readImageUrl : readMediaUrl
@@ -40,15 +37,13 @@ export async function uploadFile(
 }
 
 function insertUploadedFiles(editor: Editor, target: PendingUpload, files: UploadedFile[]): boolean {
-    const { position, kind, replace } = target
+    const { position, replace } = target
     if (replace) {
         editor.view.dispatch(closeHistory(editor.state.tr).setNodeAttribute(position, 'src', files[0].src))
         return true
     }
     const tr = editor.state.tr
-    const inserted = kind === 'files' || kind === 'image' || kind === 'attachment'
-        ? insertUploadedBatch(tr, position, files, target)
-        : applyMediaInsertion(tr, position, kind, files[0].src, false)
+    const inserted = insertUploadedBatch(tr, position, files, target)
     if (inserted) editor.view.dispatch(tr)
     return inserted
 }

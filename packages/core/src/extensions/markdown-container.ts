@@ -125,3 +125,14 @@ export const tabsContainer = {
     start: containerStart(tabsOpening, source => !!readTabs(source)),
     tokenizer: readTabs,
 }
+
+// A later block can supply the closing fence of an escaped example.
+export function escapeLiteralContainers(markdown: string, hasNext: boolean, nodes: Record<string, unknown>) {
+    return markdown.replace(/^( {0,3})(:{3,}.*)$/gm, (line, indent, marker, index) => {
+        const opening = line + '\n'
+        const container = nodes.callout && calloutOpening.test(opening) ? calloutContainer
+            : nodes.tabs && tabsOpening.test(opening) ? tabsContainer : null
+        if (!container || (!hasNext && !container.tokenizer(markdown.slice(index)))) return line
+        return indent + '\\' + marker
+    })
+}
