@@ -4,11 +4,14 @@
   border-radius: 0;
 }
 
-@scope (.md-editor-content[contenteditable='true']) to (.md-editor-content) {
+@scope (.md-editor-content) to (.md-editor-content) {
+  :scope[contenteditable='false'] ::selection,
   :scope.ProseMirror-focused:not(.ProseMirror-hideselection, :has(.md-editor-block-highlight)) ::selection {
     background-color: color-mix(in srgb, var(--vizel-primary) 25%, transparent);
   }
+}
 
+@scope (.md-editor-content[contenteditable='true']) to (.md-editor-content) {
   /* 分层全选只标出正文，避开标题和工具栏。自定义容器的正文可包在 React 组件内。 */
   :scope.ProseMirror-focused:not(:has(.md-editor-block-highlight)) .md-editor-selected-content {
     &:not(.md-editor-callout, .md-editor-code-block, .md-editor-custom-container),

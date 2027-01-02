@@ -44,6 +44,10 @@
   try {
     const [single, mixed] = dom.querySelectorAll('[data-resize-wrapper]')
     await Promise.all([single, mixed].map(el => el.querySelector('img').decode()))
+    const textSelectionColor = () => getComputedStyle(dom.querySelector('td p'), '::selection').backgroundColor
+    editor.setEditable(false)
+    const readOnlyColor = textSelectionColor()
+    editor.setEditable(true)
     editor.view.focus()
     editor.commands.setNodeSelection(1)
     check(highlighted(single) && !highlighted(single.closest('p')), 'Image selection spilled into its paragraph')
@@ -95,8 +99,9 @@
     check(!highlighted(cell) && !highlighted(nextCell), 'A text caret should not highlight any cell')
     editor.commands.setTextSelection({ from, to: from + 2 })
     check(!highlighted(cell), 'Text selection should not highlight the whole cell')
-    check(getComputedStyle(cell.firstChild, '::selection').backgroundColor === 'color(srgb 1 0 0 / 0.25)',
+    check(textSelectionColor() === 'color(srgb 1 0 0 / 0.25)',
       'Text selection should use the primary color at 25% opacity')
+    check(readOnlyColor === textSelectionColor(), 'Read-only selection should match edit mode even before focus')
     await openMenu(cell)
     check(highlighted(cell) && !highlighted(cell.firstChild), 'Cell menu did not cover the cell exactly once')
     result.value = 'Passed'
