@@ -25,6 +25,7 @@ export default defineConfig({
 			lightningcss: { include: 1 },
 		},
 		server: {
+			strictPort: true,
 			proxy: {
 					[documentsProxyPath]: documentsProxy,
 				[playgroundArticleProxyPath]: { target: documentsProxy.target },

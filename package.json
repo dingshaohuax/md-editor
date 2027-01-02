@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "dev": "killport --no-fail 4321 8787 && pnpm build && pnpm --parallel -F @dingshaohuax/md-editor -F doc -F md-editor-worker dev",
+    "dev": "pnpm -F doc astro dev stop && node scripts/stop-dev.mjs && pnpm build && pnpm --parallel -F @dingshaohuax/md-editor -F doc -F md-editor-worker dev",
     "build": "pnpm -F @dingshaohuax/md-editor build",
     "wrangler:login": "pnpm -F md-editor-worker run wrangler:login"
   },
