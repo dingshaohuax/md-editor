@@ -69,12 +69,14 @@ function placeInlineCaret(view: EditorView, event: MouseEvent) {
     return false
 }
 
-// 沿用 ProseMirror 的空图片分隔符，WebKit 会忽略空 span 前的光标位置。
+// 零宽图片会让浏览器在长代码或链接前换行，WebKit 又会忽略空 span 前的光标。
+// 用不可选中的 WORD JOINER 保留光标位置，避免复制时带上这个字符。
 function separator(view: EditorView) {
-    const img = view.dom.ownerDocument.createElement('img')
-    img.className = 'ProseMirror-separator'
-    img.alt = ''
-    return img
+    const span = view.dom.ownerDocument.createElement('span')
+    span.setAttribute('aria-hidden', 'true')
+    span.style.cssText = '-webkit-user-select:none;user-select:none'
+    span.textContent = '\u2060'
+    return span
 }
 
 function caretStop(pos: number, side: -1 | 1) {

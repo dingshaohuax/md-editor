@@ -25,7 +25,7 @@
   :is(
     :scope .md-editor-block-highlight,
     :scope.ProseMirror-focused:not(:has(.md-editor-block-highlight))
-      :is(.ProseMirror-selectednode, .vizel-diagram-selected, .md-editor-active-table-cell, .selectedCell),
+      :is(.ProseMirror-selectednode, .vizel-diagram-selected, .selectedCell),
     /* 使用原生播放控件时，焦点在播放器上。 */
     :scope:not(:has(.md-editor-block-highlight)) :is([data-node='audio'], [data-node='video']).ProseMirror-selectednode:focus-within
   ) {

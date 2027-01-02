@@ -1,8 +1,6 @@
 import { Tiptap, useEditor, type Editor as TiptapEditor, type NodeConfig, type UseEditorOptions } from '@tiptap/react'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state'
-import { cellAround } from '@tiptap/pm/tables'
-import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { NodeSelection } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
 import { createVizelTableExtensions } from '@vizel/core'
 import { useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
@@ -70,27 +68,6 @@ const markdownTable = table.extend({
                 destroy: tableView.destroy?.bind(tableView),
             }
         }
-    },
-    addProseMirrorPlugins() {
-        return [
-            ...(this.parent?.() ?? []),
-            new Plugin({
-                props: {
-                    decorations({ doc, selection }) {
-                        // 拖选文字时只显示文字选区，避免再叠加整格高亮。
-                        if (!(selection instanceof TextSelection) || !selection.$cursor) return null
-
-                        const cell = cellAround(selection.$from)
-                        const node = cell?.nodeAfter
-                        if (!cell || !node) return null
-
-                        return DecorationSet.create(doc, [
-                            Decoration.node(cell.pos, cell.pos + node.nodeSize, { class: 'md-editor-active-table-cell' }),
-                        ])
-                    },
-                },
-            }),
-        ]
     },
 } satisfies Partial<NodeConfig>).configure({ renderWrapper: true, allowTableNodeSelection: true })
 const markdownTables = [markdownTable, ...tableParts]

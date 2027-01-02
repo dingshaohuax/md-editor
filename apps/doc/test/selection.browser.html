@@ -81,13 +81,21 @@
         style.boxShadow === 'none' && overlay(el).pointerEvents === 'none', 'Unexpected selection style on ' + selector)
     }
 
-    const cell = dom.querySelector('td')
+    const [cell, nextCell] = dom.querySelectorAll('td')
+    const anchorCell = editor.view.posAtDOM(cell.parentElement, 0)
+    const headCell = editor.view.posAtDOM(cell.parentElement, 1)
+    editor.commands.setCellSelection({ anchorCell })
+    check(highlighted(cell) && !highlighted(nextCell), 'Single cell selection should highlight only that cell')
+    editor.commands.setCellSelection({ anchorCell, headCell })
+    check(highlighted(cell) && highlighted(nextCell), 'Multi-cell selection should highlight both cells')
+
     const from = editor.view.posAtDOM(cell.querySelector('p'), 0)
     editor.commands.setTextSelection(from)
-    check(highlighted(cell), 'Missing active cell highlight')
+    check(!highlighted(cell) && !highlighted(nextCell), 'A text caret should not highlight any cell')
     editor.commands.setTextSelection({ from, to: from + 2 })
-    check(!highlighted(cell) && getComputedStyle(cell.firstChild, '::selection').backgroundColor === color,
-      'Text selection overlaps the active cell')
+    check(!highlighted(cell), 'Text selection should not highlight the whole cell')
+    check(getComputedStyle(cell.firstChild, '::selection').backgroundColor === color,
+      'Text selection should use the primary background color')
     await openMenu(cell)
     check(highlighted(cell) && !highlighted(cell.firstChild), 'Cell menu did not cover the cell exactly once')
     result.value = 'Passed'

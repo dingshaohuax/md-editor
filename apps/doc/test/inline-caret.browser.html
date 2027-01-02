@@ -1,0 +1,42 @@
+<!doctype html>
+<!-- Build the library, serve apps/doc with Vite and open /test/inline-caret.browser.html. -->
+<meta charset="utf-8">
+<title>Inline caret wrapping regression test</title>
+<output>Running…</output>
+<div id="root" style="max-width: 640px"></div>
+<script type="module">
+  import { createElement } from 'react'
+  import { createRoot } from 'react-dom/client'
+  import Editor from '@dingshaohuax/md-editor'
+
+  const result = document.querySelector('output')
+  const path = String.raw`~\Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1`
+  const editor = await new Promise(resolve => {
+    createRoot(document.querySelector('#root')).render(createElement(Editor, {
+      defaultValue: '| Version | Path |\n|---|---|\n| PowerShell | `' + path + '` |',
+      onCreate: ({ editor }) => resolve(editor),
+    }))
+  })
+
+  try {
+    const { view } = editor
+    const code = view.dom.querySelector('td code')
+    const row = code.closest('tr')
+    const start = view.posAtDOM(code, 0)
+    const other = view.posAtDOM(row.querySelector('p'), 0)
+    if (code.getClientRects().length < 2) throw Error('Expected the path to wrap')
+    for (const editable of [true, false]) {
+      editor.setEditable(editable)
+      editor.commands.setTextSelection(other)
+      const height = row.offsetHeight
+      editor.commands.setTextSelection(start)
+      if (row.offsetHeight !== height) throw Error('Caret added a line before the path, editable=' + editable)
+      getSelection().selectAllChildren(code.parentElement)
+      if (getSelection().toString() !== path) throw Error('Caret changed the selected path text')
+    }
+    result.value = 'Passed'
+  } catch (error) {
+    result.value = error.message
+    throw error
+  }
+</script>
