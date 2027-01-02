@@ -43,10 +43,6 @@
   inline-size: min(20rem, calc(100% - 2rem));
 }
 
-.md-editor-image-width-dialog .md-editor-dialog-form {
-  gap: 0.625rem;
-}
-
 .md-editor-image-width-dialog input {
   min-block-size: 2.5rem;
   padding-inline: 0.625rem;

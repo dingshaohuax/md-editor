@@ -24,17 +24,14 @@ export default function DeleteDocumentDialog({ document, deleting, error, onCanc
       title="删除文档"
       aria-describedby={descriptionId}
       form
+      destructive
       busy={deleting}
       busyLabel="正在删除…"
-      confirmLabel={hasChildren ? '一起删除' : '确认删除'}
       onConfirm={onConfirm}
       onDismiss={onCancel}
       cancelRef={cancelRef}
     >
-      <div id={descriptionId}>
-        <p>{hasChildren ? '当前文档下存在子文档，是否一起删除？' : `确定删除「${title}」吗？`}</p>
-        <p>{hasChildren ? `删除后，「${title}」及其全部子文档无法恢复。` : '删除后无法恢复。'}</p>
-      </div>
+      <p id={descriptionId}>要永久删除「{title}」{hasChildren && '及所有子文档'}吗？</p>
       {error && <p className="playground-dialog-error" role="alert">{error}</p>}
     </EditorDialog>
   )

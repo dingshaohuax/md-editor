@@ -48,11 +48,10 @@ export default function DocumentExportDialog({ currentDocumentCount, totalDocume
     <EditorDialog
       className="playground-dialog playground-export-dialog"
       title="导出文档"
-      headerStart={!exporting && <output className="playground-export-count">{documentCount} 篇 · {format}</output>}
+      headerStart={<output className="playground-export-count">{documentCount} 篇 · {format}</output>}
       form
       busy={exporting}
       busyLabel="正在导出…"
-      confirmLabel={`导出 ${format}`}
       onConfirm={submit}
       onDismiss={onClose}
     >

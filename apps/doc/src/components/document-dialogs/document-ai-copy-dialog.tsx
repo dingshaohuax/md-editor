@@ -61,7 +61,6 @@ export default function DocumentAiCopyDialog({ documentId, onClose, onCopied }: 
       className="playground-dialog playground-ai-copy-dialog"
       title="复制给 AI"
       aria-describedby={helpId}
-      confirmLabel="复制"
       confirmDisabled={!text.trim()}
       busy={copying}
       busyLabel="正在复制…"
@@ -69,7 +68,7 @@ export default function DocumentAiCopyDialog({ documentId, onClose, onCopied }: 
       onDismiss={onClose}
     >
       <div className="playground-ai-copy-body">
-        <p id={helpId}>在下方补充操作要求，点对号复制，再粘贴给 Codex 等 AI 客户端。</p>
+        <p id={helpId}>在下方补充操作要求，点「确定」复制，再粘贴给 Codex 等 AI 客户端。</p>
         <textarea
           className="playground-ai-copy-input"
           aria-label="给 AI 的说明"

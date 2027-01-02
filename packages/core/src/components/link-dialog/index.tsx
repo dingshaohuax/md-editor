@@ -68,10 +68,9 @@ export default function LinkDialog({ editor, draft, onClose }: Props) {
         <EditorDialog
             dialogRef={dialogRef}
             className="md-editor-link-dialog"
-            label={draft.href ? '编辑链接' : '添加链接'}
+            title={draft.href ? '编辑链接' : '添加链接'}
             initialFocusRef={inputRef}
             form={{ noValidate: true }}
-            confirmLabel="保存"
             onConfirm={save}
             onDismiss={dismiss}
             headerStart={(

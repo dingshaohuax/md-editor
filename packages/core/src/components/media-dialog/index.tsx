@@ -55,9 +55,18 @@ export default function MediaDialog({ kind, initialUrl, onUpload, onSubmit, onCl
             className="md-editor-image-dialog"
             title={replacing ? `替换${label}` : insertTitle}
             form={{ noValidate: true }}
-            confirmLabel={replacing ? '保存' : '插入'}
             onConfirm={submit}
             onDismiss={onClose}
+            footerStart={onUpload && (
+                <button
+                    type="button"
+                    className="md-editor-dialog-button md-editor-image-dialog-choose"
+                    onClick={() => fileRef.current?.click()}
+                >
+                    <LuUpload aria-hidden="true" />
+                    上传
+                </button>
+            )}
         >
             <div className="md-editor-image-dialog-source">
                 <textarea
@@ -82,19 +91,7 @@ export default function MediaDialog({ kind, initialUrl, onUpload, onSubmit, onCl
                     }}
                 />
                 {linkError && <p id={linkErrorId} className="md-editor-image-dialog-error" role="alert">{linkError}</p>}
-                {onUpload && (
-                    <>
-                        <input ref={fileRef} type="file" accept={accept} hidden onChange={selectFile} />
-                        <button
-                            type="button"
-                            className="md-editor-dialog-button md-editor-image-dialog-choose"
-                            onClick={() => fileRef.current?.click()}
-                        >
-                            <LuUpload aria-hidden="true" />
-                            上传
-                        </button>
-                    </>
-                )}
+                {onUpload && <input ref={fileRef} type="file" accept={accept} hidden onChange={selectFile} />}
                 {uploadError && <p className="md-editor-image-dialog-error" role="alert">{uploadError}</p>}
             </div>
         </EditorDialog>

@@ -112,6 +112,7 @@ function DocumentBranch({ node, ancestors, ...navigation }: DocumentBranchProps)
                 <button
                   type="button"
                   className="playground-sidebar-action"
+                  title="插入子文档"
                   disabled={treeActionsDisabled}
                   onClick={(event) => {
                     event.currentTarget.parentElement?.hidePopover()
@@ -119,11 +120,12 @@ function DocumentBranch({ node, ancestors, ...navigation }: DocumentBranchProps)
                   }}
                 >
                   <LuFilePlus size={15} aria-hidden="true" />
-                  插入子文档
+                  插入
                 </button>
                 <button
                   type="button"
                   className="playground-sidebar-action"
+                  title="导入子文档"
                   disabled={importDisabled}
                   onClick={(event) => {
                     event.currentTarget.parentElement?.hidePopover()
@@ -131,11 +133,12 @@ function DocumentBranch({ node, ancestors, ...navigation }: DocumentBranchProps)
                   }}
                 >
                   <LuUpload size={15} aria-hidden="true" />
-                  导入子文档
+                  导入
                 </button>
                 <button
                   type="button"
                   className="playground-sidebar-action playground-sidebar-action-danger"
+                  title="删除文档"
                   disabled={treeActionsDisabled}
                   onClick={(event) => {
                     event.currentTarget.parentElement?.hidePopover()
@@ -143,11 +146,12 @@ function DocumentBranch({ node, ancestors, ...navigation }: DocumentBranchProps)
                   }}
                 >
                   <LuTrash2 size={15} aria-hidden="true" />
-                  删除文档
+                  删除
                 </button>
                 <button
                   type="button"
                   className="playground-sidebar-action"
+                  title="自定义链接路径"
                   disabled={treeActionsDisabled}
                   onClick={(event) => {
                     event.currentTarget.parentElement?.hidePopover()
@@ -155,7 +159,7 @@ function DocumentBranch({ node, ancestors, ...navigation }: DocumentBranchProps)
                   }}
                 >
                   <LuLink2 size={15} aria-hidden="true" />
-                  自定义 Slug
+                  路径
                 </button>
               </div>
             </>

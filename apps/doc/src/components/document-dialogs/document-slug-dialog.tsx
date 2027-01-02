@@ -25,11 +25,10 @@ export default function DocumentSlugDialog({ document, saving, error, onCancel, 
   return (
     <EditorDialog
       className="playground-dialog playground-slug-dialog"
-      title={document.title}
+      title={`链接路径 · ${document.title}`}
       form
       busy={saving}
       busyLabel="正在保存…"
-      confirmLabel="保存"
       onConfirm={() => onSave(slug || null)}
       onDismiss={onCancel}
       initialFocusRef={slugRef}
@@ -44,7 +43,7 @@ export default function DocumentSlugDialog({ document, saving, error, onCancel, 
         autoCapitalize="none"
         spellCheck={false}
         disabled={saving}
-        aria-label="Slug"
+        aria-label="链接路径"
         aria-describedby={error ? `${hintId} ${errorId}` : hintId}
         aria-invalid={error ? true : undefined}
         onChange={(event) => setValue(event.currentTarget.value)}

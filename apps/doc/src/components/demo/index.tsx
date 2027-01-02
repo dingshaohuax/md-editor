@@ -816,8 +816,8 @@ export default function Demo() {
       setOperationStatus('链接已更新')
     } catch (error) {
       const status = isAxiosError(error) ? error.response?.status : undefined
-      const message = status === 409 ? '这个 Slug 已被其他文档使用。'
-        : status === 400 ? 'Slug 格式无效，请按提示修改。'
+      const message = status === 409 ? '这个路径已被其他文档使用。'
+        : status === 400 ? '路径格式无效，请按提示修改。'
         : status === 404 ? '无法更新链接，请刷新后重试。'
         : '更新链接失败，请重试。'
       setSlugChange({ ...slugChange, saving: false, error: message })

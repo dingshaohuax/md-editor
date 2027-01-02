@@ -22,7 +22,6 @@ export default function MathBlockDialog({ draft, onClose }: { draft: MathDraft; 
     const [kind, setKind] = useState(draft.kind)
     const [error, setError] = useState('')
     const inserting = draft.latex === undefined
-    const confirmLabel = inserting ? '插入' : '保存'
     const dialogLabel = inserting ? '插入公式' : '编辑公式'
     const latex = value.trim()
 
@@ -118,7 +117,6 @@ export default function MathBlockDialog({ draft, onClose }: { draft: MathDraft; 
             label={dialogLabel}
             title={!Widget && error ? dialogLabel : undefined}
             headerStart={!Widget && !error && <p role="status">正在加载公式编辑器…</p>}
-            confirmLabel={confirmLabel}
             confirmDisabled={!Widget || !latex}
             onConfirm={submit}
             onDismiss={onClose}
@@ -136,7 +134,6 @@ export default function MathBlockDialog({ draft, onClose }: { draft: MathDraft; 
                         {Widget ? (
                             <Widget
                                 defaultValue={draft.latex}
-                                toolbarActions={actions}
                                 editorControls={(
                                     <Switch.Root
                                         className="md-editor-math-inline"
@@ -162,6 +159,7 @@ export default function MathBlockDialog({ draft, onClose }: { draft: MathDraft; 
                         ) : header}
                     </div>
                     {error && <p className="md-editor-math-error" role="alert">{error}</p>}
+                    {actions}
                     <div className="md-editor-math-keyboard" ref={keyboardHost} />
                 </>
             )}

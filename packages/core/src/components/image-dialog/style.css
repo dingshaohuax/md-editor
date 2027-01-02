@@ -1,8 +1,4 @@
 .md-editor-image-dialog {
-  & .md-editor-dialog-form {
-    gap: 0.75rem;
-  }
-
   & textarea {
     box-sizing: border-box;
     inline-size: 100%;
@@ -37,12 +33,8 @@
 }
 
 .md-editor-image-dialog .md-editor-image-dialog-choose {
-  justify-self: end;
-  min-block-size: 2.75rem;
+  margin-inline-end: auto;
   padding-inline: 0.625rem;
-  border: 1px solid var(--vizel-border);
-  border-radius: var(--vizel-radius-lg);
-  color: var(--vizel-foreground);
 }
 
 .md-editor-image-dialog-error {

@@ -178,7 +178,6 @@ function FlowchartDialog({ source, theme, onApply, onCancel }: FlowchartDialogPr
         <EditorDialog
             className="md-editor-flowchart-dialog"
             title="编辑流程图"
-            confirmLabel="应用"
             confirmDisabled={!ready || applying}
             onConfirm={apply}
             onDismiss={onCancel}

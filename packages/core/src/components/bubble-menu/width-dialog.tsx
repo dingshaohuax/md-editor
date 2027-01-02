@@ -57,7 +57,6 @@ export default function WidthDialog({ kind, frame, savedWidth, savedHeight, dial
             dialogRef={dialogRef}
             initialFocusRef={savedPreset ? presetButton : input}
             form
-            confirmLabel="应用"
             onConfirm={applyWidth}
             onDismiss={onDismiss}
         >

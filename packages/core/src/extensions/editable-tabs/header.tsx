@@ -26,7 +26,7 @@ function EditTab({ title, active, onChange, onDismiss }: {
 
     return (
         <EditorDialog title="编辑选项卡" form initialFocusRef={input} className="md-editor-tab-dialog"
-            confirmLabel="保存选项卡" confirmDisabled={!name.trim()} onDismiss={onDismiss}
+            confirmDisabled={!name.trim()} onDismiss={onDismiss}
             onConfirm={() => onChange({ type: 'edit', title: name, active: isDefault })}>
             <input ref={input} type="text" aria-label="选项卡名称" placeholder="选项卡名称" required
                 value={name} onFocus={event => event.currentTarget.select()} onChange={event => setName(event.target.value)} />
@@ -89,7 +89,7 @@ export function TabHeader({ id, tabs, selected, onSelect, onChange }: HeaderProp
                 <EditTab title={title} active={active} onChange={change} onDismiss={() => setDialog(null)} />
             )}
             {editable && dialog === 'remove' && (
-                <EditorDialog title="删除选项卡" confirmLabel="确认删除" onDismiss={() => setDialog(null)}
+                <EditorDialog title="删除选项卡" destructive onDismiss={() => setDialog(null)}
                     onConfirm={() => change({ type: 'remove' })}>
                     删除「{title}」及其中的所有内容？
                 </EditorDialog>

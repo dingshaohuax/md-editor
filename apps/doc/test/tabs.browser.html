@@ -17,6 +17,15 @@
       defaultValue: source, onCreate: ({ editor }) => resolve(editor),
     }))
   })
+
+  function dialogActions() {
+    const buttons = document.querySelectorAll('dialog[open] footer button')
+    if (buttons.length !== 2 || buttons[0].textContent !== '取消' || buttons[1].textContent !== '确定') {
+      throw Error('Expected 取消 followed by 确定 in the dialog footer')
+    }
+    return buttons
+  }
+
   try {
     const [alpha, , after] = editor.view.dom.querySelectorAll('p')
     editor.view.focus()
@@ -33,7 +42,8 @@
     document.querySelector('[aria-label="编辑选项卡"]').click()
     await frame()
     document.querySelector('dialog input[type=checkbox]').click()
-    document.querySelector('[aria-label="保存选项卡"]').click()
+    const [, save] = dialogActions()
+    save.click()
     await frame()
     if (!editor.getMarkdown().includes('@tab:active B')) throw Error('Default tab did not change')
     editor.commands.undo()
@@ -41,6 +51,16 @@
     const panel = document.querySelector('[role=tabpanel]:not([hidden])')
     if (editor.getMarkdown() !== source || panel.textContent !== 'Beta' || !panel.contains(getSelection().focusNode)) {
       throw Error('Undo left the caret outside tab B')
+    }
+
+    document.querySelector('[aria-label="删除选项卡"]').click()
+    await frame()
+    const [cancel] = dialogActions()
+    if (document.activeElement !== cancel) throw Error('Deletion should focus cancel')
+    cancel.click()
+    await frame()
+    if (document.querySelector('dialog[open]') || editor.getMarkdown() !== source) {
+      throw Error('Cancelling deletion did not close the dialog and preserve the tabs')
     }
     result.value = 'Passed'
   } catch (error) {

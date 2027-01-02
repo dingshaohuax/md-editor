@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, type ComponentProps, type ReactElement, type ReactNode, type RefObject } from 'react'
-import { LuCheck, LuX } from 'react-icons/lu'
 
 type DialogParts = { header: ReactElement; actions: ReactElement }
 
@@ -11,7 +10,10 @@ export type EditorDialogProps = Pick<ComponentProps<'dialog'>, 'aria-describedby
     className?: string
     /** Additional content beside the title. */
     headerStart?: ReactNode
-    confirmLabel: string
+    /** Secondary actions before the cancel and confirm buttons. */
+    footerStart?: ReactNode
+    confirmLabel?: string
+    destructive?: boolean
     confirmDisabled?: boolean
     busy?: boolean
     busyLabel?: string
@@ -27,7 +29,7 @@ export type EditorDialogProps = Pick<ComponentProps<'dialog'>, 'aria-describedby
 
 /** Mount while open and unmount after dismissal or a successful confirmation. */
 export default function EditorDialog({
-    title, label, className, headerStart, confirmLabel, confirmDisabled, busy, busyLabel, form,
+    title, label, className, headerStart, footerStart, confirmLabel = '确定', destructive, confirmDisabled, busy, busyLabel, form,
     dialogRef, initialFocusRef, cancelRef, onConfirm, onDismiss, onCancel, onKeyDownCapture,
     'aria-describedby': describedBy, children,
 }: EditorDialogProps): ReactElement {
@@ -48,45 +50,38 @@ export default function EditorDialog({
         if (!busy && !confirmDisabled) void onConfirm()
     }
 
-    const actionLabel = busy && busyLabel ? busyLabel : confirmLabel
+    const header = (
+        <header className="md-editor-dialog-header">
+            {title && <h2 className="md-editor-dialog-title" title={title}>{title}</h2>}
+            {headerStart}
+        </header>
+    )
+
     const actions = (
-        <div className="md-editor-dialog-actions">
+        <footer className="md-editor-dialog-actions">
+            {footerStart}
             <button
                 ref={cancelRef}
                 type="button"
                 className="md-editor-dialog-button"
-                aria-label="取消"
-                title="取消"
                 disabled={busy}
                 onClick={onDismiss}
             >
-                <LuX aria-hidden="true" />
+                取消
             </button>
             <button
                 type={form ? 'submit' : 'button'}
                 className="md-editor-dialog-button md-editor-dialog-confirm"
-                aria-label={actionLabel}
-                title={actionLabel}
+                data-destructive={destructive || undefined}
                 disabled={busy || confirmDisabled}
                 onClick={form ? undefined : confirm}
             >
-                <LuCheck aria-hidden="true" />
+                <span aria-live="polite">{busy && busyLabel ? busyLabel : confirmLabel}</span>
             </button>
-        </div>
+        </footer>
     )
 
-    const header = (
-        <header className="md-editor-dialog-header">
-            <div className="md-editor-dialog-header-start">
-                {title && <h2 className="md-editor-dialog-title" title={title}>{title}</h2>}
-                {headerStart}
-                {busy && busyLabel && <span className="md-editor-dialog-status" role="status">{busyLabel}</span>}
-            </div>
-            {actions}
-        </header>
-    )
-
-    const content = typeof children === 'function' ? children({ header, actions }) : <>{header}{children}</>
+    const content = typeof children === 'function' ? children({ header, actions }) : <>{header}{children}{actions}</>
 
     return (
         <dialog
