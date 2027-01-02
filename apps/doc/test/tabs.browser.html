@@ -62,6 +62,22 @@
     if (document.querySelector('dialog[open]') || editor.getMarkdown() !== source) {
       throw Error('Cancelling deletion did not close the dialog and preserve the tabs')
     }
+
+    editor.setEditable(false)
+    const { dom } = editor.view
+    dom.focus()
+    getSelection().selectAllChildren(dom.lastElementChild)
+    await frame()
+    const mac = /Mac|iP(hone|[oa]d)/.test(navigator.platform)
+    const selectAll = new KeyboardEvent('keydown', { key: 'a', ctrlKey: !mac, metaKey: mac, bubbles: true, cancelable: true })
+    document.activeElement.dispatchEvent(selectAll)
+    await frame()
+    const selected = getSelection().getRangeAt(0).cloneContents()
+    if (!selectAll.defaultPrevented || selected.childNodes.length !== 1 || selected.firstChild.textContent !== dom.textContent) {
+      throw Error('Read-only select all must include the text after the tabs and exclude the rest of the page')
+    }
+    const copy = new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: new DataTransfer() })
+    if (!dom.dispatchEvent(copy)) throw Error('Copy used the old paragraph selection instead of the whole body')
     result.value = 'Passed'
   } catch (error) {
     result.value = error.message

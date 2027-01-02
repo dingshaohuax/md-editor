@@ -1,4 +1,4 @@
-import { getText, getTextSerializersFromSchema } from '@tiptap/core'
+import { getText, getTextSerializersFromSchema, type Editor } from '@tiptap/core'
 import { keydownHandler } from '@tiptap/pm/keymap'
 import type { Node } from '@tiptap/pm/model'
 import { Plugin, PluginKey, Selection, TextSelection, type EditorState } from '@tiptap/pm/state'
@@ -111,10 +111,13 @@ function handleSelectionKeyDown(view: EditorView, event: KeyboardEvent, options:
     return true
 }
 
-export function createScopedSelectAllPlugin(options: ScopedSelectAllOptions, blockSeparator?: string) {
+export function createScopedSelectAllPlugin(options: ScopedSelectAllOptions, editor?: Editor) {
+    const core = editor?.options.coreExtensionOptions
     return new Plugin({
         key: pluginKey,
         props: {
+            // 只读正文点击后可以接收按键，不增加页面的 Tab 停靠点。
+            attributes: (): Record<string, string> => editor?.isEditable === false ? { tabindex: core?.tabindex?.value ?? '-1' } : {},
             decorations: state => selectedContentDecoration(state, options.selectionClass),
             handleKeyDown: (view, event) => handleSelectionKeyDown(view, event, options),
             clipboardTextSerializer(slice, { state: { selection, schema } }) {
@@ -132,15 +135,26 @@ export function createScopedSelectAllPlugin(options: ScopedSelectAllOptions, blo
                     return false
                 })
                 return getText(schema.topNodeType.create(null, blocks), {
-                    blockSeparator, textSerializers: getTextSerializersFromSchema(schema),
+                    blockSeparator: core?.clipboardTextSerializer?.blockSeparator,
+                    textSerializers: getTextSerializersFromSchema(schema),
                 })
             },
             handleDOMEvents: {
                 compositionstart: (view, event) => handleSelectionInput(view, event, options.tables),
                 beforeinput: (view, event) => handleSelectionInput(view, event, options.tables),
-                // 让嵌入的表单控件和独立编辑区保留原生快捷键，阻止编辑器继续处理。
+                // 只读全选的范围在根节点外侧，交给浏览器复制，避免沿用编辑器内的旧选区。
+                copy(view) {
+                    return !view.editable && view.dom.ownerDocument.getSelection()?.anchorNode === view.dom.parentNode
+                },
                 keydown(view, event) {
-                    if (event.target === view.dom) return false
+                    if (event.target === view.dom) {
+                        // ProseMirror 在只读模式下跳过 handleKeyDown。
+                        if (view.editable || event.defaultPrevented || event.isComposing || event.shiftKey) return false
+                        if (!selectAllKey(view, event) || !editor?.commands.selectAllInScope()) return false
+                        event.preventDefault()
+                        return true
+                    }
+                    // 嵌入的表单控件和独立编辑区保留原生快捷键。
                     const control = (event.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]')
                     return !!control && control !== view.dom
                 },

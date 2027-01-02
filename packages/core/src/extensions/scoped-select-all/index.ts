@@ -14,7 +14,7 @@ export interface ScopedSelectAllOptions {
 declare module '@tiptap/core' {
     interface Commands<ReturnType> {
         scopedSelectAll: {
-            /** Expand the selection to the next enclosing scope, ending at the whole document. */
+            /** Expand to the next scope, or select the entire body in read-only mode. */
             selectAllInScope: () => ReturnType
         }
     }
@@ -35,7 +35,19 @@ export const ScopedSelectAll: Extension<ScopedSelectAllOptions> = Extension.crea
 
     addCommands() {
         return {
-            selectAllInScope: () => ({ tr, dispatch, commands }) => {
+            selectAllInScope: () => ({ tr, dispatch, commands, view }) => {
+                if (!view.editable) {
+                    if (!dispatch) return true
+                    // 从正文节点外侧选中，避免 ProseMirror 把范围缩回开头的 Tab 面板。
+                    const { dom } = view
+                    const selection = dom.ownerDocument.getSelection()
+                    if (!selection) return false
+                    const range = dom.ownerDocument.createRange()
+                    range.selectNode(dom)
+                    selection.removeAllRanges()
+                    selection.addRange(range)
+                    return true
+                }
                 const next = enclosingSelection(tr.selection, this.options)
                 if (!next) return commands.selectAll()
                 if (dispatch) tr.setSelection(next)
@@ -45,8 +57,7 @@ export const ScopedSelectAll: Extension<ScopedSelectAllOptions> = Extension.crea
     },
 
     addProseMirrorPlugins() {
-        const separator = this.editor.options.coreExtensionOptions?.clipboardTextSerializer?.blockSeparator
-        return [createScopedSelectAllPlugin(this.options, separator)]
+        return [createScopedSelectAllPlugin(this.options, this.editor)]
     },
 })
 

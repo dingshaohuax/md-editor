@@ -66,7 +66,9 @@ ScopedSelectAll.configure({
 - `tables` 设为 `false` 时，表格全选和删除沿用编辑器原有行为。
 - `selectionClass` 供宿主为整段块内容或空选区自定义高亮样式，设为 `null` 可关闭这个类名。
 
-工具栏可调用 `editor.commands.selectAllInScope()` 逐级全选。`editor.commands.selectAll()` 仍直接选中全文。
+只读模式下，点击正文后按全选键会选中当前编辑器的全部正文。扩展仅监听编辑器内的按键。
+
+工具栏或页面快捷键可调用 `editor.commands.selectAllInScope()`，编辑时逐级全选，只读时直接选中正文。`editor.commands.selectAll()` 仍直接选中全文。
 
 ## 核心依赖
 

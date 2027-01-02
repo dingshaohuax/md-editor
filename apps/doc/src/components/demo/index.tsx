@@ -473,24 +473,28 @@ export default function Demo() {
   }, [editable, editor, saveNow, selection])
 
   useEffect(() => {
-    if (!editable || !editor || deletion || slugChange || exportDialog) return
+    if (!editor || deletion || slugChange || exportDialog) return
 
-    function handleSaveShortcut(event: KeyboardEvent) {
-      if (
-        !(event.ctrlKey || event.metaKey) ||
-        event.altKey ||
-        event.shiftKey ||
-        event.isComposing ||
-        event.key.toLowerCase() !== 's'
-      ) return
+    const handleShortcut = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.isComposing) return
 
-      event.preventDefault()
-      if (!event.repeat) finishSourceCompositionBefore(save)
+      const key = event.key.toLowerCase()
+      if (editable && key === 's') {
+        event.preventDefault()
+        if (!event.repeat) finishSourceCompositionBefore(save)
+      } else if (!editable && key === 'a') {
+        if (event.defaultPrevented || mobilePanel || editor.isDestroyed) return
+        const target = event.target
+        if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, dialog'))) return
+
+        event.preventDefault()
+        editor.commands.selectAllInScope()
+      }
     }
 
-    window.addEventListener('keydown', handleSaveShortcut)
-    return () => window.removeEventListener('keydown', handleSaveShortcut)
-  }, [deletion, editable, editor, exportDialog, finishSourceCompositionBefore, save, slugChange])
+    window.addEventListener('keydown', handleShortcut)
+    return () => window.removeEventListener('keydown', handleShortcut)
+  }, [deletion, editable, editor, exportDialog, finishSourceCompositionBefore, mobilePanel, save, slugChange])
 
   function handleOutlineChange(selection: DocumentSelection, items: EditorOutlineItem[]) {
     if (currentSelection.current !== selection) return
